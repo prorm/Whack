@@ -5,7 +5,7 @@ import { GeminiError } from './capable_gemini.mjs'
 import { VoiceError } from './capable_voice.mjs'
 import { spawn } from 'node:child_process'
 import { resolve } from 'node:path'
-import { CODE_VERSION, VARIANTS, bundleService, changedFiles, serviceLog, serviceStarter, testCases, validService, verifiedVariant } from '../app/src/os/codelab.ts'
+import { CODE_VERSION, VARIANTS, bundleService, changedFiles, pinnedRootCause, serviceLog, serviceStarter, testCases, validService, verifiedVariant } from '../app/src/os/codelab.ts'
 import { DATA_VERIFIED, DATA_VERSION, gradeData, ledgerFor, validDataAnswer } from '../app/src/os/datalab.ts'
 import { AI_VERSION, aiCodeTicket, aiTradeTicket, gradeAiCode, gradeAiTrade, replayPair, validAiCodeAnswer, validAiTradeAnswer } from '../app/src/os/aipair.ts'
 import { CAP } from '../app/src/os/taxonomy.ts'
@@ -206,6 +206,7 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
         record = { ...base, kind: 'code', variant, title: VARIANTS[variant].title, passed: results.length === testCases(variant, row.seed).length && results.every((r) => r.pass),
           tests: results.map((r) => ({ name: r.name, hidden: r.hidden, pass: r.pass })), digest: digest({ files: body.files, report }), code, report,
           changed: changedFiles(variant, body.files),
+          ...(Number.isInteger(body.pinned) ? { rootCause: { line: serviceLog(variant, row.seed)[body.pinned] ?? null, found: pinnedRootCause(variant, row.seed, body.pinned) } } : {}),
           contract: { visible: results.filter((r) => !r.hidden).length, hidden: results.filter((r) => r.hidden).length, timeLimitMs: 4000, network: 'not provided to learner code' } }
       } else if (row.kind === 'aicode') {
         if (row.version !== AI_VERSION || !validAiCodeAnswer(body.answer)) return [400, { error: 'Invalid AI Pair answer.' }]

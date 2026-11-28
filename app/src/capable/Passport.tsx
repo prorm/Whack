@@ -34,6 +34,7 @@ function Record({ receipt, issuer }: { receipt: Receipt; issuer: Issuer | null }
     </> : record.kind === 'code' ? <>
       <dl className="c2-specs"><div><dt>Incident</dt><dd>{record.title}</dd></div><div><dt>Tests passed</dt><dd>{record.tests.filter((t) => t.pass).length} of {record.tests.length} ({record.contract.hidden} hidden)</dd></div>
         <div><dt>Sandbox</dt><dd>{record.contract.timeLimitMs / 1000} s limit · {record.contract.network}</dd></div><div><dt>Incident report</dt><dd>{record.report ? 'Submitted · awaiting trainer review' : 'Not submitted'}</dd></div>
+        {record.rootCause && <div><dt>Root-cause log line</dt><dd>{record.rootCause.found ? 'Found' : 'Missed'}</dd></div>}
         {record.changed && <div><dt>Files changed</dt><dd>{record.changed.length ? record.changed.join(', ') : 'None'}</dd></div>}</dl>
       <details><summary>Submitted source and test results</summary>
         <ul className="c2-measure-list">{record.tests.map((t) => <li key={t.name}><span>{t.hidden ? 'Hidden · ' : ''}{t.name}</span><b>{t.pass ? 'Pass' : 'Fail'}</b></li>)}</ul>

@@ -304,3 +304,14 @@ export function serviceLog(v: VariantId, seed: number): string[] {
   const noise = NOISE.map((line, i) => `12:${String(3 + i).padStart(2, '0')}:${String(Math.floor(r() * 60)).padStart(2, '0')} ${line.includes('{o}') ? line.replace('{o}', order()) : line}`)
   return [...own, ...noise].sort((a, b) => a.slice(0, 8).localeCompare(b.slice(0, 8)))
 }
+
+/** The log lines that show the fault happening: the culprit delivery and the write it caused. Not the alert, which only reports it. */
+export function rootCauseLines(v: VariantId, seed: number): string[] {
+  const own = incidentLog(v, seed)
+  const e = incidentCase(v, seed).events
+  const culprit = v === 'duplicate' || v === 'refund' ? e[1]! : e[0]!
+  const at = own.findIndex((line) => line.includes(` ${culprit.id} `))
+  return own.slice(at, at + 2).filter((line) => !line.includes('ALERT'))
+}
+export const pinnedRootCause = (v: VariantId, seed: number, index: unknown) =>
+  Number.isInteger(index) && (index as number) >= 0 && rootCauseLines(v, seed).includes(serviceLog(v, seed)[index as number] ?? '')

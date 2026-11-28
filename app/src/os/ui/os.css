@@ -304,3 +304,9 @@
 .os-files button[aria-selected='true'] { color: var(--text); background: var(--panel); border-color: var(--line-strong); }
 .os-files button:focus-visible { outline: 2px solid var(--volt); outline-offset: 2px; }
 .os-edited { color: var(--volt); }
+.os-loglines { list-style: none; margin: 0; padding: .4rem; display: grid; gap: 1px; max-height: 18rem; overflow: auto; }
+.os-loglines button { display: block; width: 100%; text-align: left; padding: .15rem .4rem; border: 0; border-radius: .3rem; background: transparent; color: inherit;
+  font: inherit; font-size: inherit; white-space: pre-wrap; word-break: break-word; cursor: pointer; }
+.os-loglines button:hover:enabled { background: color-mix(in srgb, var(--volt) 10%, transparent); }
+.os-loglines button[aria-pressed='true'] { background: color-mix(in srgb, var(--volt) 22%, transparent); outline: 1px solid var(--volt); }
+.os-loglines button:disabled { cursor: default; }

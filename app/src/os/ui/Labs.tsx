@@ -57,7 +57,7 @@ function Results({ results }: { results: TestResult[] | 'timeout' | null }) {
   </div>
 }
 
-type CodeTrial = { id: string; variant: VariantId; files: ServiceFiles; starter: ServiceFiles; open: ServiceFile; logs: string[]; visible: TestCase[]; hidden: number; report: string; receipt?: Receipt; issuedAt?: number; timeLimitMs?: number; viva?: VivaResult }
+type CodeTrial = { id: string; variant: VariantId; files: ServiceFiles; starter: ServiceFiles; open: ServiceFile; logs: string[]; visible: TestCase[]; hidden: number; report: string; pinned?: number | null; receipt?: Receipt; issuedAt?: number; timeLimitMs?: number; viva?: VivaResult }
 
 export function CodeLab() {
   const { online } = useDelivery()
@@ -93,7 +93,7 @@ export function CodeLab() {
     if (!trial) return
     setBusy(true); setNotice('')
     try {
-      const receipt = await capableRequest<Receipt>('grade', { id: trial.id, files: trial.files, report: trial.report })
+      const receipt = await capableRequest<Receipt>('grade', { id: trial.id, files: trial.files, report: trial.report, pinned: trial.pinned ?? null })
       addReceipt({ receipt, token: null }); setTrial({ ...trial, receipt })
       if (receipt.record.kind === 'code') setResults(receipt.record.tests.map((t) => ({ ...t })))
     } catch (e) { setNotice(errorText(e)) } finally { setBusy(false) }
@@ -120,7 +120,11 @@ export function CodeLab() {
         <h2>{VARIANTS[variant].title}</h2>
         <p>{VARIANTS[variant].ticket}</p>
         <h3>Production log</h3>
-        <pre className="os-log">{logs.join('\n')}</pre>
+        {verified ? <>
+          <p className="os-fine">Pin the line where it actually went wrong. The alert only reports it. Checked by code and written on the receipt.</p>
+          <ol className="os-log os-loglines" aria-label="Production log">{logs.map((line, index) => <li key={index}>
+            <button aria-pressed={trial.pinned === index} disabled={locked} onClick={() => setTrial({ ...trial, pinned: trial.pinned === index ? null : index })}>{line}</button></li>)}</ol>
+        </> : <pre className="os-log">{logs.join('\n')}</pre>}
         <details className="os-brief" open={!verified}>
           <summary>Briefing: three rules this handler must keep</summary>
           <ol>
@@ -155,6 +159,7 @@ export function CodeLab() {
           <b>{record.passed ? 'Passed. Signed receipt recorded.' : 'Not passed. The receipt records this attempt honestly.'}</b>
           <span>{record.tests.filter((t) => t.pass).length} of {record.tests.length} tests, including {record.contract.hidden} hidden, re-run on the server in a sandbox.</span>
           {record.overtime && <span>Submitted after the {formatDuration(record.time!.limitMs)} limit, so the trial is recorded as not passed.</span>}
+          {record.rootCause && <span>{record.rootCause.found ? 'You pinned the log line where it went wrong.' : 'The pinned log line was not where it went wrong.'} Recorded on the receipt; it does not change the grade.</span>}
           {record.viva && <VivaSummary viva={record.viva} />}
           <div className="c2-actions"><a className="c2-primary" href="#/capable-proof">Open signed receipts</a><a className="c2-secondary" href="#/exchange">See what it unlocks</a>
             <button className="c2-secondary" disabled={busy} onClick={() => void start()}>Take another unseen incident</button></div>

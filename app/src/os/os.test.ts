@@ -10,7 +10,7 @@ import { DATA_VARIANTS, gradeData, ledgerFor, solveData } from './datalab.ts'
 import { DAY } from '../flux/memory.ts'
 import { recall } from './recall.ts'
 import { gradeViva, vivaKeyterms } from './viva.ts'
-import { SERVICE_FILES, bundleService, changedFiles, incidentOrder, serviceLog, serviceReference, serviceStarter, validService } from './codelab.ts'
+import { SERVICE_FILES, bundleService, changedFiles, incidentOrder, pinnedRootCause, rootCauseLines, serviceLog, serviceReference, serviceStarter, validService } from './codelab.ts'
 
 const none = () => ({ state: 'not_started' as const })
 
@@ -195,4 +195,17 @@ test('codelab service: six files that bundle into the reference; each incident b
   assert.ok(log.length >= 12)
   assert.ok(new Set(log.join(' ').match(/ORD-\d{4}/g)).size >= 3, 'other orders appear in the noise')
   assert.deepEqual(log, [...log].sort((a, b) => a.slice(0, 8).localeCompare(b.slice(0, 8))))
+})
+
+test('codelab: pinning the root-cause line is checked against the seed, never the alert or the noise', () => {
+  for (const v of Object.keys(VARIANTS) as VariantId[]) for (const seed of [5, 4242]) {
+    const log = serviceLog(v, seed)
+    const right = rootCauseLines(v, seed)
+    assert.ok(right.length >= 1 && right.every((line) => log.includes(line) && !line.includes('ALERT')), `${v} has a pin-able line`)
+    assert.equal(pinnedRootCause(v, seed, log.indexOf(right[0]!)), true)
+    assert.equal(pinnedRootCause(v, seed, log.findIndex((line) => line.includes('ALERT'))), false)
+    assert.equal(pinnedRootCause(v, seed, log.findIndex((line) => line.includes('healthz'))), false)
+    assert.equal(pinnedRootCause(v, seed, 999), false)
+    assert.equal(pinnedRootCause(v, seed, '1'), false)
+  }
 })

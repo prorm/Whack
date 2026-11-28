@@ -10,7 +10,7 @@ type Base = { id: string; seed: number; version: number; at: number; passed: boo
 export type ArenaRecord = Base & { kind: 'arena'; fault: Part; readings: Measurement[]; isolationProven: boolean; violations: number; guesses: number; tested: boolean; trace: Action[] }
 export type SolarRecord = Base & { kind: 'solar'; profile: Profile; answer: SolarAnswer; panelCount: boolean; decision: boolean }
 type Timed = { time?: { usedMs: number; limitMs: number }; overtime?: boolean; viva?: VivaRecord }
-export type CodeRecord = Base & Timed & { kind: 'code'; changed?: string[]; variant: string; title: string; tests: { name: string; hidden: boolean; pass: boolean }[]; code: string; report: string;
+export type CodeRecord = Base & Timed & { kind: 'code'; changed?: string[]; rootCause?: { line: string | null; found: boolean }; variant: string; title: string; tests: { name: string; hidden: boolean; pass: boolean }[]; code: string; report: string;
   contract: { visible: number; hidden: number; timeLimitMs: number; network: string } }
 export type DataRecord = Base & { kind: 'data'; variant: string; answer: { flagged: Record<string, string> }; missed: number; wrong: number; misreason: number; payable: number }
 type Brief = { passed: boolean; missing: string[]; leaked: string[]; noise: string[] }
