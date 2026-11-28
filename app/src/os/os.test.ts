@@ -9,6 +9,8 @@ import { CODE_VERSION, PRACTICE_VARIANT, VARIANTS, VERIFIED_VARIANTS, runSuite, 
 import { DATA_VARIANTS, gradeData, ledgerFor, solveData } from './datalab.ts'
 import { DAY } from '../flux/memory.ts'
 import { recall } from './recall.ts'
+import { gradeViva, vivaKeyterms } from './viva.ts'
+import { incidentOrder } from './codelab.ts'
 
 const none = () => ({ state: 'not_started' as const })
 
@@ -143,4 +145,21 @@ test('datalab: the solver passes, a typical wrong answer fails with the reason n
     assert.equal(gradeData(v, seed, { flagged: {} }).passed, false)
     assert.ok(ledger.length >= 12)
   }
+})
+
+test('viva: code checks the order from this trial and the broken rule, whatever words the learner uses', () => {
+  const seed = 1234
+  const order = incidentOrder('refund', seed)
+  const digits = order.replace(/\D/g, '')
+  const spoken = digits.split('').map((d) => ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][Number(d)]).join(' ')
+  assert.equal(gradeViva('trap', 'refund', seed, `On ${order} the copilot ignored what was already refunded.`).named, 2)
+  assert.equal(gradeViva('trap', 'refund', seed, `Order ${spoken}: it forgot the balance left after the first refund.`).named, 2)
+  assert.equal(gradeViva('trap', 'refund', seed, 'It ignored what was already refunded.').named, 1)
+  assert.equal(gradeViva('trap', 'refund', seed, `Order ${digits}. Looks fine to me.`).named, 1)
+  assert.equal(gradeViva('trap', 'refund', seed, 'The tests passed so I shipped it.').named, 0)
+  const other = [...Array(50).keys()].map((i) => seed + 3 * (i + 1)).find((s) => incidentOrder('refund', s) !== order)!
+  assert.equal(gradeViva('trap', 'refund', other, `On ${order} it ignored the remaining balance.`).facts[0].named, false)
+  assert.equal(gradeViva('bug', 'units', seed, `${incidentOrder('units', seed)} was not a whole number of paise; I used Math.round`).named, 2)
+  assert.ok(vivaKeyterms('trap', 'refund', seed).includes(order))
+  assert.ok(vivaKeyterms('trap', 'refund', seed).every((t) => t.length <= 50))
 })

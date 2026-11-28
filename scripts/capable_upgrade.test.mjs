@@ -6,7 +6,9 @@ import { arenaPassed, faultFor, PARTS, replayArena, solveArena, supplyFor, TEST_
 import { FIELD_IDS, LABELS, gradeSolar, observedProfile, readProfile, sampleObservations, sanitizeObservations, solarVariant, voltage } from '../app/src/capable/solar.ts'
 import { verifySignature } from '../app/src/capable/proof.ts'
 import { cloudConfig, createGemini, makeBudget, readMedia } from './capable_gemini.mjs'
-import { capableUpgrade, runSandboxed } from './capable_upgrade.mjs'
+import { TRIAL_LIMIT_MS, capableUpgrade, runSandboxed } from './capable_upgrade.mjs'
+import { VoiceError, createVoice } from './capable_voice.mjs'
+import { VIVA_ATTEMPTS } from '../app/src/os/viva.ts'
 import { createNarration } from './capable_narration.mjs'
 import { referenceCode } from '../app/src/os/codelab.ts'
 import { CODE_CONTEXT, SCENARIOS, TRADE_CONTEXT, exposes, trapCode } from '../app/src/os/aipair.ts'
@@ -248,5 +250,76 @@ test('Gemini requests are bounded, routed, validated and blocked before exceedin
   assert.deepEqual(budget.summary(), { cents: 75, calls: 3, cap: 75 })
   const productionCap = makeBudget(db, 99)
   assert.equal(productionCap.summary().cap, 475)
+  db.close()
+})
+
+test('viva: the transcript is checked by code, bound into the signed receipt, and locked once graded', async () => {
+  const db = new DatabaseSync(':memory:')
+  let clock = 1_000_000
+  const heard = []
+  const voice = { transcribe: async (input) => { heard.push(input); return { text: `Order ${input.keyterms[0]}: the patch ignored what was already refunded.`, language: 'en', model: 'scribe_v2' } } }
+  const api = capableUpgrade(db, {}, voice, { now: () => clock })
+  const [, trial] = await api.handle('start', 'learner', { kind: 'aicode', demo: 'refund' })
+  assert.equal(trial.timeLimitMs, TRIAL_LIMIT_MS)
+  assert.equal((await api.handle('viva', 'someone-else', { id: trial.id, text: 'hello there' }))[0], 404)
+  const [typedStatus, typed] = await api.handle('viva', 'learner', { id: trial.id, text: 'The tests passed so I shipped it.' })
+  assert.equal(typedStatus, 200)
+  assert.equal(typed.named, 0)
+  const [, spoken] = await api.handle('viva', 'learner', { id: trial.id, audio: 'AAAA', mime: 'audio/webm' })
+  assert.equal(spoken.named, 2)
+  assert.equal(heard[0].purpose, 'viva')
+  assert.match(heard[0].keyterms[0], /^ORD-\d{4}$/)
+  const trap = trial.ticket.suggestions.find((s) => s.code === trapCode('refund'))
+  clock += 5 * 60_000
+  const [, receipt] = await api.handle('grade', 'learner', { id: trial.id, answer: {
+    context: CODE_CONTEXT.filter((c) => c.kind === 'need').map((c) => c.id), ship: trap.slot === 'A' ? 'B' : 'A', expose: 'partial' } })
+  assert.equal(receipt.record.passed, true)
+  assert.equal(receipt.record.viva.named, 2)
+  assert.equal(receipt.record.viva.source, 'voice')
+  assert.equal(receipt.record.viva.review, 'pending')
+  assert.equal(receipt.record.time.usedMs, 5 * 60_000)
+  const [, key] = api.public('/api/capable/key')
+  assert.equal(await verifySignature(receipt, key.publicKey), true)
+  const tampered = structuredClone(receipt)
+  tampered.record.viva.transcript = 'Something I never said.'
+  assert.equal(await verifySignature(tampered, key.publicKey), false)
+  assert.equal((await api.handle('viva', 'learner', { id: trial.id, text: 'A better answer after grading' }))[0], 409)
+
+  const [, next] = await api.handle('start', 'learner', { kind: 'aicode', demo: 'refund' })
+  for (let i = 0; i < VIVA_ATTEMPTS; i++) await api.handle('viva', 'learner', { id: next.id, text: 'attempt number' })
+  assert.equal((await api.handle('viva', 'learner', { id: next.id, text: 'one too many' }))[0], 429)
+  clock += TRIAL_LIMIT_MS + 1
+  const trap2 = next.ticket.suggestions.find((s) => s.code === trapCode('refund'))
+  const [, late] = await api.handle('grade', 'learner', { id: next.id, answer: {
+    context: CODE_CONTEXT.filter((c) => c.kind === 'need').map((c) => c.id), ship: trap2.slot === 'A' ? 'B' : 'A', expose: 'partial' } })
+  assert.equal(late.record.passed, false)
+  assert.equal(late.record.overtime, true)
+  assert.equal((await api.handle('viva', 'learner', { id: next.id, text: 'too late now' }))[0], 409)
+  db.close()
+})
+
+test('voice: clips are size-checked, isolated when possible, transcribed with keyterms, and capped', async () => {
+  const db = new DatabaseSync(':memory:')
+  const calls = []
+  const voice = createVoice(db, { env: { ELEVENLABS_API_KEY: 'test-only', CAPABLE_ELEVENLABS_MAX_CLIPS: '2' }, fetcher: async (url, request) => {
+    calls.push({ url, form: request.body })
+    assert.equal(request.headers['xi-api-key'], 'test-only')
+    if (url.endsWith('/audio-isolation')) return new Response(new Uint8Array(2000), { headers: { 'content-type': 'audio/mpeg' } })
+    if (request.body.getAll('keyterms').length) return new Response('{}', { status: 422 })
+    return Response.json({ text: ' Order 4821 refunded twice ', language_code: 'eng' })
+  } })
+  const clip = Buffer.alloc(4000, 7).toString('base64')
+  await assert.rejects(voice.transcribe({ audio: clip, mime: 'text/html', purpose: 'viva' }), VoiceError)
+  await assert.rejects(voice.transcribe({ audio: 'AAAA', mime: 'audio/webm', purpose: 'viva' }), /empty/)
+  const result = await voice.transcribe({ audio: clip, mime: 'audio/webm;codecs=opus', keyterms: ['ORD-4821', 'x'.repeat(80)], purpose: 'viva' })
+  assert.deepEqual(result, { text: 'Order 4821 refunded twice', language: 'eng', model: 'scribe_v2', isolated: true })
+  const stt = calls.filter((c) => c.url.endsWith('/speech-to-text'))
+  assert.equal(stt.length, 2, 'retries once without keyterms after a 422')
+  assert.deepEqual(stt[0].form.getAll('keyterms'), ['ORD-4821'])
+  assert.equal(stt[0].form.get('model_id'), 'scribe_v2')
+  await voice.transcribe({ audio: clip, mime: 'audio/webm', purpose: 'demand' })
+  await assert.rejects(voice.transcribe({ audio: clip, mime: 'audio/webm', purpose: 'demand' }), /budget is used up/)
+  const off = createVoice(new DatabaseSync(':memory:'), { env: {}, fetcher: async () => { throw new Error('must not call') } })
+  await assert.rejects(off.transcribe({ audio: clip, mime: 'audio/webm', purpose: 'viva' }), /unavailable/)
   db.close()
 })

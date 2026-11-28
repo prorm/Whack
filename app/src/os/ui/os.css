@@ -270,3 +270,29 @@
 .ai-rules b { display: block; }
 .ai-rules span { color: var(--muted); font-size: .78rem; line-height: 1.4; }
 @media (max-width: 980px) { .ai-layout { grid-template-columns: 1fr; } .ai-meter li { grid-template-columns: 1fr auto; } .ai-meter small { grid-column: 1 / -1; grid-row: 2; } }
+
+/* Viva: explain your call aloud. Code checks the facts; it never changes the grade. */
+.viva { display: grid; gap: .7rem; margin-block: .8rem; }
+.viva-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem; align-items: start; }
+.os-panel .viva-head h3 { margin: 0 0 .2rem; color: var(--text); font-size: 1rem; font-weight: 800; }
+.viva-rec { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; }
+.viva-mic { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: .65rem; align-items: center; text-align: left;
+  padding: .65rem 1rem .65rem .75rem; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--panel); color: inherit; font: inherit; cursor: pointer; min-height: 3rem; }
+.viva-mic b { font-size: .95rem; } .viva-mic small { grid-column: 2; color: var(--muted); font-size: .74rem; }
+.viva-mic:disabled { opacity: .55; cursor: not-allowed; }
+.viva-level { --level: 0; grid-row: span 2; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--danger);
+  box-shadow: 0 0 0 calc(var(--level) * 10px) color-mix(in srgb, var(--danger) 28%, transparent); transition: box-shadow .08s linear; }
+.viva-mic.on { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--panel)); }
+.viva-mic.on .viva-level { animation: viva-pulse 1.2s ease-in-out infinite; }
+@keyframes viva-pulse { 50% { transform: scale(.86); } }
+@media (prefers-reduced-motion: reduce) { .viva-mic.on .viva-level { animation: none; } .viva-level { transition: none; } }
+.viva-lang { min-width: 9rem; }
+.viva-result { display: grid; gap: .5rem; }
+.viva blockquote, .viva-summary blockquote { margin: 0; padding: .6rem .8rem; border-left: 3px solid var(--line-strong); background: var(--bg); border-radius: .4rem; font-size: .92rem; line-height: 1.45; }
+.viva-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; font-size: .86rem; }
+.viva-facts li { display: flex; gap: .55rem; align-items: center; }
+.viva-facts .pass .os-badge { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.viva-facts .fail .os-badge { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--muted); }
+.viva-summary { display: grid; gap: .4rem; margin-block: .5rem; }
+.viva-clock { font-variant-numeric: tabular-nums; }
+.viva-clock.low { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }

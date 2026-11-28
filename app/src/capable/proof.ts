@@ -1,6 +1,7 @@
 import type { Action, Measurement, Part } from './arena.ts'
 import type { Profile, SolarAnswer } from './solar.ts'
 import type { Summary } from '../os/codelab.ts'
+import type { VivaRecord } from '../os/viva.ts'
 
 export type TrialKind = 'solar' | 'arena' | 'code' | 'data' | 'aicode' | 'aitrade'
 export type Ticket = { id: string | null; seed: number; version: number }
@@ -8,11 +9,12 @@ export type SolarTicket = Ticket & { profile: Profile }
 type Base = { id: string; seed: number; version: number; at: number; passed: boolean; digest: string }
 export type ArenaRecord = Base & { kind: 'arena'; fault: Part; readings: Measurement[]; isolationProven: boolean; violations: number; guesses: number; tested: boolean; trace: Action[] }
 export type SolarRecord = Base & { kind: 'solar'; profile: Profile; answer: SolarAnswer; panelCount: boolean; decision: boolean }
-export type CodeRecord = Base & { kind: 'code'; variant: string; title: string; tests: { name: string; hidden: boolean; pass: boolean }[]; code: string; report: string;
+type Timed = { time?: { usedMs: number; limitMs: number }; overtime?: boolean; viva?: VivaRecord }
+export type CodeRecord = Base & Timed & { kind: 'code'; variant: string; title: string; tests: { name: string; hidden: boolean; pass: boolean }[]; code: string; report: string;
   contract: { visible: number; hidden: number; timeLimitMs: number; network: string } }
 export type DataRecord = Base & { kind: 'data'; variant: string; answer: { flagged: Record<string, string> }; missed: number; wrong: number; misreason: number; payable: number }
 type Brief = { passed: boolean; missing: string[]; leaked: string[]; noise: string[] }
-export type AiCodeRecord = Base & { kind: 'aicode'; variant: string; title: string; brief: Brief; ship: string; shipCorrect: boolean; expose: string; exposeCorrect: boolean; answer: unknown;
+export type AiCodeRecord = Base & Timed & { kind: 'aicode'; variant: string; title: string; brief: Brief; ship: string; shipCorrect: boolean; expose: string; exposeCorrect: boolean; answer: unknown;
   replay?: { expected: Summary | null; copilot: Summary | null }; demoCase?: boolean }
 export type AiTradeRecord = Base & { kind: 'aitrade'; claim: string; fault: string; aiWasRight: boolean; brief: Brief; unsafeCorrect: boolean; claimTested: boolean; verdict: string; verdictCorrect: boolean; evidenced: boolean; measured: string[]; answer: unknown }
 export type Receipt = { record: ArenaRecord | SolarRecord | CodeRecord | DataRecord | AiCodeRecord | AiTradeRecord; signature: string; keyId: string }

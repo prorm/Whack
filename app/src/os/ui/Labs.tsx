@@ -3,6 +3,8 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useDelivery } from '../../Chrome'
 import { capableRequest, errorText, useLocal } from '../../capable/client'
+import { TrialClock, VivaPanel, VivaSummary, type VivaResult } from './Viva'
+import { formatDuration } from '../viva'
 import type { Receipt } from '../../capable/proof'
 import { PRACTICE_VARIANT, VARIANTS, incidentLog, starterCode, testCases, type Summary, type TestCase, type TestResult, type VariantId } from '../codelab'
 import { DATA_PRACTICE, REASONS_FOR, REASON_LABEL, gradeData, ledgerFor, payable, type DataAnswer, type Reason, type Row } from '../datalab'
@@ -55,7 +57,7 @@ function Results({ results }: { results: TestResult[] | 'timeout' | null }) {
   </div>
 }
 
-type CodeTrial = { id: string; variant: VariantId; starter: string; logs: string[]; visible: TestCase[]; hidden: number; code: string; report: string; receipt?: Receipt }
+type CodeTrial = { id: string; variant: VariantId; starter: string; logs: string[]; visible: TestCase[]; hidden: number; code: string; report: string; receipt?: Receipt; issuedAt?: number; timeLimitMs?: number; viva?: VivaResult }
 
 export function CodeLab() {
   const { online } = useDelivery()
@@ -111,6 +113,9 @@ export function CodeLab() {
     <div className="os-ide">
       <section className="os-ticket" aria-label="Incident">
         <span className={`os-tag ${verified ? 'live' : ''}`}>{verified ? 'Verified trial · server graded' : 'Practice · graded on this device'}</span>
+        {verified && trial.issuedAt && trial.timeLimitMs && (trial.receipt?.record.kind === 'code' && trial.receipt.record.time
+          ? <span className="os-tag">Finished in {formatDuration(trial.receipt.record.time.usedMs)} of {formatDuration(trial.receipt.record.time.limitMs)}</span>
+          : <TrialClock issuedAt={trial.issuedAt} limitMs={trial.timeLimitMs} />)}
         <h2>{VARIANTS[variant].title}</h2>
         <p>{VARIANTS[variant].ticket}</p>
         <h3>Production log</h3>
@@ -135,12 +140,15 @@ export function CodeLab() {
         {verified && !locked && <div className="os-submit">
           <label className="c2-field"><span>Incident report <small>(root cause, fix, how you know nothing else broke) · reviewed by a trainer, not by code</small></span>
             <textarea rows={3} maxLength={2000} value={trial.report} onChange={(e) => setTrial({ ...trial, report: e.target.value })} /></label>
+          <VivaPanel trialId={trial.id} mode="bug" result={trial.viva ?? null} disabled={busy || !online} onResult={(viva) => setTrial({ ...trial, viva })} />
           <button className="c2-primary" disabled={busy || !online} onClick={() => void submit()}>{busy ? 'Grading in the sandbox…' : 'Submit for server grading'}</button>
           {!online && <p className="c2-small">Reconnect to submit. Your code is saved on this device.</p>}
         </div>}
         {record && <div className={`os-verdict ${record.passed ? 'pass' : 'fail'}`} role="status">
           <b>{record.passed ? 'Passed. Signed receipt recorded.' : 'Not passed. The receipt records this attempt honestly.'}</b>
           <span>{record.tests.filter((t) => t.pass).length} of {record.tests.length} tests, including {record.contract.hidden} hidden, re-run on the server in a sandbox.</span>
+          {record.overtime && <span>Submitted after the {formatDuration(record.time!.limitMs)} limit, so the trial is recorded as not passed.</span>}
+          {record.viva && <VivaSummary viva={record.viva} />}
           <div className="c2-actions"><a className="c2-primary" href="#/capable-proof">Open signed receipts</a><a className="c2-secondary" href="#/exchange">See what it unlocks</a>
             <button className="c2-secondary" disabled={busy} onClick={() => void start()}>Take another unseen incident</button></div>
         </div>}
@@ -154,7 +162,8 @@ export function CodeLab() {
           <div><dt>Pass rule</dt><dd>Every test, no regressions</dd></div>
           <div><dt>Sandbox</dt><dd>4 s · no files, network or eval</dd></div>
           <div><dt>Graded by</dt><dd>Server re-run, Ed25519 signed</dd></div>
-          <div><dt>Human review</dt><dd>Incident report only</dd></div>
+          <div><dt>Time limit</dt><dd>20 minutes for the unseen incident</dd></div>
+          <div><dt>Human review</dt><dd>Incident report and viva transcript</dd></div>
           <div><dt>AI in grading</dt><dd>None</dd></div>
         </dl>
         <p className="c2-small">The unseen incident is a different bug from the guided one, drawn by the server. Its seed never leaves the server.</p>

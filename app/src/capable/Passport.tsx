@@ -3,6 +3,8 @@ import { useDelivery } from '../Chrome'
 import { go, routeParam } from '../router'
 import { SCENARIO_LABEL, type ScenarioId } from '../os/aipair'
 import { setReceipts, setReceiptShare } from '../os/store'
+import { VivaSummary } from '../os/ui/Viva'
+import { formatDuration } from '../os/viva'
 import { PART_LABEL, TERMINAL_LABEL, type Measurement } from './arena'
 import { capableRequest, errorText, RECORDS_KEY, useLocal, type ProofItem } from './client'
 import { verifySignature, type Receipt, type SharedProof } from './proof'
@@ -50,6 +52,11 @@ function Record({ receipt, issuer }: { receipt: Receipt; issuer: Issuer | null }
       <div><dt>Missed problems</dt><dd>{record.missed}</dd></div><div><dt>Wrongly flagged</dt><dd>{record.wrong}</dd></div><div><dt>Wrong reason</dt><dd>{record.misreason}</dd></div>
       <div><dt>Payable total</dt><dd>₹{record.payable.toLocaleString('en-IN')}</dd></div></dl>
     : <dl className="c2-specs"><div><dt>Maximum module count</dt><dd>{record.panelCount ? 'Correct' : 'Incorrect'}</dd></div><div><dt>Changed-constraint decision</dt><dd>{record.decision ? 'Correct' : 'Incorrect'}</dd></div><div><dt>Source profile</dt><dd>{record.profile.moduleVoc} V · {record.profile.betaVoc}%/°C · {record.profile.maxInputVoltage} V</dd></div></dl>}
+    {(record.kind === 'code' || record.kind === 'aicode') && (record.time || record.viva) && <>
+      {record.time && <dl className="c2-specs"><div><dt>Time used</dt><dd>{formatDuration(record.time.usedMs)} of {formatDuration(record.time.limitMs)}{record.overtime ? ' · over the limit' : ''}</dd></div>
+        <div><dt>AI in grading</dt><dd>None</dd></div></dl>}
+      {record.viva && <VivaSummary viva={record.viva} />}
+    </>}
     <p className="c2-small">{valid === true ? 'Ed25519 signature verified' : valid === false ? 'Signature verification unavailable or invalid' : 'Server-issued receipt'} · Digest {record.digest.slice(0, 16)}</p>
   </>
 }

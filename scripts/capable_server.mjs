@@ -10,6 +10,7 @@ import { makeTask } from '../app/src/flux/assess.ts'
 import { makeRecord } from '../app/src/flux/passport.ts'
 import { createGemini, makeBudget } from './capable_gemini.mjs'
 import { createNarration, NarrationError } from './capable_narration.mjs'
+import { createVoice } from './capable_voice.mjs'
 import { capableUpgrade } from './capable_upgrade.mjs'
 import EV_BLUEPRINT from '../app/src/flux/blueprints/ev_charger.json' with { type: 'json' }
 
@@ -37,7 +38,7 @@ const modelData = resolve(import.meta.dirname, '../app/.data/capable-gemini.sqli
 await mkdir(dirname(modelData), { recursive: true })
 const modelDb = new DatabaseSync(modelData)
 modelDb.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;')
-const upgrade = capableUpgrade(db, createGemini({ budget: makeBudget(modelDb, Number(process.env.CAPABLE_GEMINI_BUDGET_USD ?? process.env.MAX_TEST_BUDGET_USD ?? 4.75)) }))
+const upgrade = capableUpgrade(db, createGemini({ budget: makeBudget(modelDb, Number(process.env.CAPABLE_GEMINI_BUDGET_USD ?? process.env.MAX_TEST_BUDGET_USD ?? 4.75)) }), createVoice(modelDb))
 const narrate = createNarration(modelDb)
 
 const id = (value) => typeof value === 'string' && /^[a-z0-9:_-]{1,120}$/i.test(value)
@@ -87,7 +88,7 @@ async function api(request, response, pathname) {
   if (!token) return json(response, 401, { error: 'This learner session is missing.' })
   const device = hash(token).toString('hex')
   let body
-  const mediaLimit = /^\/api\/capable\/(lens|mentor)$/.test(pathname) ? 700_000 : 128_000
+  const mediaLimit = /^\/api\/capable\/(viva|transcribe)$/.test(pathname) ? 1_700_000 : /^\/api\/capable\/(lens|mentor)$/.test(pathname) ? 700_000 : 128_000
   try { body = await readJson(request, mediaLimit) } catch { return json(response, 400, { error: 'Invalid or oversized request.' }) }
   if (!body || typeof body !== 'object') return json(response, 400, { error: 'Invalid request.' })
 

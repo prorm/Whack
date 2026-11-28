@@ -153,8 +153,12 @@ export function runSuite(code: string, cases: TestCase[], load: Loader = loadDef
   })
 }
 
+const incidentCase = (v: VariantId, seed: number) => testCases(v, seed).find((t) => !t.hidden && t.name !== 'A captured payment is credited once')!
+/** The order the production log is about. It changes with every seed, so naming it shows you read this incident. */
+export const incidentOrder = (v: VariantId, seed: number) => incidentCase(v, seed).events[0].orderId
+
 export function incidentLog(v: VariantId, seed: number): string[] {
-  const c = testCases(v, seed).find((t) => !t.hidden && t.name !== 'A captured payment is credited once')!
+  const c = incidentCase(v, seed)
   const e = c.events
   const t = (s: number) => `12:${String(4 + s).padStart(2, '0')}:${String((seed + s * 7) % 60).padStart(2, '0')}`
   const post = (ev: WebhookEvent, s: number, note = '') => `${t(s)} POST /webhooks/gateway ${ev.id} ${ev.type} order=${ev.orderId} amount=${ev.amount} → 200${note}`

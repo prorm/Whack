@@ -12,6 +12,8 @@ import { AI_RULES, CODE_CONTEXT, SCENARIO_LABEL, TRADE_CONTEXT, aiCodeTicket, ai
   type AiCodeTicket, type AiTradeTicket, type BriefGrade, type Ctx, type ScenarioId, type Slot } from '../aipair'
 import { addReceipt } from '../store'
 import { saveRecap } from '../recapStore'
+import { TrialClock, VivaPanel, VivaSummary, type VivaResult } from './Viva'
+import { formatDuration } from '../viva'
 
 const PRACTICE_SEED = 4271
 type Track = 'code' | 'trade'
@@ -87,7 +89,7 @@ function CodeTrack({ demo }: { demo: boolean }) {
   const practiceVariant = demo ? 'refund' : PRACTICE_VARIANT
   const [mode, setMode] = useLocal<'practice' | 'verified'>('capable:ai:code:mode', 'practice')
   const [practice, setPractice] = useLocal<CodeState>(demo ? 'capable:ai:code:refund-practice' : 'capable:ai:code:practice', freshCode)
-  const [trial, setTrial] = useLocal<{ id: string; ticket: AiCodeTicket; state: CodeState; receipt?: Receipt; demoCase?: boolean } | null>('capable:ai:code:trial', null)
+  const [trial, setTrial] = useLocal<{ id: string; ticket: AiCodeTicket; state: CodeState; receipt?: Receipt; demoCase?: boolean; issuedAt?: number; timeLimitMs?: number; viva?: VivaResult } | null>('capable:ai:code:trial', null)
   const [checked, setChecked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -102,7 +104,7 @@ function CodeTrack({ demo }: { demo: boolean }) {
   async function start(demoCase = false) {
     setBusy(true); setNotice('')
     try {
-      const t = await capableRequest<{ id: string; ticket: AiCodeTicket; demoCase?: boolean }>('start', { kind: 'aicode', ...(demoCase ? { demo: 'refund' } : {}) })
+      const t = await capableRequest<{ id: string; ticket: AiCodeTicket; demoCase?: boolean; issuedAt?: number; timeLimitMs?: number }>('start', { kind: 'aicode', ...(demoCase ? { demo: 'refund' } : {}) })
       setTrial({ ...t, state: freshCode }); setMode('verified')
     }
     catch (e) { setNotice(`${errorText(e)} Practice still works offline.`) } finally { setBusy(false) }
@@ -127,6 +129,7 @@ function CodeTrack({ demo }: { demo: boolean }) {
     briefCheck(CODE_CONTEXT, record.brief),
     { ok: record.shipCorrect, label: 'Patch', detail: record.shipCorrect ? 'You shipped the correct patch.' : 'You shipped the patch that breaks a hidden contract.' },
     { ok: record.exposeCorrect, label: 'Proof', detail: record.exposeCorrect ? 'Your test exposes the trap.' : 'Your test cannot tell the two patches apart.' },
+    ...(record.overtime ? [{ ok: false, label: 'Time', detail: `Submitted after the ${formatDuration(record.time!.limitMs)} limit, so the trial is recorded as not passed.` }] : []),
   ] : null
 
   return <div className="ai-grid">
@@ -138,6 +141,9 @@ function CodeTrack({ demo }: { demo: boolean }) {
           <button aria-pressed={mode === 'verified' && !trial?.demoCase} disabled={busy || !online} onClick={() => { if (trial && !trial.demoCase) setMode('verified'); else void start() }}>Unseen trial</button>
         </div>
         <button className="c2-secondary" disabled={busy || !online} onClick={() => void start(true)}>Start refund demo</button>
+        {verified && trial.issuedAt && trial.timeLimitMs && (record?.time
+          ? <span className="os-tag">Finished in {formatDuration(record.time.usedMs)} of {formatDuration(record.time.limitMs)}</span>
+          : <TrialClock issuedAt={trial.issuedAt} limitMs={trial.timeLimitMs} />)}
       </div>
       {notice && <p className="c2-notice" role="status">{notice}</p>}
       <CodePair ticket={ticket} seed={verified ? null : PRACTICE_SEED} state={state} set={set} locked={locked}>
@@ -145,6 +151,8 @@ function CodeTrack({ demo }: { demo: boolean }) {
           const result = gradeAiCode(practiceVariant, PRACTICE_SEED, { context: state.context, ship: state.ship!, expose: state.expose! })
           saveRecap(ticket.variant, result.passed); setChecked(true)
         }}>Check my judgement</button>}
+        {ready && verified && !trial.receipt && <VivaPanel trialId={trial.id} mode="trap" result={trial.viva ?? null} disabled={busy || !online}
+          onResult={(viva) => setTrial({ ...trial, viva })} />}
         {ready && verified && !trial.receipt && <button className="c2-primary" disabled={busy || !online} onClick={() => void submit()}>{busy ? 'Grading…' : 'Submit for server grading'}</button>}
       </CodePair>
       {checks && <Verdict checks={checks} passed={g ? g.passed : record!.passed} practice={!verified}>
@@ -153,6 +161,7 @@ function CodeTrack({ demo }: { demo: boolean }) {
             const right = describe(behaviour(referenceCode(), id, PRACTICE_SEED)), wrong = describe(behaviour(trap, id, PRACTICE_SEED))
             return <li key={id}><span>{SCENARIO_LABEL[id]}</span><b className={right === wrong ? '' : 'os-bad'}>{right === wrong ? 'Same on both' : `Trap: ${wrong} · correct: ${right}`}</b></li> })}</ul>
         </details>}
+        {record?.viva && <VivaSummary viva={record.viva} />}
         {record?.replay && <section className="ai-replay" aria-label="Server replay">
           <h3>{SCENARIO_LABEL[state.expose!]}</h3>
           <dl className="c2-specs">

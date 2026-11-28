@@ -2,12 +2,14 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, ran
 import { ARENA_VERSION, arenaPassed, faultFor, replayArena, validTrace } from '../app/src/capable/arena.ts'
 import { gradeSolar, readProfile, SOLAR_VERSION, validSolarAnswer } from '../app/src/capable/solar.ts'
 import { GeminiError } from './capable_gemini.mjs'
+import { VoiceError } from './capable_voice.mjs'
 import { spawn } from 'node:child_process'
 import { resolve } from 'node:path'
 import { CODE_VERSION, VARIANTS, incidentLog, starterCode, testCases, validCode, verifiedVariant } from '../app/src/os/codelab.ts'
 import { DATA_VERIFIED, DATA_VERSION, gradeData, ledgerFor, validDataAnswer } from '../app/src/os/datalab.ts'
 import { AI_VERSION, aiCodeTicket, aiTradeTicket, gradeAiCode, gradeAiTrade, replayPair, validAiCodeAnswer, validAiTradeAnswer } from '../app/src/os/aipair.ts'
 import { CAP } from '../app/src/os/taxonomy.ts'
+import { VIVA_ATTEMPTS, VIVA_VERSION, gradeViva, validVivaText, vivaKeyterms } from '../app/src/os/viva.ts'
 
 const SANDBOX = resolve(import.meta.dirname, 'codelab_sandbox.mjs')
 const HARNESS = resolve(import.meta.dirname, '../app/src/os/codelab.ts')
@@ -29,8 +31,13 @@ export function runSandboxed(code, variant, seed) {
 
 const UUID = /^[a-f0-9-]{36}$/
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+/** Unseen CodeLab and AI Pair trials are time-boxed. The time used is written onto the receipt. */
+export const TRIAL_LIMIT_MS = 20 * 60_000
+const TIMED = new Set(['code', 'aicode'])
+const VIVA_MODE = { aicode: 'trap', code: 'bug' }
+const demandTerms = () => Object.values(CAP).map((c) => c.title).filter((t) => t.length <= 50 && t.split(/\s+/).length <= 5).slice(0, 100)
 
-export function capableUpgrade(db, gemini) {
+export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS capable_issuer (id INTEGER PRIMARY KEY CHECK (id=1), secret TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS capable_trial (
@@ -43,7 +50,11 @@ export function capableUpgrade(db, gemini) {
     );
     INSERT OR IGNORE INTO capable_share(token,trial,at,revoked)
       SELECT share,id,shared_at,revoked FROM capable_trial WHERE share IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS capable_viva (
+      trial TEXT PRIMARY KEY, source TEXT NOT NULL, model TEXT, language TEXT, transcript TEXT NOT NULL, attempts INTEGER NOT NULL, at INTEGER NOT NULL
+    );
   `)
+  if (!db.prepare('PRAGMA table_info(capable_trial)').all().some((c) => c.name === 'issued_at')) db.exec('ALTER TABLE capable_trial ADD COLUMN issued_at INTEGER')
   const selectKey = db.prepare('SELECT secret FROM capable_issuer WHERE id=1')
   if (!selectKey.get()) {
     const { privateKey } = generateKeyPairSync('ed25519')
@@ -53,7 +64,10 @@ export function capableUpgrade(db, gemini) {
   const key = createPublicKey(secret).export({ type: 'spki', format: 'der' })
   const publicKey = key.toString('base64url')
   const keyId = createHash('sha256').update(key).digest('hex').slice(0, 20)
-  const create = db.prepare('INSERT INTO capable_trial(id,device,kind,seed,version,profile) VALUES (?,?,?,?,?,?)')
+  const create = db.prepare('INSERT INTO capable_trial(id,device,kind,seed,version,profile,issued_at) VALUES (?,?,?,?,?,?,?)')
+  const readViva = db.prepare('SELECT * FROM capable_viva WHERE trial=?')
+  const saveViva = db.prepare(`INSERT INTO capable_viva(trial,source,model,language,transcript,attempts,at) VALUES (?,?,?,?,?,1,?)
+    ON CONFLICT(trial) DO UPDATE SET source=excluded.source,model=excluded.model,language=excluded.language,transcript=excluded.transcript,attempts=attempts+1,at=excluded.at`)
   const own = db.prepare('SELECT * FROM capable_trial WHERE id=? AND device=?')
   const last = db.prepare('SELECT seed FROM capable_trial WHERE device=? AND kind=? AND (kind != \'aicode\' OR profile IS NULL) ORDER BY rowid DESC LIMIT 1')
   const recent = db.prepare('SELECT receipt,share,revoked FROM capable_trial WHERE device=? AND receipt IS NOT NULL ORDER BY rowid DESC LIMIT 40')
@@ -85,8 +99,13 @@ export function capableUpgrade(db, gemini) {
           const result = await gemini.compile(body.text, Object.keys(CAP))
           return [200, { ...result, capabilities: result.capabilities.filter((c) => CAP[c.id]) }]
         }
+        if (path === 'transcribe') {
+          if (!voice) return [503, { error: 'Voice transcription is unavailable. Type or paste the description instead.' }]
+          const result = await voice.transcribe({ audio: body.audio, mime: body.mime, language: body.language, keyterms: demandTerms(), purpose: 'demand', perHour: 40 })
+          return [200, { text: result.text, language: result.language, model: result.model, isolated: result.isolated }]
+        }
       } catch (error) {
-        if (error instanceof GeminiError) return [error.status, { error: error.message }]
+        if (error instanceof GeminiError || error instanceof VoiceError) return [error.status, { error: error.message }]
         throw error
       }
       if (path === 'records') return [200, { records: recent.all(device).map((row) => ({ receipt: JSON.parse(row.receipt), token: row.revoked ? null : row.share })) }]
@@ -102,23 +121,50 @@ export function capableUpgrade(db, gemini) {
         while (demoCase ? verifiedVariant(seed) !== 'refund' : previous !== undefined && sameCase(seed, previous)) seed = randomInt(1, 0x1_0000_0000)
         const version = { arena: ARENA_VERSION, solar: SOLAR_VERSION, code: CODE_VERSION, data: DATA_VERSION, aicode: AI_VERSION, aitrade: AI_VERSION }[kind]
         const id = randomUUID()
-        create.run(id, device, kind, seed, version, demoCase ? 'refund-demo' : profile && JSON.stringify(profile))
+        const issuedAt = now()
+        create.run(id, device, kind, seed, version, demoCase ? 'refund-demo' : profile && JSON.stringify(profile), issuedAt)
+        const timing = TIMED.has(kind) ? { issuedAt, timeLimitMs: TRIAL_LIMIT_MS } : {}
         // CodeLab keeps its seed on the server: the learner gets the incident, the starter code and the visible tests only.
         if (kind === 'code') {
           const variant = verifiedVariant(seed)
           return [201, { id, seed: 0, version, variant, starter: starterCode(variant), logs: incidentLog(variant, seed),
-            visible: testCases(variant, seed).filter((c) => !c.hidden), hidden: testCases(variant, seed).filter((c) => c.hidden).length }]
+            visible: testCases(variant, seed).filter((c) => !c.hidden), hidden: testCases(variant, seed).filter((c) => c.hidden).length, ...timing }]
         }
         // AI Pair keeps its seed on the server too: the learner gets the brief, the assistant's answer and the options.
         // The assistant's suggestions are our own fixed code, so they run with the default loader, not the sandbox.
-        if (kind === 'aicode') return [201, { id, seed: 0, version, ticket: aiCodeTicket(verifiedVariant(seed), seed), ...(demoCase ? { demoCase } : {}) }]
+        if (kind === 'aicode') return [201, { id, seed: 0, version, ticket: aiCodeTicket(verifiedVariant(seed), seed), ...timing, ...(demoCase ? { demoCase } : {}) }]
         if (kind === 'aitrade') return [201, { id, seed: 0, version, ticket: aiTradeTicket(seed) }]
         if (kind === 'data') return [201, { id, seed: 0, version, variant: DATA_VERIFIED, rows: ledgerFor(DATA_VERIFIED, seed) }]
         return [201, { id, seed, version, ...(profile ? { profile } : {}) }]
       }
-      if (!['grade', 'share', 'revoke'].includes(path)) return [404, { error: 'Capability route not found.' }]
+      if (!['grade', 'share', 'revoke', 'viva'].includes(path)) return [404, { error: 'Capability route not found.' }]
       const row = typeof body.id === 'string' && UUID.test(body.id) ? own.get(body.id, device) : null
       if (!row) return [404, { error: 'This assessment ticket was not issued to this learner.' }]
+      if (path === 'viva') {
+        if (!VIVA_MODE[row.kind]) return [400, { error: 'This trial has no viva.' }]
+        if (row.receipt) return [409, { error: 'The trial is already graded. The viva has to come before grading.' }]
+        const before = readViva.get(row.id)
+        if (before && before.attempts >= VIVA_ATTEMPTS) return [429, { error: `You have used all ${VIVA_ATTEMPTS} viva attempts for this trial.` }]
+        const variant = verifiedVariant(row.seed), mode = VIVA_MODE[row.kind]
+        let said
+        if (body.text !== undefined) {
+          if (!validVivaText(body.text)) return [400, { error: 'Type a short explanation (up to 600 characters).' }]
+          said = { source: 'typed', model: null, language: null, text: body.text.trim() }
+        } else {
+          if (!voice) return [503, { error: 'Voice transcription is unavailable. You can type your answer instead.' }]
+          try {
+            const result = await voice.transcribe({ audio: body.audio, mime: body.mime, language: body.language, keyterms: vivaKeyterms(mode, variant, row.seed), purpose: 'viva' })
+            said = { source: 'voice', model: result.model, language: result.language, text: result.text }
+          } catch (error) {
+            if (error instanceof VoiceError) return [error.status, { error: error.message }]
+            throw error
+          }
+          if (!said.text) return [422, { error: 'No speech was recognised. Try again, or type your answer.' }]
+        }
+        saveViva.run(row.id, said.source, said.model, said.language, said.text, now())
+        return [200, { transcript: said.text, source: said.source, language: said.language, attempts: (before?.attempts ?? 0) + 1, maxAttempts: VIVA_ATTEMPTS,
+          ...gradeViva(mode, variant, row.seed, said.text) }]
+      }
       if (path === 'revoke' || path === 'share') {
         db.exec('BEGIN IMMEDIATE')
         try {
@@ -140,7 +186,9 @@ export function capableUpgrade(db, gemini) {
         } catch (error) { db.exec('ROLLBACK'); throw error }
       }
       if (row.receipt) return [200, JSON.parse(row.receipt)]
-      const base = { id: row.id, seed: row.seed, version: row.version, at: Date.now() }
+      const at = now()
+      const base = { id: row.id, seed: row.seed, version: row.version, at }
+      const timeUsedMs = TIMED.has(row.kind) && row.issued_at ? Math.max(0, at - row.issued_at) : null
       let record
       if (row.kind === 'arena') {
         if (row.version !== ARENA_VERSION || !validTrace(body.trace)) return [400, { error: 'Invalid practical action trace.' }]
@@ -179,6 +227,16 @@ export function capableUpgrade(db, gemini) {
         const answer = { panels: body.answer.panels, proposal: body.answer.proposal }
         const grade = gradeSolar(profile, row.seed, answer)
         record = { ...base, kind: 'solar', profile, answer, passed: grade.passed, digest: digest({ profile, answer }), panelCount: grade.panelCount, decision: grade.decision }
+      }
+      if (timeUsedMs !== null) {
+        record.time = { usedMs: timeUsedMs, limitMs: TRIAL_LIMIT_MS }
+        if (timeUsedMs > TRIAL_LIMIT_MS) { record.passed = false; record.overtime = true }
+      }
+      const viva = VIVA_MODE[row.kind] ? readViva.get(row.id) : null
+      if (viva) {
+        record.viva = { version: VIVA_VERSION, source: viva.source, model: viva.model, language: viva.language, transcript: viva.transcript,
+          sha256: createHash('sha256').update(viva.transcript).digest('hex'), ...gradeViva(VIVA_MODE[row.kind], verifiedVariant(row.seed), row.seed, viva.transcript),
+          review: 'pending' }
       }
       const receipt = { record, keyId, signature: sign(null, Buffer.from(JSON.stringify(record)), secret).toString('base64url') }
       return [200, finish.run(JSON.stringify(receipt), row.id).changes ? receipt : JSON.parse(own.get(row.id, device).receipt)]
