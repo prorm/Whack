@@ -72,7 +72,7 @@ function Share({ item, onShare }: { item: ProofItem; onShare: (token: string | n
   useEffect(() => {
     if (!url) return
     let active = true
-    void import('qrcode').then((module) => module.toDataURL(url, { width: 168, margin: 2 })).then((data) => { if (active) setQr(data) }, () => {})
+    void import('qrcode').then((module) => module.toDataURL(url, { width: 480, margin: 2 })).then((data) => { if (active) setQr(data) }, () => {})
     return () => { active = false }
   }, [url])
   async function change(revoke: boolean) {
@@ -91,7 +91,7 @@ function Share({ item, onShare }: { item: ProofItem; onShare: (token: string | n
   return <div className="c2-share">
     {url ? <>
       <label className="c2-field"><span>Verification link</span><input ref={input} readOnly value={url} /></label>
-      {qr && <img src={qr} width="168" height="168" alt="QR code for the verification link" />}
+      {qr && <figure className="c2-qr"><img src={qr} width="240" height="240" alt="QR code for the verification link" /><figcaption>Scan to verify on your own phone</figcaption></figure>}
       <div className="c2-actions"><button className="c2-secondary" onClick={() => void copy()}>Copy link</button><a className="c2-secondary" href={url} target="_blank" rel="noreferrer">Open verifier</a><button className="c2-secondary" disabled={busy} onClick={() => void change(true)}>Revoke link</button></div>
     </> : <button className="c2-secondary" disabled={busy} onClick={() => void change(false)}>Create share link</button>}
     {message && <p className="c2-small" role="status">{message}</p>}
@@ -131,6 +131,10 @@ export function Passport2() {
   </>
 }
 
+type Phase = 'idle' | 'checking' | 'verified' | 'revoked' | 'missing' | 'invalid' | 'error'
+const STEPS = ['Fetched the receipt from the issuer', 'Fetched the issuer’s public key', 'Checked the Ed25519 signature in this browser', 'Confirmed the learner has not revoked the link'] as const
+const pause = (ms: number) => new Promise((done) => setTimeout(done, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms))
+
 export function PublicProof2() {
   const token = routeParam('t') ?? ''
   const [input, setInput] = useState(token)
@@ -138,20 +142,48 @@ export function PublicProof2() {
   const [shared, setShared] = useState<SharedProof | null>(null)
   const [issuer, setIssuer] = useState<Issuer | null>(null)
   const validToken = TOKEN.test(token)
-  const [state, setState] = useState(validToken ? 'Checking the share link…' : token ? 'Invalid proof link.' : '')
+  const [phase, setPhase] = useState<Phase>(validToken ? 'checking' : token ? 'invalid' : 'idle')
+  const [done, setDone] = useState(0)
+  const [message, setMessage] = useState('')
+  const [checkedAt, setCheckedAt] = useState(0)
   useEffect(() => {
     let active = true
     if (!validToken) return
-    void Promise.all([fetch(`/api/capable/public/${token}`), fetch('/api/capable/key')]).then(async ([proof, key]) => {
-      const result = await proof.json()
-      if (!proof.ok) throw new Error(result.error || 'Proof unavailable.')
-      if (!key.ok) throw new Error('The issuing key is unavailable.')
-      const signingKey: Issuer = await key.json()
-      if (!await verifySignature(result.receipt, signingKey.publicKey)) throw new Error('The signature could not be verified.')
-      if (active) { setShared(result); setIssuer(signingKey); setState('') }
-    }).catch((error) => { if (active) setState(errorText(error)) })
+    void (async () => {
+      try {
+        const proof = await fetch(`/api/capable/public/${token}`, { cache: 'no-store' })
+        if (proof.status === 410) { if (active) setPhase('revoked'); return }
+        if (proof.status === 404) { if (active) setPhase('missing'); return }
+        const result = await proof.json()
+        if (!proof.ok) throw new Error(result.error || 'Proof unavailable.')
+        if (!active) return
+        setDone(1); await pause(350)
+        const key = await fetch('/api/capable/key', { cache: 'no-store' })
+        if (!key.ok) throw new Error('The issuing key is unavailable.')
+        const signingKey: Issuer = await key.json()
+        if (!active) return
+        setDone(2); await pause(350)
+        const valid = await verifySignature(result.receipt, signingKey.publicKey)
+        if (!active) return
+        if (!valid) { setPhase('invalid'); setMessage('The signature does not match this receipt. It was changed after signing, or signed by someone else.'); return }
+        setDone(3); await pause(350)
+        if (!active) return
+        setDone(4); setShared(result); setIssuer(signingKey); setPhase('verified'); setCheckedAt(Date.now())
+      } catch (error) { if (active) { setPhase('error'); setMessage(errorText(error)) } }
+    })()
     return () => { active = false }
   }, [token, validToken])
+  // While the page is open, keep asking whether the learner revoked the link, so revocation shows without a refresh.
+  useEffect(() => {
+    if (phase !== 'verified') return
+    const timer = setInterval(() => {
+      void fetch(`/api/capable/public/${token}`, { cache: 'no-store' }).then((response) => {
+        if (response.status === 410) setPhase('revoked')
+        else if (response.ok) setCheckedAt(Date.now())
+      }, () => {})
+    }, 4000)
+    return () => clearInterval(timer)
+  }, [phase, token])
   function verifyInput(value: string) {
     let next = value.trim()
     if (!TOKEN.test(next)) {
@@ -164,15 +196,28 @@ export function PublicProof2() {
     setInputError(''); go('capable-public', { t: next.toLowerCase() })
   }
 
-  return <><div className="c2-intro"><div><h1>Verify CAPABLE proof</h1><p>Server-graded simulation evidence shared by the learner.</p></div></div>
-    <form className="c2-review" onSubmit={(event) => { event.preventDefault(); verifyInput(input) }}>
+  return <><div className="c2-intro"><div><h1>Verify CAPABLE proof</h1><p>Don’t trust us. This page checks the signature itself, in your browser.</p></div></div>
+    {!validToken && <form className="c2-review" onSubmit={(event) => { event.preventDefault(); verifyInput(input) }}>
       <label className="c2-field"><span>Share link or verification token</span><input value={input} onChange={(event) => setInput(event.target.value)} required /></label>
       <div className="c2-actions"><button className="c2-primary" type="submit">Verify receipt</button></div>
-      {inputError && <p role="alert">{inputError}</p>}
-    </form>
-    {state && <p className="c2-notice" role="status">{state}</p>}
-    {shared && <section className="c2-review c2-public-proof"><Record receipt={shared.receipt} issuer={issuer} />
+      {(inputError || phase === 'invalid') && <p role="alert">{inputError || 'That is not a valid proof link.'}</p>}
+    </form>}
+    {validToken && phase !== 'revoked' && phase !== 'missing' && <section className={`c2-review vf-steps ${phase}`} aria-live="polite">
+      <div className="vf-head">
+        <span className={`vf-seal ${phase}`} aria-hidden="true">{phase === 'verified' ? '✓' : phase === 'checking' ? '' : '!'}</span>
+        <div><h2>{phase === 'verified' ? 'Signature verified' : phase === 'checking' ? 'Checking…' : phase === 'invalid' ? 'Signature does not match' : 'Could not verify'}</h2>
+          <p className="c2-small">{phase === 'verified' ? `Still live · checked ${new Date(checkedAt).toLocaleTimeString()}` : message}</p></div>
+      </div>
+      <ol>{STEPS.map((label, index) => <li key={label} className={index < done ? 'done' : index === done && phase === 'checking' ? 'now' : ''}>{label}</li>)}</ol>
+    </section>}
+    {phase === 'revoked' && <section className="vf-revoked" role="alert">
+      <b>Revoked</b>
+      <p>The learner withdrew this proof. The link is dead (HTTP 410), and nothing from the receipt is shown any more.</p>
+    </section>}
+    {phase === 'missing' && <section className="vf-revoked missing" role="alert"><b>Not found</b><p>No proof exists for this link.</p></section>}
+    {shared && phase === 'verified' && <section className="c2-review c2-public-proof"><Record receipt={shared.receipt} issuer={issuer} />
       {['arena', 'solar', 'aitrade'].includes(shared.receipt.record.kind) && <p>Real-world electrical work requires an in-person supervised assessment.</p>}
+      <p className="c2-small">A signature proves this assessment record, not who sat it. Identity is not verified.</p>
     </section>}
   </>
 }

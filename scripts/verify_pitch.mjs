@@ -122,7 +122,7 @@ try {
   await button('Revoke link').click()
   await page.getByText('The link has been revoked.').waitFor()
   await verifier.reload()
-  await verifier.getByText('The learner revoked this proof link.').waitFor()
+  await verifier.getByText(/The learner withdrew this proof/).waitFor()
   await page.getByRole('link', { name: 'Maya’s hiring console' }).click()
   await page.getByText(/Create a share link from/).waitFor()
   for (const organization of ['Rehearsal A', 'Rehearsal B']) {
