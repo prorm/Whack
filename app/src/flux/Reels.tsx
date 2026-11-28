@@ -436,8 +436,11 @@ export function Reels() {
           <div className="fx-reel end">
             <span className="fx-kicker">{job ? 'Goal feed cleared' : 'Feed cleared'}</span>
             <h2 className="fx-h1">{job ? (left ? `${left} proof check${left > 1 ? 's' : ''} left for this job.` : 'Every in-app skill for this job is proven.') : 'That\'s today\'s recall.'}</h2>
-            <p className="fx-sub">Missed something? It comes back first in your next session. Try it now:</p>
-            <button className="fx-cta in" onClick={() => { warp(1); setGen(gen + 1); setActive(0); setCombo(0) }}>⏩ Time-warp 1 day (demo)</button>
+            <p className="fx-sub">Missed something? It comes back first in your next session. Jump ahead to see it:</p>
+            <div className="fx-row">
+              <button className="fx-cta in" onClick={() => { warp(3); setGen(gen + 1); setActive(0); setCombo(0) }}>⏩ Simulate +3 days <small className="fx-demotag">DEMO</small></button>
+              <button className="fx-btn ghost" onClick={() => { warp(1); setGen(gen + 1); setActive(0); setCombo(0) }}>+1 day</button>
+            </div>
             {job && <button className="fx-btn ghost" onClick={() => go('sp-job', { id: job.id })}>See my match for {job.title}</button>}
             <p className="fx-fine">The memory meter is a mirror for you. Reel answers and watch time never award a credential.</p>
           </div>
