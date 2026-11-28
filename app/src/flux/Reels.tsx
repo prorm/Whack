@@ -435,7 +435,6 @@ export function Reels() {
         {job ? <a className="sp-goalchip" href={`#/sp-job?id=${encodeURIComponent(job.id)}`} aria-label={`Goal: ${job.title}. ${gaps - left} of ${gaps} skills proven.`}>
           <span>🎯 {job.title}</span><b>{gaps - left}/{gaps} proven</b></a>
           : <div className="fx-tracks" role="group" aria-label="Track">{(['all', 'solar', 'pay'] as const).map((t) => <button key={t} aria-pressed={track === t} onClick={() => { setTrack(t); box.current?.scrollTo(0, 0) }}>{t === 'all' ? 'All' : t === 'solar' ? '⚡ Trades' : '₹ Tech'}</button>)}</div>}
-        {hasIncidentRecaps && !job && <a className="sp-goalchip" href="#/incident-reel">Incident reels</a>}
         <span className={`fx-combo ${combo >= 3 ? 'hot' : ''}`} aria-label={`Streak ${combo}`}>🔥{combo}</span>
         <button onClick={() => setPaused(!paused)} aria-label={paused ? 'Resume' : 'Pause'} aria-pressed={paused}>{paused ? '▶' : '⏸'}</button>
         <button onClick={() => setMuted(!muted)} aria-label={muted ? 'Sound on' : 'Mute'}>{muted ? '🔇' : '🔊'}</button>
@@ -455,6 +454,7 @@ export function Reels() {
           <h2 className="fx-h1">Nothing to revise yet.</h2>
           <p className="fx-sub">Reels bring back what you learned in FLUX Learn, right before you forget it. Finish a lesson and its reels appear here.</p>
           <button className="fx-cta in" onClick={() => go('home')}>Go to my course →</button>
+          {hasIncidentRecaps && <a className="fx-cta fx-mistakes in" href="#/incident-reel">Replay your AI Pair mistake →</a>}
         </div></section>}
         <section className="fx-reel-slot" data-i={Math.max(1, feed.length)}>
           <div className="fx-reel end">
@@ -465,6 +465,7 @@ export function Reels() {
               <button className="fx-cta in" onClick={() => { warp(3); setGen(gen + 1); setActive(0); setCombo(0) }}>⏩ Simulate +3 days <small className="fx-demotag">DEMO</small></button>
               <button className="fx-btn ghost" onClick={() => { warp(1); setGen(gen + 1); setActive(0); setCombo(0) }}>+1 day</button>
             </div>
+            {hasIncidentRecaps && <a className="fx-cta fx-mistakes in" href="#/incident-reel">Replay your AI Pair mistake →</a>}
             {job && <button className="fx-btn ghost" onClick={() => go('sp-job', { id: job.id })}>See my match for {job.title}</button>}
             <p className="fx-fine">The memory meter is a mirror for you. Reel answers and watch time never award a credential.</p>
           </div>

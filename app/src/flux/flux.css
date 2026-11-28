@@ -554,3 +554,5 @@
 .fx-prov.static { position: static; margin-top: .5rem; }
 .fx-root code { font-family: ui-monospace, Consolas, monospace; font-size: .85em; background: rgba(255, 255, 255, .08); padding: .1rem .35rem; border-radius: .3rem; }
 @keyframes fx-slide { from { transform: translateY(100%) } }
+.fx-cta.fx-mistakes { display: block; margin-top: .6rem; text-decoration: none; text-align: center; background: transparent; color: #fff !important; border: 1px solid rgba(255, 255, 255, .35); }
+.fx-cta.fx-mistakes.in:hover { background: rgba(255, 255, 255, .08); }
