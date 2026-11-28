@@ -85,7 +85,7 @@ export const MOTION_REELS: Reel[] = [
   { id: 'mo-dinner', concept: 'evload', track: 'solar', kind: 'motion', scene: 'dinner', kicker: 'Intuition', seconds: 10,
     q: `Dinner: the flat draws ${E.house.toFixed(1)} A. Main breaker ${E.main} A. The ${E.charger} A charger (no load balancing) switches on…`, options: [{ t: 'Main trips. Flat goes dark.', ok: true }, { t: 'Charger slows itself down' }, { t: 'Nothing happens' }],
     explain: `${E.house.toFixed(1)} + ${E.charger} = ${(E.house + E.charger).toFixed(1)} A > ${E.main} A. Fix it with a fixed setting of ${E.safe} A, or load balancing that gives the car only what is left (${E.balanced} A at dinner with a 2 A margin).` },
-  { id: 'mo-idem', concept: 'idem', track: 'pay', kind: 'motion', scene: 'idem', kicker: 'Intuition', seconds: 9, fixes: ['no_dedupe'],
+  { id: 'mo-idem', concept: 'idem', track: 'pay', kind: 'motion', scene: 'idem', kicker: 'Intuition', seconds: 9, fixes: ['no_dedupe'], vo: 'dlg_idem',
     q: 'The server sees key K7F2 again. It already charged it. It should…', options: [{ t: 'Replay the saved reply', ok: true }, { t: 'Charge again: it is a new request' }, { t: 'Return an error' }],
     explain: 'Same key = same intent. Store the reply with the key and replay it, so the app gets its answer and the customer pays once. Duplicate webhooks work the same way: one credit per event ID.' },
   { id: 'mo-herd', concept: 'retry', track: 'pay', kind: 'motion', scene: 'herd', kicker: 'Intuition', seconds: 9, fixes: ['linear', 'ignored_cap'],

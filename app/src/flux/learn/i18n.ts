@@ -21,6 +21,13 @@ const CAPTIONS: Record<Lang, Record<string, string>> = {
     p1_04: 'देखते हैं। सर्वर के पास कोई idempotency key नहीं है, इसलिए हर दोबारा कोशिश एक नया भुगतान लगती है। retries बढ़ाइए और देखिए कि टूटे सर्वर का कुल एक हज़ार नौ सौ रुपये के पार कैसे चढ़ता है।',
     p1_05: 'यही है। हर खोया जवाब ऐप को दोबारा भेजने पर मजबूर करता है, और बिना याददाश्त वाला सर्वर फिर से पैसे काटता है। तीन डिलीवरी, तीन बार कटौती।',
     p1_06: 'इसका हल है एक idempotency key। ऐप हर बार वही key भेजता है। सर्वर पहले नतीजे को उस key के साथ सहेज लेता है, और दोबारा काटने के बजाय वही लौटा देता है। और retries को पीछे हटना चाहिए: एक, दो, चार और आठ सेकंड, थोड़े random jitter के साथ, ताकि पचास हज़ार फ़ोन एक ही पल में दोबारा कोशिश न करें।',
+    // Solar course, lesson 3 — "Cold makes volts" (#13: Hindi narration for all of solar lesson 3)
+    l3_01: 'यह वह हिस्सा है जो ज़्यादातर नए इंस्टॉलर ग़लत समझते हैं। पैनल का वोल्टेज तय नहीं होता। यह तापमान के साथ बदलता है।',
+    l3_02: 'अनुमान लगाइए। कड़कड़ाती ठंडी सुबह में, एक पैनल ज़्यादा वोल्ट देता है, कम वोल्ट देता है, या उतना ही?',
+    l3_03: 'आइए देखते हैं। थर्मामीटर खींचिए, और एक पैनल, और बारह पैनल की एक स्ट्रिंग को देखिए।',
+    l3_04: 'ठंडा मतलब ज़्यादा वोल्ट। लगभग बाईस डिग्री से नीचे, इनमें से बारह पैनल छह सौ वोल्ट के पार चले जाते हैं। इस इन्वर्टर की सीमा।',
+    l3_05: 'डेटाशीट आपको नियम देती है। पच्चीस डिग्री पर वोल्टेज, और एक तापमान गुणांक। हर डिग्री के लिए माइनस शून्य दशमलव दो सात प्रतिशत।',
+    l3_06: 'आठ डिग्री, पच्चीस से सत्रह डिग्री ठंडा है। माइनस गुणा माइनस बराबर प्लस। तो वोल्टेज चार दशमलव छह प्रतिशत बढ़कर इक्यावन दशमलव नौ वोल्ट हो जाता है।',
   },
   kn: {
     p1_01: 'ರಾತ್ರಿ ಒಂಬತ್ತು ಗಂಟೆ ನಾಲ್ಕು ನಿಮಿಷ. ಗ್ರಾಹಕ ಒಮ್ಮೆ ‘Pay’ ಒತ್ತುತ್ತಾನೆ, ಆದರೆ ಎರಡು ಬಾರಿ ಹಣ ಕಡಿತವಾಗುತ್ತದೆ. ನಾಲ್ಕುನೂರ ತೊಂಬತ್ತೊಂಬತ್ತರ ಬದಲು ಒಂಬೈನೂರ ತೊಂಬತ್ತೆಂಟು ರೂಪಾಯಿ ಖಾತೆಯಿಂದ ಹೋಗುತ್ತದೆ. ಈ ಪಾಠದ ಕೊನೆಗೆ ಇದು ಏಕೆ ಆಗುತ್ತದೆ ಮತ್ತು ಹೇಗೆ ತಡೆಯುವುದು ಎಂದು ನಿಮಗೆ ತಿಳಿಯುತ್ತದೆ.',
@@ -44,6 +51,8 @@ export const caption = (lang: Lang, id: string): string | undefined => (lang ===
 export const ui = (lang: Lang, key: string): string => UI[lang][key] ?? UI.en[key] ?? key
 /** Does this lesson have any translated captions in this language? (controls the honest "English" note). */
 export const hasTranslation = (lang: Lang, lineIds: string[]): boolean => lang !== 'en' && lineIds.some((id) => CAPTIONS[lang][id])
+/** Does this lesson have translations in ANY language? (controls whether the switch is offered on it). */
+export const translatable = (lineIds: string[]): boolean => lineIds.some((id) => CAPTIONS.hi[id] || CAPTIONS.kn[id])
 
 // ---- device-local language choice ----------------------------------------------------------------------
 const KEY = 'learn:lang'

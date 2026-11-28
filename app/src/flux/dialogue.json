@@ -1,0 +1,25 @@
+{
+  "model_id": "eleven_v3",
+  "note": "Two-voice reel narration for the three payments incidents, generated once with ElevenLabs Text to Dialogue (python scripts/course_tts.py dialogue) and shipped as app/public/media/flux/vo_dlg_<id>.m4a. Reels reference these via vo: 'dlg_<id>'. Speaker 'a' is a junior on support, 'b' is the senior engineer. Voice ids come from env (ELEVENLABS_VOICE_A/B) or the defaults here.",
+  "voices": { "a": "21m00Tcm4TlvDq8ikWAM", "b": "pNInz6obpgDQGcFmaJgB" },
+  "clips": [
+    { "id": "idem", "lines": [
+      { "s": "a", "t": "Boss — a customer swears she tapped Pay once, but she got charged twice." },
+      { "s": "b", "t": "Her reply got lost on a bad network, so the app retried. And our server has no idempotency key, so it charged again." },
+      { "s": "a", "t": "So the fix is… same key, one charge?" },
+      { "s": "b", "t": "Exactly. Store the first result against the key and replay it. One tap, one charge." }
+    ] },
+    { "id": "webhook", "lines": [
+      { "s": "a", "t": "The ledger says we earned more than we actually captured today." },
+      { "s": "b", "t": "Because your handler credits every event that starts with payment. A failed payment starts with payment too." },
+      { "s": "a", "t": "Ah. So match the exact type." },
+      { "s": "b", "t": "Right — only payment dot captured is money. Acknowledge the rest, but never credit them." }
+    ] },
+    { "id": "refund", "lines": [
+      { "s": "a", "t": "Support fat-fingered a refund — two thousand nine hundred and ninety rupees on a two hundred and ninety-nine rupee order." },
+      { "s": "b", "t": "And the handler accepted it? A refund can never exceed the balance left to refund." },
+      { "s": "a", "t": "So anything over the captured amount…" },
+      { "s": "b", "t": "Gets a four twenty-two. Refuse it, and keep the money whole in paise while you're at it." }
+    ] }
+  ]
+}

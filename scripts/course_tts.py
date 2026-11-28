@@ -10,6 +10,9 @@ ElevenLabs text-to-speech WITH TIMESTAMPS (Backend & Payments course, and Hindi/
   python scripts/course_tts.py eleven --script script.json --lang hi     # Hindi lesson narration
   python scripts/course_tts.py eleven-plan --script script_pay.json      # chars + cost, no call
 
+ElevenLabs Text to Dialogue (two-voice reels for the 3 payment incidents):
+  python scripts/course_tts.py dialogue   # app/src/flux/dialogue.json -> public/media/flux/vo_dlg_<id>.m4a
+
 One narrator voice (ELEVENLABS_VOICE_ID, or the script's "voice"). The with-timestamps endpoint returns
 per-character start/end times; we fold them into per-WORD timings so the player can run karaoke captions
 exactly in time with the voice. Audio is generated ONCE and committed; the cache in outputs/learn_tts means
@@ -235,6 +238,47 @@ def _key(voice: str, lang: str, text: str) -> str:
     return hashlib.sha1(f"elevenlabs|{ELEVEN_MODEL}|{voice}|{lang}|{spoken(text)}".encode()).hexdigest()[:12]
 
 
+# ---------------------------------------------------------------- ElevenLabs Text to Dialogue (two-voice reels)
+DIALOGUE = ROOT / "app" / "src" / "flux" / "dialogue.json"
+FLUX_SHIP = ROOT / "app" / "public" / "media" / "flux"
+
+
+def dialogue() -> None:
+    """Pre-generate the three two-voice incident clips with ElevenLabs Text to Dialogue; ship vo_dlg_<id>.m4a."""
+    import requests
+    api_key = os.environ.get("ELEVENLABS_API_KEY") or os.environ.get("XI_API_KEY")
+    if not api_key:
+        sys.exit("Set ELEVENLABS_API_KEY (npx -y @elevenlabs/cli@latest onboard init).")
+    d = json.loads(DIALOGUE.read_text(encoding="utf-8"))
+    voices = {"a": os.environ.get("ELEVENLABS_VOICE_A", d["voices"]["a"]), "b": os.environ.get("ELEVENLABS_VOICE_B", d["voices"]["b"])}
+    model = d.get("model_id", "eleven_v3")
+    OUT.mkdir(parents=True, exist_ok=True)
+    FLUX_SHIP.mkdir(parents=True, exist_ok=True)
+    per_char = _eleven_usd_per_char()
+    todo = sum(len(ln["t"]) for c in d["clips"] for ln in c["lines"])
+    ledger = CostLedger("reel-dialogue-" + datetime.now().strftime("%Y%m%d-%H%M%S"))
+    ledger.guard(todo * per_char, f"{len(d['clips'])} dialogue clips")
+    for c in d["clips"]:
+        inputs = [{"text": ln["t"], "voice_id": voices[ln["s"]]} for ln in c["lines"]]
+        chars = sum(len(ln["t"]) for ln in c["lines"])
+        key = hashlib.sha1(f"dialogue|{model}|{json.dumps(inputs, ensure_ascii=False)}".encode()).hexdigest()[:12]
+        mp3 = OUT / f"dlg_{key}.mp3"
+        if not mp3.exists():
+            with ledger.track(f"reel_dialogue_{c['id']}", f"elevenlabs/{model}", "audio") as rec:
+                r = requests.post("https://api.elevenlabs.io/v1/text-to-dialogue",
+                                  headers={"xi-api-key": api_key, "Content-Type": "application/json"},
+                                  json={"inputs": inputs, "model_id": model}, timeout=180)
+                if r.status_code != 200:
+                    raise RuntimeError(f"{r.status_code} {r.text[:200]}")
+                rec.usd = chars * per_char
+                rec.extra["chars"] = chars
+            mp3.write_bytes(r.content)
+        out_m4a = FLUX_SHIP / f"vo_dlg_{c['id']}.m4a"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3), "-c:a", "aac", "-b:a", "72k", str(out_m4a)], check=True)
+        print(c["id"], "->", out_m4a.name, flush=True)
+    print("spent this run $%.4f, lifetime $%.4f" % (ledger.spent_this_run(), ledger.spent_total()))
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "plan"
     if cmd in ("eleven", "eleven-plan"):
@@ -245,4 +289,4 @@ if __name__ == "__main__":
         a = ap.parse_args()
         (eleven_plan if cmd == "eleven-plan" else lambda p: run_eleven(p, a.lang))(_script_path(a.script))
     else:
-        {"plan": plan, "run": run, "music": music}[cmd]()
+        {"plan": plan, "run": run, "music": music, "dialogue": dialogue}[cmd]()

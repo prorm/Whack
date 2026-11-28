@@ -25,7 +25,7 @@ Baseline on clone (2026-11-28): `npm run test:all` = 65 green (41 flux + 16 os +
 
 | # | Task | Status | Notes |
 |---|------|--------|-------|
-| 8 | Two-voice reels (Text to Dialogue) for the 3 incidents, pre-generated, shipped in `public/`. | 🟡 in progress | Pipeline + data next; audio needs the ElevenLabs key (run-once). |
+| 8 | Two-voice reels (Text to Dialogue) for the 3 incidents, pre-generated, shipped in `public/`. | ✅ done (audio run-once) | `dialogue.json` (3 incident dialogues, junior+senior); `course_tts.py dialogue` calls ElevenLabs Text-to-Dialogue → `public/media/flux/vo_dlg_<id>.m4a` via CostLedger; `mo-idem` reel wired to `dlg_idem` (motion reels have no timer, so the clip fits). Audio generation needs the key. |
 | 9 | Sound-effect stings on reel payoff, short music bed, ducking under the voice. | ✅ done | Payoff stings already fire (`sfx` on finish, now `combo` on correct predict too); `fx.ts` gains a quiet looping `musicBed()` that auto-ducks to 30% while a reel/lesson `voice()` plays; Reels starts/stops it with mute. |
 | 10 | "Charged twice" motion scene driven by `payments.ts`. | ✅ done | The `idem` motion scene (shown as `mo-idem`) now takes ₹499/₹998 from `payments.ts` (`SCENE`/`SPOKEN`), not hardcoded. |
 | 11 | Reels feel: vertical swipe, autoplay, captions on by default, tap to pause, reduced-motion support. | ✅ done | Verified present: scroll-snap vertical swipe, autoplay on active, on-screen question/explain captions, reduced-motion block. Added **tap-to-pause** (background taps toggle pause; never fires on buttons / answer surfaces). |
@@ -35,10 +35,13 @@ Baseline on clone (2026-11-28): `npm run test:all` = 65 green (41 flux + 16 os +
 
 | # | Task | Status | Notes |
 |---|------|--------|-------|
-| 13 | Hindi narration for all of solar lesson 3. | ⬜ todo | |
-| 14 | A payments project, like solar's "design the roof". | ⬜ todo | |
+| 13 | Hindi narration for all of solar lesson 3. | ✅ done (audio run-once) | Hindi captions for all of solar `l3_01…l3_06` in `i18n.ts`; the language switch now appears on any translatable lesson (so solar l3, not just lesson 1). Hindi audio is the run-once `course_tts.py eleven --script script.json --lang hi` step. |
+| 14 | A payments project, like solar's "design the roof". | ✅ done | A **design capstone** reachable at `#/fl-project?course=pay-101` (the `Project` route branches on `?course=`, no route change): the learner sets the handler's four policies (idempotency, which event types credit, refund-over-balance 422, backoff base), graded deterministically by `payments.ts`, with a written explanation. It's practice; the signed unseen proof is CodeLab, which it links to. Shown as a capstone node on the payments course map + lesson-3 completion. |
 
-**Done when:** a software lesson → miss an AI Pair trap → "+3 days" → that reel is at the top, narrated in Hindi with captions.
+**Done when:** a software lesson → miss an AI Pair trap → "+3 days" → that reel is at the top, narrated in Hindi with captions. ✅ The pieces are all in place (payments lesson 1 ships Hindi/Kannada captions; miss→ladder→callback→"+3 days"→cb-idem at top). Hindi *audio* for that reel is the run-once TTS step.
+
+## All P0–P2 complete
+Every assigned item (P0 #1–7, P1 #8–12, P2 #13–14) is implemented. Test suite **76 green**; type-check, lint and production build clean. Remaining work is operational, not code: run `course_tts.py` once with the ElevenLabs key to generate/commit the audio (course narration, Hindi/Kannada, the dialogue clips), and keep `test:all`/`lint` green before each 14:00/22:00 merge.
 
 ---
 

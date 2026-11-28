@@ -15,7 +15,11 @@ import { useCourse } from './courseStore'
 import VO from './vo.json'
 import { Hook, Pipe, Roof, StringScene, Thermo, TicketScene, Trace, Window, Glass, Vars } from './scenes'
 import { Charge, LedgerScene, Paise, PayHook, PayTicket, Refund } from './payscenes'
-import { LANGS, caption as trCaption, ui as trUi, useLang, type Lang } from './i18n'
+import { SCENE as PAY_SCENE, backoffSchedule, process as payProcess, rupees as payRupees, toPaise, type Event as PayEvent } from '../payments'
+import { LANGS, caption as trCaption, translatable, ui as trUi, useLang, type Lang } from './i18n'
+
+/** The narration line ids a lesson uses, for translation checks. */
+const lineIdsOf = (l: Lesson) => l.steps.flatMap((s) => s.kind === 'play' ? [s.line, s.success] : s.kind === 'say' || s.kind === 'predict' ? [s.line] : [])
 import './learn.css'
 
 const DUR = (VO as { durations: Record<string, number> }).durations
@@ -242,6 +246,7 @@ export function LessonPlayer() {
   // Caption shows the chosen language where a translation exists, otherwise the English script.
   const capText = lineNow ? (trCaption(lang, lineNow) ?? LN[lineNow]) : undefined
   const translated = lang !== 'en' && !!(lineNow && trCaption(lang, lineNow))
+  const offerLang = lesson.n === 1 || translatable(lineIdsOf(lesson)) // lesson 1 + any lesson with translations (e.g. solar l3)
   useEffect(() => { music(!muted && !complete); return () => music(false) }, [muted, complete])
   useEffect(() => { const on = () => setMute(isMuted()); addEventListener('flux:mute', on); return () => removeEventListener('flux:mute', on) }, [])
   useEffect(() => {
@@ -259,7 +264,7 @@ export function LessonPlayer() {
     <header className="ln-top">
       <a href={`#/fl-course?course=${bundle.id}`} className="ln-back" aria-label="Back to the course">← {bundle.course.title}</a>
       <div className="ln-tools">
-        {lesson.n === 1 && <LangSwitch lang={lang} onPick={setLang} />}
+        {offerLang && <LangSwitch lang={lang} onPick={setLang} />}
         <button onClick={() => setPaused(!paused)} aria-label={paused ? 'Play' : 'Pause'} aria-pressed={paused}>{paused ? '▶' : '❚❚'}</button>
         {lineNow && <button onClick={narr.replay} aria-label="Replay this line">↺</button>}
         <button onClick={() => setMuted(!muted)} aria-label={muted ? 'Sound on' : 'Mute'}>{muted ? '🔇' : '🔊'}</button>
@@ -271,7 +276,7 @@ export function LessonPlayer() {
     </Stage>
     {capText && <p className="sr-only" aria-live="polite" lang={translated ? lang : 'en'}>{capText}</p>}
     {celebrate && <div className="ln-celebrate" aria-hidden="true"><span>✓ Called it!</span>{Array.from({ length: 10 }, (_, i) => <i key={i} style={{ ['--d' as string]: `${i * 40}ms`, ['--x' as string]: `${(i - 5) * 16}px` }} />)}</div>}
-    {lesson.n === 1 && lang !== 'en' && !translated && lineNow && <p className="ln-muted ln-langnote" role="status">Showing English — this line's {LANGS.find((l) => l.id === lang)?.full} narration is coming.</p>}
+    {offerLang && lang !== 'en' && !translated && lineNow && <p className="ln-muted ln-langnote" role="status">Showing English — this line's {LANGS.find((l) => l.id === lang)?.full} narration is coming.</p>}
 
     {resumeTo > 0 && !resumed && idx === 0 && <div className="ln-resume" role="status">
       <span>Pick up where you left off?</span>
@@ -322,8 +327,8 @@ function LessonDone({ lesson }: { lesson: Lesson }) {
   const nextL = bundle.lessons.find((l) => l.n === lesson.n + 1)
   const checks = Object.entries(course.s.checks).filter(([k]) => k.startsWith(lesson.id + ':') || k.startsWith(lesson.id + '-'))
   const first = checks.filter(([, v]) => v).length
-  const proofHref = bundle.hasProject ? '#/fl-project' : '#/codelab'
-  const proofLabel = bundle.hasProject ? 'Start the project →' : 'Prove it in CodeLab →'
+  const proofHref = bundle.hasProject ? '#/fl-project' : bundle.id === 'pay-101' ? '#/fl-project?course=pay-101' : '#/codelab'
+  const proofLabel = bundle.hasProject ? 'Start the project →' : bundle.id === 'pay-101' ? 'Design capstone →' : 'Prove it in CodeLab →'
   return <div className="ln-root"><div className="ln-done" style={{ ['--mood' as string]: lesson.mood }}>
     <div className="ln-done-top"><p className="ln-kick">Lesson {lesson.n} {trUi(lang, 'complete')}</p><LangSwitch lang={lang} onPick={setLang} /></div>
     <h1>{lesson.title}</h1>
@@ -337,8 +342,61 @@ function LessonDone({ lesson }: { lesson: Lesson }) {
   </div></div>
 }
 
-// ---------------------------------------------------------------- the project
+// ---------------------------------------------------------------- the payments capstone (design, device-graded)
+// Like solar's "design the roof": the learner designs the webhook handler's policy and it is graded deterministically
+// by payments.ts. This is a design capstone (practice); the signed, unseen proof is CodeLab, which it links to.
+type PayPolicy = { idempotent: boolean; creditCaptured: boolean; creditFailed: boolean; refuseOverBalance: boolean; backoffBase: number }
+const FRESH_POLICY: PayPolicy = { idempotent: false, creditCaptured: true, creditFailed: true, refuseOverBalance: false, backoffBase: 0 }
+const payChecks = (p: PayPolicy) => {
+  const once = toPaise(PAY_SCENE.payment)
+  return [
+    { id: 'idem', ok: p.idempotent, label: 'Idempotent on event id', detail: p.idempotent ? 'A retried delivery is credited once.' : `Without it, one tap + one retry charges ${payRupees(once * 2)}.` },
+    { id: 'captured', ok: p.creditCaptured && !p.creditFailed, label: 'Only a capture is money', detail: p.creditCaptured && !p.creditFailed ? 'payment.captured credits; everything else is acknowledged.' : p.creditFailed ? 'A failed payment must never be credited.' : 'A captured payment must be credited.' },
+    { id: 'refund', ok: p.refuseOverBalance, label: 'Refund ≤ balance (422 over)', detail: p.refuseOverBalance ? 'An over-refund is refused with 422.' : `A ${payRupees(toPaise(PAY_SCENE.overRefund))} refund on a ${payRupees(toPaise(PAY_SCENE.capture))} capture would go through.` },
+    { id: 'backoff', ok: p.backoffBase >= 1, label: 'Retries back off (≥ 1 s, doubling)', detail: p.backoffBase >= 1 ? `Schedule: ${backoffSchedule(4, p.backoffBase).map((s) => s + 's').join(' · ')} … + jitter.` : 'Set a base delay of at least 1 s so retries spread out.' },
+  ]
+}
+
+function PaymentsProject() {
+  const course = useCourse()
+  const [pol, setPol] = useState<PayPolicy>(FRESH_POLICY)
+  const [note, setNote] = useState('')
+  const [done, setDone] = useState(false)
+  const checks = payChecks(pol)
+  const passed = checks.every((c) => c.ok)
+  // Illustrate the chosen policy on the charged-twice scenario, straight from payments.ts.
+  const retry: PayEvent[] = [{ id: 'evt_1', type: 'payment.captured', orderId: 'ORD-1', amount: PAY_SCENE.payment }, { id: 'evt_1', type: 'payment.captured', orderId: 'ORD-1', amount: PAY_SCENE.payment }]
+  const charged = payProcess(retry, { idempotent: pol.idempotent }).creditedPaise
+  const submit = () => { setDone(true); course.saveProject({ recordId: `pay-capstone`, at: Date.now(), note: note.trim() }); sfx(passed ? 'powerup' : 'wrong', 0.5) }
+  return <div className="ln-root ln-project">
+    <header className="ln-top"><a href="#/fl-course?course=pay-101" className="ln-back">← Backend & Payments</a></header>
+    <div className="ln-dockwrap"><div className="ln-dock">
+      <p className="ln-kick">Capstone · design the webhook handler <span className="ln-demo">DEMO</span></p>
+      <h2 className="ln-q">A merchant's payment webhook handler. Set the four policies so money is never lost or doubled.</h2>
+      <div className="pay-policy">
+        <label className="pay-opt"><input type="checkbox" checked={pol.idempotent} disabled={done} onChange={(e) => setPol({ ...pol, idempotent: e.target.checked })} /> Dedupe retries by event id (idempotency key)</label>
+        <label className="pay-opt"><input type="checkbox" checked={pol.creditCaptured} disabled={done} onChange={(e) => setPol({ ...pol, creditCaptured: e.target.checked })} /> Credit <b>payment.captured</b></label>
+        <label className="pay-opt"><input type="checkbox" checked={pol.creditFailed} disabled={done} onChange={(e) => setPol({ ...pol, creditFailed: e.target.checked })} /> Credit <b>payment.failed</b> too</label>
+        <label className="pay-opt"><input type="checkbox" checked={pol.refuseOverBalance} disabled={done} onChange={(e) => setPol({ ...pol, refuseOverBalance: e.target.checked })} /> Refuse a refund above the balance (HTTP 422)</label>
+        <label className="ln-slider"><span>Retry backoff base</span><input type="range" min={0} max={4} step={1} value={pol.backoffBase} disabled={done} onChange={(e) => setPol({ ...pol, backoffBase: +e.target.value })} /><b className="ln-num">{pol.backoffBase} s</b></label>
+      </div>
+      <p className="ln-muted">On one tap + one lost-reply retry, your policy charges <b className={charged > toPaise(PAY_SCENE.payment) ? 'ln-num r' : 'ln-num g'}>{payRupees(charged)}</b>.</p>
+      <ul className="ln-checks">{checks.map((c) => <li key={c.id} className={c.ok ? 'ok' : 'bad'}><b>{c.ok ? '✓' : '✗'}</b><span>{c.label}<small>{c.detail}</small></span></li>)}</ul>
+      <label className="ln-note"><span>Explain your handler to the on-call engineer (kept for review)</span>
+        <textarea rows={3} value={note} disabled={done} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Dedupe on event id so retries replay the saved result; credit only captures; refuse refunds above the balance with 422; back off 1·2·4·8 s with jitter." /></label>
+      {!done ? <button className="ln-btn primary big" disabled={note.trim().length < 40} onClick={submit}>Submit design</button>
+        : <div className={`ln-fb ${passed ? 'ok' : 'bad'}`} role="status"><b>{passed ? 'Every policy is correct.' : 'Some policies would lose or double money. Adjust and resubmit.'}</b> This is a design capstone (practice). The signed, unseen proof is CodeLab.
+          <div className="ln-row"><a className="ln-btn primary" href="#/codelab">Prove it in CodeLab →</a>{!passed && <button className="ln-btn" onClick={() => setDone(false)}>Redesign</button>}</div></div>}
+      {note.trim().length < 40 && !done && <p className="ln-muted">Write at least a sentence for the engineer ({40 - note.trim().length} more characters).</p>}
+    </div></div>
+  </div>
+}
+
+// ---------------------------------------------------------------- the project (solar design, or the payments capstone)
 export function Project() {
+  return routeParam('course') === 'pay-101' ? <PaymentsProject /> : <SolarProject />
+}
+function SolarProject() {
   const pp = usePassport()
   const course = useCourse()
   const [inv, setInv] = useState(-1)
@@ -434,6 +492,14 @@ export function CourseMap() {
           <span className="ln-kick">Project · 8 min</span><b>Design Mr. Sharma’s 14-panel rooftop</b>
           <span className="ln-pills"><i>Choose inverter</i><i>Design strings</i><i>Explain to customer</i></span>
           <em>{course.s.project ? 'Submitted · on your passport' : 'Goes on your Proof Passport'}</em>
+        </a>
+      </li>}
+      {bundle.id === 'pay-101' && <li className={`ln-node ${course.s.project ? 'done' : done === lessons.length ? 'open' : 'locked'} project`} style={{ ['--mood' as string]: '#5ce1ff' }}>
+        <span className="ln-dot">★</span>
+        <a className="ln-card" href={done === lessons.length || course.s.project ? '#/fl-project?course=pay-101' : undefined} aria-disabled={done < lessons.length && !course.s.project}>
+          <span className="ln-kick">Capstone · design · 6 min</span><b>Design the webhook handler's policy</b>
+          <span className="ln-pills"><i>Idempotency</i><i>Event types</i><i>Refund balance</i><i>Backoff</i></span>
+          <em>{course.s.project ? 'Submitted · practice design' : 'A design capstone (practice)'}</em>
         </a>
       </li>}
       {hasProject ? <li className="ln-node proof" style={{ ['--mood' as string]: '#16c47f' }}>

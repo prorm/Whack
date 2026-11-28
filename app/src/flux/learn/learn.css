@@ -389,3 +389,9 @@
 @keyframes ln-pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes ln-confetti { from { transform: translate(0,0) rotate(0); opacity: 1; } to { transform: translate(var(--x), -90px) rotate(240deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ln-celebrate i { display: none; } .ln-celebrate span { animation: none; } }
+
+/* ---------------------------------------------------------------- payments capstone (design) */
+.pay-policy { display: grid; gap: .5rem; margin: .8rem 0; }
+.pay-opt { display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem; border-radius: 10px; border: 1px solid var(--edge); background: var(--glass); font-size: .92rem; cursor: pointer; }
+.pay-opt input { width: 1.1rem; height: 1.1rem; accent-color: var(--y); }
+.ln-num.r { color: var(--r); } .ln-num.g { color: var(--g); }
