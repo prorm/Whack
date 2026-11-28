@@ -6,7 +6,7 @@ import { capableRequest, errorText, useLocal } from '../../capable/client'
 import { TrialClock, VivaPanel, VivaSummary, type VivaResult } from './Viva'
 import { formatDuration } from '../viva'
 import type { Receipt } from '../../capable/proof'
-import { PRACTICE_VARIANT, VARIANTS, incidentLog, starterCode, testCases, type Summary, type TestCase, type TestResult, type VariantId } from '../codelab'
+import { PRACTICE_VARIANT, SERVICE_FILES, VARIANTS, bundleService, incidentLog, starterCode, testCases, type ServiceFile, type ServiceFiles, type Summary, type TestCase, type TestResult, type VariantId } from '../codelab'
 import { DATA_PRACTICE, REASONS_FOR, REASON_LABEL, gradeData, ledgerFor, payable, type DataAnswer, type Reason, type Row } from '../datalab'
 import { addReceipt } from '../store'
 
@@ -24,7 +24,7 @@ function runInWorker(code: string, cases: TestCase[]): Promise<TestResult[] | 't
 
 const describe = (s: Summary) => `${s.ledgerCount} ledger credit${s.ledgerCount === 1 ? '' : 's'}, ${s.ledgerPaise} paise${s.refundedPaise ? `, ${s.refundedPaise} refunded` : ''}, responses ${s.statuses.join(' / ')}`
 
-function Editor({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+function Editor({ value, onChange, disabled, label = 'payments.js' }: { value: string; onChange: (v: string) => void; disabled?: boolean; label?: string }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const gutter = useRef<HTMLDivElement>(null)
   const lines = value.split('\n').length
@@ -37,7 +37,7 @@ function Editor({ value, onChange, disabled }: { value: string; onChange: (v: st
   }
   return <div className="os-editor">
     <div className="os-gutter" ref={gutter} aria-hidden="true">{Array.from({ length: lines }, (_, i) => <span key={i}>{i + 1}</span>)}</div>
-    <textarea ref={ref} aria-label="payments.js source" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={value} disabled={disabled}
+    <textarea ref={ref} aria-label={`${label} source`} spellCheck={false} autoCapitalize="off" autoCorrect="off" value={value} disabled={disabled}
       onChange={(e) => onChange(e.target.value)} onKeyDown={key} onScroll={(e) => { if (gutter.current) gutter.current.scrollTop = e.currentTarget.scrollTop }} />
   </div>
 }
@@ -57,21 +57,22 @@ function Results({ results }: { results: TestResult[] | 'timeout' | null }) {
   </div>
 }
 
-type CodeTrial = { id: string; variant: VariantId; starter: string; logs: string[]; visible: TestCase[]; hidden: number; code: string; report: string; receipt?: Receipt; issuedAt?: number; timeLimitMs?: number; viva?: VivaResult }
+type CodeTrial = { id: string; variant: VariantId; files: ServiceFiles; starter: ServiceFiles; open: ServiceFile; logs: string[]; visible: TestCase[]; hidden: number; report: string; receipt?: Receipt; issuedAt?: number; timeLimitMs?: number; viva?: VivaResult }
 
 export function CodeLab() {
   const { online } = useDelivery()
   const [mode, setMode] = useLocal<'practice' | 'verified'>('capable:os:code:mode', 'practice')
   const [practice, setPractice] = useLocal('capable:os:code:practice', starterCode(PRACTICE_VARIANT))
-  const [trial, setTrial] = useLocal<CodeTrial | null>('capable:os:code:trial', null)
+  const [trial, setTrial] = useLocal<CodeTrial | null>('capable:os:code:trial:v2', null)
   const [results, setResults] = useState<TestResult[] | 'timeout' | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const practiceCases = useMemo(() => testCases(PRACTICE_VARIANT, PRACTICE_SEED), [])
   const verified = mode === 'verified' && trial
   const variant = verified ? trial.variant : PRACTICE_VARIANT
-  const code = verified ? trial.code : practice
-  const setCode = (v: string) => verified ? setTrial({ ...trial, code: v }) : setPractice(v)
+  const code = verified ? bundleService(trial.files) : practice
+  const fileText = verified ? trial.files[trial.open] : practice
+  const setCode = (v: string) => verified ? setTrial({ ...trial, files: { ...trial.files, [trial.open]: v } }) : setPractice(v)
   const logs = verified ? trial.logs : incidentLog(PRACTICE_VARIANT, PRACTICE_SEED)
   const locked = Boolean(verified && trial.receipt)
 
@@ -84,15 +85,15 @@ export function CodeLab() {
   async function start() {
     setBusy(true); setNotice(''); setResults(null)
     try {
-      const t = await capableRequest<Omit<CodeTrial, 'code' | 'report'>>('start', { kind: 'code' })
-      setTrial({ ...t, code: t.starter, report: '' }); setMode('verified')
+      const t = await capableRequest<Omit<CodeTrial, 'starter' | 'open' | 'report'>>('start', { kind: 'code' })
+      setTrial({ ...t, starter: t.files, open: 'payments.js', report: '' }); setMode('verified')
     } catch (e) { setNotice(`${errorText(e)} Practice still works offline.`) } finally { setBusy(false) }
   }
   async function submit() {
     if (!trial) return
     setBusy(true); setNotice('')
     try {
-      const receipt = await capableRequest<Receipt>('grade', { id: trial.id, code: trial.code, report: trial.report })
+      const receipt = await capableRequest<Receipt>('grade', { id: trial.id, files: trial.files, report: trial.report })
       addReceipt({ receipt, token: null }); setTrial({ ...trial, receipt })
       if (receipt.record.kind === 'code') setResults(receipt.record.tests.map((t) => ({ ...t })))
     } catch (e) { setNotice(errorText(e)) } finally { setBusy(false) }
@@ -130,8 +131,14 @@ export function CodeLab() {
         </details>
       </section>
       <section className="os-code" aria-label="Editor and tests">
-        <div className="os-file"><span>payments.js</span><button className="os-link" disabled={locked} onClick={() => setCode(verified ? trial.starter : starterCode(PRACTICE_VARIANT))}>Reset file</button></div>
-        <Editor value={code} onChange={setCode} disabled={locked} />
+        {verified && <div className="os-files" role="tablist" aria-label="Service files">{SERVICE_FILES.map((name) => {
+          const edited = trial.files[name] !== trial.starter[name]
+          return <button key={name} role="tab" aria-selected={trial.open === name} className={edited ? 'edited' : ''} onClick={() => setTrial({ ...trial, open: name })}>
+            {name}{edited && <span className="os-edited" aria-label="edited"> ●</span>}</button>
+        })}</div>}
+        <div className="os-file"><span>{verified ? `${trial.open} · one of ${SERVICE_FILES.length} files, loaded together` : 'payments.js'}</span>
+          <button className="os-link" disabled={locked} onClick={() => setCode(verified ? trial.starter[trial.open] : starterCode(PRACTICE_VARIANT))}>Reset file</button></div>
+        <Editor value={fileText} onChange={setCode} disabled={locked} label={verified ? trial.open : 'payments.js'} />
         <div className="os-runbar">
           <button className="c2-secondary" disabled={busy} onClick={() => void run(false)}>{busy ? 'Running…' : `Run visible tests (${verified ? trial.visible.length : practiceCases.filter((c) => !c.hidden).length})`}</button>
           {!verified && <button className="c2-primary" disabled={busy} onClick={() => void run(true)}>Run the full practice check</button>}
@@ -156,7 +163,7 @@ export function CodeLab() {
       <aside className="os-contract" aria-label="Assessment contract">
         <h2>Assessment contract</h2>
         <dl className="c2-specs">
-          <div><dt>Task</dt><dd>Repair a webhook handler</dd></div>
+          <div><dt>Task</dt><dd>{verified ? `Repair a ${SERVICE_FILES.length}-file payments service` : 'Repair a webhook handler'}</dd></div>
           <div><dt>Visible tests</dt><dd>{verified ? trial.visible.length : 2}</dd></div>
           <div><dt>Hidden tests</dt><dd>{verified ? trial.hidden : 6}, fresh values</dd></div>
           <div><dt>Pass rule</dt><dd>Every test, no regressions</dd></div>

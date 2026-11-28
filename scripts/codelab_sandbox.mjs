@@ -7,7 +7,7 @@ import { runSuite, testCases } from '../app/src/os/codelab.ts'
 
 let input = ''
 process.stdin.setEncoding('utf8')
-process.stdin.on('data', (chunk) => { input += chunk; if (input.length > 20_000) process.exit(3) })
+process.stdin.on('data', (chunk) => { input += chunk; if (input.length > 60_000) process.exit(3) })
 process.stdin.on('end', () => {
   const { code, variant, seed } = JSON.parse(input)
   const load = (source) => {

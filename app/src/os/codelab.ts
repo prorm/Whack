@@ -3,7 +3,7 @@
 // expected value is hand-typed. The same module grades in the browser (practice) and on the server
 // (verified, inside a sandboxed child process), so the two can never disagree.
 
-export const CODE_VERSION = 1
+export const CODE_VERSION = 2
 export type VariantId = 'duplicate' | 'units' | 'failed' | 'refund'
 export const PRACTICE_VARIANT: VariantId = 'duplicate'
 /** Verified trials draw an incident the guided practice never showed. */
@@ -174,3 +174,133 @@ export function incidentLog(v: VariantId, seed: number): string[] {
 }
 
 export const validCode = (code: unknown): code is string => typeof code === 'string' && code.length > 20 && code.length < 12_000
+
+// ------------------------------------------------------------------ the unseen incident: a small service
+// Practice is one function. A verified trial hands the learner a service they have never seen: six files, noisy
+// logs, and a bug that may live in any of them. Bundled in a fixed order, it behaves exactly like the reference
+// handler above, so the same hidden tests grade it.
+export const SERVICE_FILES = ['payments.js', 'router.js', 'money.js', 'ledger.js', 'audit.js', 'config.js'] as const
+export type ServiceFile = typeof SERVICE_FILES[number]
+export type ServiceFiles = Record<ServiceFile, string>
+const BUNDLE_ORDER: ServiceFile[] = ['config.js', 'money.js', 'ledger.js', 'router.js', 'audit.js', 'payments.js']
+export const SERVICE_FILE_LIMIT = 6_000
+
+const SERVICE: ServiceFiles = {
+  'config.js': `// Gateway settings for the payments webhook.
+// The gateway re-sends a delivery until it hears 200, and sends amounts as rupee text such as "499.90".
+const GATEWAY = { currency: 'INR', amountFormat: 'rupees-as-text', retriesUntil: 200 }
+const STATUS = { OK: 200, UNPROCESSABLE: 422 }`,
+  'money.js': `// Money helpers. The ledger stores whole paise only.
+function toPaise(amount) {
+  return Math.round(Number(amount) * 100)
+}
+
+function sumPaise(rows) {
+  return rows.reduce((total, row) => total + row.paise, 0)
+}`,
+  'ledger.js': `// Reads and writes against the ledger tables.
+function credit(db, orderId, paise) {
+  db.ledger.push({ orderId, paise })
+}
+
+function capturedFor(db, orderId) {
+  return sumPaise(db.ledger.filter((row) => row.orderId === orderId))
+}
+
+function refundedFor(db, orderId) {
+  return sumPaise(db.refunds.filter((row) => row.orderId === orderId))
+}
+
+/** What can still be refunded on an order, in paise. */
+function refundable(db, orderId) {
+  return capturedFor(db, orderId) - refundedFor(db, orderId)
+}
+
+function recordRefund(db, orderId, paise) {
+  db.refunds.push({ orderId, paise })
+}`,
+  'router.js': `// Which part of the service owns each gateway event type.
+function routeFor(type) {
+  if (type === 'payment.captured') return 'capture'
+  if (type === 'refund.requested') return 'refund'
+  return 'ignore'
+}`,
+  'audit.js': `// Structured lines for the ops dashboard. Nothing in this file moves money.
+function auditLine(event, outcome) {
+  return [event.id, event.type, 'order=' + event.orderId, 'amount=' + event.amount, '->', outcome].join(' ')
+}
+
+function audit(db, event, outcome) {
+  if (Array.isArray(db.audit)) db.audit.push(auditLine(event, outcome))
+}`,
+  'payments.js': `// The gateway calls this for every delivery.
+function handleWebhook(event, db) {
+  if (db.processed.has(event.id)) return { status: STATUS.OK, body: 'duplicate ignored' }
+
+  const route = routeFor(event.type)
+  if (route === 'capture') {
+    credit(db, event.orderId, toPaise(event.amount))
+  } else if (route === 'refund') {
+    const paise = toPaise(event.amount)
+    if (paise > refundable(db, event.orderId)) {
+      audit(db, event, 'refused')
+      return { status: STATUS.UNPROCESSABLE, body: 'refund exceeds captured amount' }
+    }
+    recordRefund(db, event.orderId, paise)
+  } else {
+    db.processed.add(event.id)
+    audit(db, event, 'ignored')
+    return { status: STATUS.OK, body: 'ignored' }
+  }
+
+  db.processed.add(event.id)
+  audit(db, event, 'ok')
+  return { status: STATUS.OK, body: 'ok' }
+}`,
+}
+
+/** One bug per incident, in whichever file a real team would have broken. */
+const SERVICE_BUGS: Record<VariantId, { file: ServiceFile; find: string; replace: string }> = {
+  duplicate: { file: 'payments.js', find: "  if (db.processed.has(event.id)) return { status: STATUS.OK, body: 'duplicate ignored' }\n\n", replace: '' },
+  units: { file: 'money.js', find: 'return Math.round(Number(amount) * 100)', replace: 'return Number(amount) * 100' },
+  failed: { file: 'router.js', find: "if (type === 'payment.captured') return 'capture'", replace: "if (type.startsWith('payment.')) return 'capture'" },
+  refund: { file: 'payments.js', find: 'if (paise > refundable(db, event.orderId)) {', replace: 'if (Number(event.amount) > refundable(db, event.orderId)) {' },
+}
+
+export const serviceReference = (): ServiceFiles => ({ ...SERVICE })
+export function serviceStarter(v: VariantId): ServiceFiles {
+  const bug = SERVICE_BUGS[v]
+  return { ...SERVICE, [bug.file]: SERVICE[bug.file].replace(bug.find, bug.replace) }
+}
+/** The files concatenated in load order, each under a header, as one script the harness can run. */
+export const bundleService = (files: ServiceFiles) => BUNDLE_ORDER.map((name) => `// ---- ${name}\n${files[name]}`).join('\n\n')
+export const changedFiles = (v: VariantId, files: ServiceFiles) => SERVICE_FILES.filter((name) => files[name] !== serviceStarter(v)[name])
+
+export const validService = (files: unknown): files is ServiceFiles => {
+  if (!files || typeof files !== 'object' || Array.isArray(files)) return false
+  const keys = Object.keys(files)
+  if (keys.length !== SERVICE_FILES.length || !SERVICE_FILES.every((name) => keys.includes(name))) return false
+  const values = SERVICE_FILES.map((name) => (files as Record<string, unknown>)[name])
+  return values.every((v) => typeof v === 'string' && v.length <= SERVICE_FILE_LIMIT) && (values as string[]).join('').length < 12_000
+}
+
+const NOISE = [
+  'GET /healthz → 200 (3 ms)',
+  'POST /webhooks/gateway payment.captured order={o} amount=499.00 → 200',
+  'WARN gateway latency p99 840 ms (threshold 800 ms)',
+  'ledger credit {o} 125000',
+  'INFO deploy checkout-web v412: button colour on the payment page',
+  'POST /webhooks/gateway payment.captured order={o} amount=1250.00 → 200',
+  'WARN slow query ledger.capturedFor 212 ms',
+  'INFO cron settlement-export queued',
+  'GET /healthz → 200 (4 ms)',
+]
+/** The incident's log lines buried among a normal morning's traffic. The incident's own order still names the alert. */
+export function serviceLog(v: VariantId, seed: number): string[] {
+  const own = incidentLog(v, seed)
+  const used = new Set(own.join(' ').match(/ORD-\d{4}/g) ?? [])
+  const r = rng(seed ^ 0x7a11)
+  const order = () => { let o; do o = `ORD-${Math.floor(r() * 9000) + 1000}`; while (used.has(o)); used.add(o); return o }
+  const noise = NOISE.map((line, i) => `12:${String(3 + i).padStart(2, '0')}:${String(Math.floor(r() * 60)).padStart(2, '0')} ${line.includes('{o}') ? line.replace('{o}', order()) : line}`)
+  return [...own, ...noise].sort((a, b) => a.slice(0, 8).localeCompare(b.slice(0, 8)))
+}

@@ -5,7 +5,7 @@ import { GeminiError } from './capable_gemini.mjs'
 import { VoiceError } from './capable_voice.mjs'
 import { spawn } from 'node:child_process'
 import { resolve } from 'node:path'
-import { CODE_VERSION, VARIANTS, incidentLog, starterCode, testCases, validCode, verifiedVariant } from '../app/src/os/codelab.ts'
+import { CODE_VERSION, VARIANTS, bundleService, changedFiles, serviceLog, serviceStarter, testCases, validService, verifiedVariant } from '../app/src/os/codelab.ts'
 import { DATA_VERIFIED, DATA_VERSION, gradeData, ledgerFor, validDataAnswer } from '../app/src/os/datalab.ts'
 import { AI_VERSION, aiCodeTicket, aiTradeTicket, gradeAiCode, gradeAiTrade, replayPair, validAiCodeAnswer, validAiTradeAnswer } from '../app/src/os/aipair.ts'
 import { CAP } from '../app/src/os/taxonomy.ts'
@@ -127,7 +127,7 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
         // CodeLab keeps its seed on the server: the learner gets the incident, the starter code and the visible tests only.
         if (kind === 'code') {
           const variant = verifiedVariant(seed)
-          return [201, { id, seed: 0, version, variant, starter: starterCode(variant), logs: incidentLog(variant, seed),
+          return [201, { id, seed: 0, version, variant, files: serviceStarter(variant), logs: serviceLog(variant, seed),
             visible: testCases(variant, seed).filter((c) => !c.hidden), hidden: testCases(variant, seed).filter((c) => c.hidden).length, ...timing }]
         }
         // AI Pair keeps its seed on the server too: the learner gets the brief, the assistant's answer and the options.
@@ -196,13 +196,16 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
         record = { ...base, kind: 'arena', fault: faultFor(row.seed), passed: arenaPassed(state), digest: digest(body.trace),
           violations: state.violations, isolationProven: state.isolationProven, guesses: state.guesses, tested: state.tested, trace: body.trace, readings: state.readings }
       } else if (row.kind === 'code') {
-        if (row.version !== CODE_VERSION || !validCode(body.code)) return [400, { error: 'Submit the handler source (under 12,000 characters).' }]
+        if (row.version !== CODE_VERSION) return [409, { error: 'This incident was issued by an older version of CodeLab. Take a new unseen incident.' }]
+        if (!validService(body.files)) return [400, { error: 'Submit the six service files (under 12,000 characters in total).' }]
         const variant = verifiedVariant(row.seed)
-        const results = await runSandboxed(body.code, variant, row.seed)
+        const code = bundleService(body.files)
+        const results = await runSandboxed(code, variant, row.seed)
         if (!Array.isArray(results)) return [422, { error: 'The submission did not finish inside the sandbox (time or memory limit). Nothing was recorded; try again.' }]
         const report = typeof body.report === 'string' ? body.report.slice(0, 2000) : ''
         record = { ...base, kind: 'code', variant, title: VARIANTS[variant].title, passed: results.length === testCases(variant, row.seed).length && results.every((r) => r.pass),
-          tests: results.map((r) => ({ name: r.name, hidden: r.hidden, pass: r.pass })), digest: digest({ code: body.code, report }), code: body.code, report,
+          tests: results.map((r) => ({ name: r.name, hidden: r.hidden, pass: r.pass })), digest: digest({ files: body.files, report }), code, report,
+          changed: changedFiles(variant, body.files),
           contract: { visible: results.filter((r) => !r.hidden).length, hidden: results.filter((r) => r.hidden).length, timeLimitMs: 4000, network: 'not provided to learner code' } }
       } else if (row.kind === 'aicode') {
         if (row.version !== AI_VERSION || !validAiCodeAnswer(body.answer)) return [400, { error: 'Invalid AI Pair answer.' }]

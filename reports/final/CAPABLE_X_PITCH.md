@@ -90,7 +90,7 @@ When the job changes, we update only what changed. Let us show you.
   | "Refuse any refund larger than the captured amount, with 422." | "₹640 captured, then refunds of ₹200 and ₹500" |
 
 - **If a judge asks about the trades:** switch to *Trades · electrical fault*. The vision assistant names a part at about 90% confidence (it is wrong about half the time) and hides one unsafe step in its plan. Flag the unsafe step, measure the part it blamed, and repair whichever part reads **OL**.
-- **The classic CodeLab fix is still there** (`#/codelab` → Unseen incident) if you'd rather show code being written. Fixes: wrap the conversion in `Math.round(...)`; change `startsWith('payment.')` to `=== 'payment.captured'`; add `if (paise > captured - refunded) return { status: 422, body: 'refund exceeds captured amount' }`.
+- **The classic CodeLab fix is still there** (`#/codelab` → Unseen incident) if you'd rather show code being written. The unseen incident is now a six-file service with a noisy log and a 20-minute limit. Fixes: in `money.js`, wrap the conversion in `Math.round(...)`; in `router.js`, change `startsWith('payment.')` to `=== 'payment.captured'`; in `payments.js`, compare `paise` (not `Number(event.amount)`) with `refundable(...)`.
 
 ### 3:10–3:30 · Moment 4: "Don't trust us. Verify it." (Prajwal and a judge)
 - **Do:** Click **Share**. A QR code for the public link goes on screen. A judge scans it, and their phone opens `#/capable-public`. The page fetches the receipt and our public key, then checks the **Ed25519 signature in their own browser**. Then Prajwal clicks **Revoke**; the judge refreshes and the link is dead (410).

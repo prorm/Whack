@@ -10,7 +10,7 @@ import { TRIAL_LIMIT_MS, capableUpgrade, runSandboxed } from './capable_upgrade.
 import { VoiceError, createVoice } from './capable_voice.mjs'
 import { VIVA_ATTEMPTS } from '../app/src/os/viva.ts'
 import { createNarration } from './capable_narration.mjs'
-import { referenceCode } from '../app/src/os/codelab.ts'
+import { SERVICE_FILES, referenceCode, serviceReference } from '../app/src/os/codelab.ts'
 import { CODE_CONTEXT, SCENARIOS, TRADE_CONTEXT, exposes, trapCode } from '../app/src/os/aipair.ts'
 
 test('server issues AI Pair trials without their seed and signs only what it re-graded', async () => {
@@ -321,5 +321,25 @@ test('voice: clips are size-checked, isolated when possible, transcribed with ke
   await assert.rejects(voice.transcribe({ audio: clip, mime: 'audio/webm', purpose: 'demand' }), /budget is used up/)
   const off = createVoice(new DatabaseSync(':memory:'), { env: {}, fetcher: async () => { throw new Error('must not call') } })
   await assert.rejects(off.transcribe({ audio: clip, mime: 'audio/webm', purpose: 'viva' }), /unavailable/)
+  db.close()
+})
+
+test('CodeLab unseen incident: a six-file service, re-run in the sandbox, with the edited files on the receipt', async () => {
+  const db = new DatabaseSync(':memory:')
+  const api = capableUpgrade(db, {})
+  const [, trial] = await api.handle('start', 'learner', { kind: 'code' })
+  assert.equal(trial.seed, 0)
+  assert.deepEqual(Object.keys(trial.files).sort(), [...SERVICE_FILES].sort())
+  assert.ok(trial.logs.some((line) => line.includes('ALERT')) && trial.logs.length >= 12)
+  assert.equal((await api.handle('grade', 'learner', { id: trial.id, code: 'function handleWebhook() {}' }))[0], 400)
+  const broken = Object.keys(trial.files).find((name) => trial.files[name] !== serviceReference()[name])
+  const [, receipt] = await api.handle('grade', 'learner', { id: trial.id, files: { ...trial.files, [broken]: serviceReference()[broken] }, report: 'Fixed it.' })
+  assert.equal(receipt.record.passed, true, JSON.stringify(receipt.record.tests))
+  assert.deepEqual(receipt.record.changed, [broken])
+  assert.match(receipt.record.code, /\/\/ ---- payments\.js/)
+  const [, again] = await api.handle('start', 'learner', { kind: 'code' })
+  const [, failed] = await api.handle('grade', 'learner', { id: again.id, files: again.files })
+  assert.equal(failed.record.passed, false)
+  assert.ok(failed.record.tests.some((t) => t.hidden && !t.pass))
   db.close()
 })

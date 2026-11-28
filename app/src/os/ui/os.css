@@ -296,3 +296,11 @@
 .viva-summary { display: grid; gap: .4rem; margin-block: .5rem; }
 .viva-clock { font-variant-numeric: tabular-nums; }
 .viva-clock.low { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+
+/* CodeLab unseen incident: a service of several files */
+.os-files { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .4rem; }
+.os-files button { min-height: 2.2rem; padding: .25rem .7rem; border-radius: .5rem .5rem 0 0; border: 1px solid var(--line); border-bottom-color: transparent;
+  background: transparent; color: var(--muted); font: inherit; font-family: ui-monospace, Consolas, monospace; font-size: .8rem; cursor: pointer; }
+.os-files button[aria-selected='true'] { color: var(--text); background: var(--panel); border-color: var(--line-strong); }
+.os-files button:focus-visible { outline: 2px solid var(--volt); outline-offset: 2px; }
+.os-edited { color: var(--volt); }

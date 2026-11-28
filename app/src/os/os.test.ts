@@ -10,7 +10,7 @@ import { DATA_VARIANTS, gradeData, ledgerFor, solveData } from './datalab.ts'
 import { DAY } from '../flux/memory.ts'
 import { recall } from './recall.ts'
 import { gradeViva, vivaKeyterms } from './viva.ts'
-import { incidentOrder } from './codelab.ts'
+import { SERVICE_FILES, bundleService, changedFiles, incidentOrder, serviceLog, serviceReference, serviceStarter, validService } from './codelab.ts'
 
 const none = () => ({ state: 'not_started' as const })
 
@@ -125,7 +125,7 @@ test('codelab: the reference passes everything; each starter fails its own incid
   }
   assert.ok(!VERIFIED_VARIANTS.includes(PRACTICE_VARIANT))
   assert.equal(verifiedVariant(3), VERIFIED_VARIANTS[0])
-  assert.equal(CODE_VERSION, 1)
+  assert.equal(CODE_VERSION, 2)
 })
 
 test('codelab: hidden tests use fresh values per seed and hide their expectations', () => {
@@ -162,4 +162,37 @@ test('viva: code checks the order from this trial and the broken rule, whatever 
   assert.equal(gradeViva('bug', 'units', seed, `${incidentOrder('units', seed)} was not a whole number of paise; I used Math.round`).named, 2)
   assert.ok(vivaKeyterms('trap', 'refund', seed).includes(order))
   assert.ok(vivaKeyterms('trap', 'refund', seed).every((t) => t.length <= 50))
+})
+
+test('codelab service: six files that bundle into the reference; each incident breaks one file and only its own contract', () => {
+  for (const seed of [1, 77, 4242, 9_000_001]) {
+    for (const v of Object.keys(VARIANTS) as VariantId[]) {
+      const cases = testCases(v, seed)
+      assert.ok(runSuite(bundleService(serviceReference()), cases).every((r) => r.pass), `reference service passes ${v}`)
+      const starter = serviceStarter(v)
+      assert.equal(changedFiles(v, starter).length, 0)
+      const differs = SERVICE_FILES.filter((name) => starter[name] !== serviceReference()[name])
+      assert.equal(differs.length, 1, `${v} breaks exactly one file`)
+      const res = runSuite(bundleService(starter), cases)
+      assert.ok(res.some((r) => !r.hidden && !r.pass), `${v} service starter fails a visible test`)
+      assert.ok(res.some((r) => r.hidden && !r.pass), `${v} service starter fails a hidden test`)
+      assert.ok(res.find((r) => r.name === 'A captured payment is credited once')!.pass, `${v} keeps the happy path`)
+      const fixed = { ...starter, [differs[0]!]: serviceReference()[differs[0]!] }
+      assert.deepEqual(changedFiles(v, fixed), differs)
+      assert.ok(runSuite(bundleService(fixed), cases).every((r) => r.pass))
+    }
+  }
+  const bugFiles = new Set(VERIFIED_VARIANTS.map((v) => SERVICE_FILES.find((name) => serviceStarter(v)[name] !== serviceReference()[name])))
+  assert.ok(bugFiles.size >= 3, 'the unseen bugs live in different files')
+  assert.ok(validService(serviceReference()))
+  assert.ok(!validService({ ...serviceReference(), 'evil.js': 'x' }))
+  assert.ok(!validService({ ...serviceReference(), 'money.js': 'x'.repeat(6001) }))
+  const { ['config.js']: _, ...missing } = serviceReference()
+  assert.ok(!validService(missing))
+  const log = serviceLog('refund', 4242)
+  const order = incidentOrder('refund', 4242)
+  assert.ok(log.some((line) => line.includes('ALERT') && line.includes(order)))
+  assert.ok(log.length >= 12)
+  assert.ok(new Set(log.join(' ').match(/ORD-\d{4}/g)).size >= 3, 'other orders appear in the noise')
+  assert.deepEqual(log, [...log].sort((a, b) => a.slice(0, 8).localeCompare(b.slice(0, 8))))
 })
