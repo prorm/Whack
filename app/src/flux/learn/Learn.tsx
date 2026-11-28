@@ -15,11 +15,19 @@ import { useCourse } from './courseStore'
 import VO from './vo.json'
 import { Hook, Pipe, Roof, StringScene, Thermo, TicketScene, Trace, Window, Glass, Vars } from './scenes'
 import { Charge, LedgerScene, Paise, PayHook, PayTicket, Refund } from './payscenes'
+import { LANGS, caption as trCaption, ui as trUi, useLang, type Lang } from './i18n'
 import './learn.css'
 
 const DUR = (VO as { durations: Record<string, number> }).durations
 const routeCourse = () => courseById(routeParam('course'))
-const vo = (id: string) => `/media/learn/vo_${id}.m4a`
+/** English stays vo_<id>.m4a; a chosen language loads vo_<lang>_<id>.m4a and falls back to the timer if absent. */
+const voSrc = (id: string, lang: Lang) => `/media/learn/vo_${lang === 'en' ? '' : lang + '_'}${id}.m4a`
+
+function LangSwitch({ lang, onPick }: { lang: Lang; onPick: (l: Lang) => void }) {
+  return <div className="ln-langs" role="group" aria-label="Narration language">
+    {LANGS.map((l) => <button key={l.id} aria-pressed={lang === l.id} onClick={() => onPick(l.id)} lang={l.id} title={l.full}>{l.label}</button>)}
+  </div>
+}
 /** QA only: localStorage 'learn:speed' speeds up muted narration timing (walkthrough scripts). */
 const SPEED = Number(localStorage.getItem('learn:speed') ?? 1) || 1
 
@@ -32,7 +40,7 @@ function music(on: boolean) {
 }
 
 /** Plays one narration line. Muted / blocked audio falls back to a timer of the line's real length, so captions still run. */
-function useNarration(line: string | undefined, paused: boolean, onEnd: () => void, dur: Record<string, number> = DUR) {
+function useNarration(line: string | undefined, paused: boolean, onEnd: () => void, dur: Record<string, number> = DUR, lang: Lang = 'en') {
   const [progress, setProgress] = useState(0)
   const [done, setDone] = useState(!line)
   const end = useRef(onEnd); end.current = onEnd
@@ -41,13 +49,13 @@ function useNarration(line: string | undefined, paused: boolean, onEnd: () => vo
   useEffect(() => {
     setProgress(0); setDone(!line); clock.current = { t: 0, last: 0 }
     if (!line) return
-    const a = new Audio(vo(line)); a.preload = 'auto'; audio.current = a
+    const a = new Audio(voSrc(line, lang)); a.preload = 'auto'; audio.current = a
     // QA/recording hook: lets the demo recorder lay the real narration under a silent screen capture
     const log = (window as unknown as { __narr?: { id: string; at: number; end?: number }[] }).__narr
     const entry = { id: line, at: Date.now() } as { id: string; at: number; end?: number }
     log?.push(entry)
     return () => { a.pause(); audio.current = null; entry.end = Date.now() }
-  }, [line])
+  }, [line, lang])
   useEffect(() => {
     if (!line || done) return
     const a = audio.current!
@@ -74,25 +82,33 @@ function useNarration(line: string | undefined, paused: boolean, onEnd: () => vo
   return { progress, done, replay }
 }
 
-function Caption({ text, progress }: { text: string; progress: number }) {
+function Caption({ text, progress, timings, duration }: { text: string; progress: number; timings?: { w: string; t0: number; t1: number }[]; duration?: number }) {
   const words = text.split(' ')
-  const weights = words.map((w) => w.length + 2)
-  const total = weights.reduce((a, b) => a + b, 0)
-  let acc = 0, cur = 0
-  for (let k = 0; k < words.length; k++) { acc += weights[k]; if (acc / total >= progress) { cur = k; break } cur = k }
+  let cur = 0
+  // Real per-word timings from ElevenLabs (vo.json "words") drive karaoke exactly; fall back to a length estimate.
+  // Guarded: only when the timing word count matches the caption's, so spoken()-substituted lines stay on the estimate.
+  if (timings && timings.length === words.length && duration) {
+    const now = progress * duration
+    cur = timings.reduce((acc, w, i) => (now >= w.t0 ? i : acc), 0)
+  } else {
+    const weights = words.map((w) => w.length + 2)
+    const total = weights.reduce((a, b) => a + b, 0)
+    let acc = 0
+    for (let k = 0; k < words.length; k++) { acc += weights[k]; if (acc / total >= progress) { cur = k; break } cur = k }
+  }
   // show a ~12-word window around the current word, like broadcast captions
   const start = Math.max(0, Math.floor(cur / 12) * 12), view = words.slice(start, start + 12)
   return <p className="ln-caption" aria-hidden="true">{view.map((w, k) => <span key={k + start} className={k + start === cur ? 'on' : k + start < cur ? 'past' : ''}>{w} </span>)}</p>
 }
 
 // ---------------------------------------------------------------- the stage
-function Stage({ lesson, step, chapter, children, caption, progress, idx }: { lesson: Lesson; step: number; chapter: string; children: ReactNode; caption?: string; progress: number; idx: number }) {
+function Stage({ lesson, step, chapter, children, caption, progress, idx, timings, duration }: { lesson: Lesson; step: number; chapter: string; children: ReactNode; caption?: string; progress: number; idx: number; timings?: { w: string; t0: number; t1: number }[]; duration?: number }) {
   return <div className="ln-stage" style={{ ['--mood' as string]: lesson.mood }}>
     <div className="ln-bg" aria-hidden="true"><i className="ln-floor" /></div>
     <div className="ln-chip left"><i />{String(lesson.n).padStart(2, '0')} <b>{chapter}</b></div>
     <div className="ln-chip right">LESSON {lesson.n} · {lesson.title.toUpperCase()}</div>
     <div className="ln-scene" key={idx}>{children}</div>
-    {caption && <Caption text={caption} progress={progress} />}
+    {caption && <Caption text={caption} progress={progress} timings={timings} duration={duration} />}
     <div className="ln-progress" aria-hidden="true">{lesson.steps.map((_, k) => <i key={k} className={k < step ? 'done' : k === step ? 'cur' : ''} style={k === step ? { ['--p' as string]: progress } : undefined} />)}</div>
   </div>
 }
@@ -188,6 +204,7 @@ export function LessonPlayer() {
   const lesson = lessonOf(routeParam('id') ?? 'l1') ?? lessonOf('l1')!
   const bundle = bundleOfLesson(lesson.id)
   const LN = bundle.lines
+  const [lang, setLang] = useLang()
   const course = useCourse()
   const { grade } = useFlux()
   const [idx, setIdx] = useState(0)
@@ -211,7 +228,10 @@ export function LessonPlayer() {
   const narr = useNarration(lineNow, paused, () => {
     if (step.kind === 'say') setTimeout(next, 650)
     if (step.kind === 'play' && stage === 'success') setStage('ready')
-  }, bundle.durations)
+  }, bundle.durations, lang)
+  // Caption shows the chosen language where a translation exists, otherwise the English script.
+  const capText = lineNow ? (trCaption(lang, lineNow) ?? LN[lineNow]) : undefined
+  const translated = lang !== 'en' && !!(lineNow && trCaption(lang, lineNow))
   useEffect(() => { music(!muted && !complete); return () => music(false) }, [muted, complete])
   useEffect(() => { const on = () => setMute(isMuted()); addEventListener('flux:mute', on); return () => removeEventListener('flux:mute', on) }, [])
   useEffect(() => {
@@ -229,15 +249,18 @@ export function LessonPlayer() {
     <header className="ln-top">
       <a href={`#/fl-course?course=${bundle.id}`} className="ln-back" aria-label="Back to the course">← {bundle.course.title}</a>
       <div className="ln-tools">
+        {lesson.n === 1 && <LangSwitch lang={lang} onPick={setLang} />}
         <button onClick={() => setPaused(!paused)} aria-label={paused ? 'Play' : 'Pause'} aria-pressed={paused}>{paused ? '▶' : '❚❚'}</button>
         {lineNow && <button onClick={narr.replay} aria-label="Replay this line">↺</button>}
         <button onClick={() => setMuted(!muted)} aria-label={muted ? 'Sound on' : 'Mute'}>{muted ? '🔇' : '🔊'}</button>
       </div>
     </header>
-    <Stage lesson={lesson} step={idx} idx={idx} chapter={chapter?.chapter ?? lesson.kicker} caption={lineNow ? LN[lineNow] : undefined} progress={lineNow ? narr.progress : 1}>
+    <Stage lesson={lesson} step={idx} idx={idx} chapter={chapter?.chapter ?? lesson.kicker} caption={capText} progress={lineNow ? narr.progress : 1}
+      timings={lineNow && !translated ? bundle.words?.[lineNow] : undefined} duration={lineNow ? bundle.durations[lineNow] : undefined}>
       <SceneView view={view} live={live} progress={lineNow ? narr.progress : 1} />
     </Stage>
-    {lineNow && <p className="sr-only" aria-live="polite">{LN[lineNow]}</p>}
+    {capText && <p className="sr-only" aria-live="polite" lang={translated ? lang : 'en'}>{capText}</p>}
+    {lesson.n === 1 && lang !== 'en' && !translated && lineNow && <p className="ln-muted ln-langnote" role="status">Showing English — this line's {LANGS.find((l) => l.id === lang)?.full} narration is coming.</p>}
 
     <div className="ln-dockwrap">
       {step.kind === 'say' && <div className="ln-dock quiet"><span className="ln-muted">{paused ? 'Paused · press space or ▶' : 'Listening…'}</span><button className="ln-link" onClick={next}>Skip →</button></div>}
@@ -278,19 +301,20 @@ export function LessonPlayer() {
 function LessonDone({ lesson }: { lesson: Lesson }) {
   const course = useCourse()
   const bundle = bundleOfLesson(lesson.id)
+  const [lang, setLang] = useLang()
   const nextL = bundle.lessons.find((l) => l.n === lesson.n + 1)
   const checks = Object.entries(course.s.checks).filter(([k]) => k.startsWith(lesson.id + ':') || k.startsWith(lesson.id + '-'))
   const first = checks.filter(([, v]) => v).length
   const proofHref = bundle.hasProject ? '#/fl-project' : '#/codelab'
   const proofLabel = bundle.hasProject ? 'Start the project →' : 'Prove it in CodeLab →'
   return <div className="ln-root"><div className="ln-done" style={{ ['--mood' as string]: lesson.mood }}>
-    <p className="ln-kick">Lesson {lesson.n} complete</p>
+    <div className="ln-done-top"><p className="ln-kick">Lesson {lesson.n} {trUi(lang, 'complete')}</p><LangSwitch lang={lang} onPick={setLang} /></div>
     <h1>{lesson.title}</h1>
     {checks.length > 0 && <p className="ln-score"><b>{first}/{checks.length}</b> checks right on the first try</p>}
-    <div className="ln-unlock"><b>Unlocked in Revise</b><span>Short reels for {lesson.concepts.length > 1 ? 'these ideas' : 'this idea'} now come back on a 1 · 3 · 7 · 21-day schedule, so you keep it.</span></div>
+    <div className="ln-unlock"><b>{trUi(lang, 'unlocked')}</b><span>Short reels for {lesson.concepts.length > 1 ? 'these ideas' : 'this idea'} now come back on a 1 · 3 · 7 · 21-day schedule, so you keep it.</span></div>
     <div className="ln-row">
       {nextL ? <a className="ln-btn primary big" href={`#/fl-lesson?id=${nextL.id}`}>Lesson {nextL.n}: {nextL.title} →</a> : <a className="ln-btn primary big" href={proofHref}>{proofLabel}</a>}
-      <a className="ln-btn" href={`#/fl-course?course=${bundle.id}`}>Course map</a>
+      <a className="ln-btn" href={`#/fl-course?course=${bundle.id}`}>{trUi(lang, 'courseMap')}</a>
     </div>
     <p className="ln-muted">Lessons and checks never award a credential. Only graded unseen work goes on your Proof Passport.</p>
   </div></div>

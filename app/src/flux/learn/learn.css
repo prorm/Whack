@@ -370,3 +370,11 @@
 .pay-http.bad { background: rgba(255, 61, 99, .14); border: 1px solid var(--r); color: #ff9db0; }
 @media (max-width: 720px) { .pay-stage { padding: .7rem; gap: .6rem; } .pay-cols { gap: .5rem; } .pay-col { padding: .6rem; } .pay-col .ln-num { font-size: 1.2rem; } .pay-mono.big { font-size: 1.1rem; } }
 @media (prefers-reduced-motion: reduce) { .pay-rc, .pay-bar-req { animation: none; transition: none; } }
+
+/* ---------------------------------------------------------------- language switch (lesson 1 + recap) */
+.ln-langs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; border: 1px solid var(--edge); background: var(--glass); }
+.ln-langs button { min-width: 2.2rem; height: 2.1rem; padding: 0 .55rem; border: 0; border-radius: 999px; background: transparent; color: var(--mute); font-size: .82rem; font-weight: 700; }
+.ln-langs button[aria-pressed="true"] { background: var(--y); color: #111; }
+.ln-langnote { margin: .5rem auto 0; max-width: 60ch; text-align: center; font-size: .82rem; }
+.ln-done-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+@media (max-width: 720px) { .ln-langs button { min-width: 2rem; height: 1.9rem; padding: 0 .4rem; font-size: .76rem; } }

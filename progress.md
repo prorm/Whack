@@ -18,8 +18,8 @@ Baseline on clone (2026-11-28): `npm run test:all` = 65 green (41 flux + 16 os +
 | 3 | Backend & Payments course (2nd course) + `payments.ts` simulator. 3 lessons matching the AI Pair incidents (charged twice / idempotency+retries; webhooks lie about event types; money is whole paise + refunds balance). Full loop each: predict → experiment → trace → test → train. | ✅ done | `payments.ts` simulator; `course2.ts` (3 lessons, full loop); `payscenes.tsx` (6 scenes); `script_pay.json`; `courses.ts` registry; `Learn.tsx` made course-aware (reachable at `#/fl-lesson?id=p1` and `#/fl-course?course=pay-101`, **no route change needed from Pranav**). Proof is CodeLab/AI Pair. |
 | 4 | Narration test: numbers in narration == what `payments.ts` computes. | ✅ done | `payments.test.ts` (simulator) + `course2.test.ts` (narration text == `SPOKEN`, goals reachable, training seeded, full loop present). |
 | 5 | Software course first on the Learn home; Solar second ("same engine works in the trades"). | ✅ done | `catalog.ts` reordered (pay → solar → ev); pay is now a full `course`; solar tagline "The same engine, now in the trades". `Home.tsx` per-course progress + honest footer. |
-| 6 | ElevenLabs TTS-with-timestamps provider in `course_tts.py` → word timings to `vo.json` (karaoke captions), cache in `outputs/learn_tts`, every call through CostLedger, one narrator voice. | ⬜ todo | Code only — no live key here; generation is a run-once step on a machine with the key. |
-| 7 | Language switch (English / Hindi / Kannada) on lesson 1 and the recaps. | ⬜ todo | |
+| 6 | ElevenLabs TTS-with-timestamps provider in `course_tts.py` → word timings to `vo.json` (karaoke captions), cache in `outputs/learn_tts`, every call through CostLedger, one narrator voice. | ✅ done | `eleven` / `eleven-plan` commands; `with-timestamps` → per-word timings folded into `vo.json`; sha1 cache; CostLedger `guard()`+`track()`; per-char cost from `config/models.json` or env; `--lang en\|hi\|kn`; per-line char cap. `Caption` now uses real word timings when present (guarded fallback to the length estimate). Generation is the run-once step needing a key. |
+| 7 | Language switch (English / Hindi / Kannada) on lesson 1 and the recaps. | ✅ done | `i18n.ts` (device-local lang, EN/हिं/ಕನ್ನಡ switch, UI strings); lesson-1 captions translated for the software course; switch on the lesson-1 player + the recap; non-English audio loads `vo_<lang>_<id>.m4a`, falling back to the English timer; honest "translation coming" note where a line isn't translated yet. |
 
 ## P1
 
@@ -45,3 +45,10 @@ Baseline on clone (2026-11-28): `npm run test:all` = 65 green (41 flux + 16 os +
 ## Log
 
 - **2026-11-28** — Cloned repo, flattened into `capable/` root, created branch `swastik-learn-reels`, set git identity to Swastik, established green baseline (65 tests). Created this file.
+- **2026-11-28** — **All P0 done (#1–#7).** Memory ladder wired to AI Pair/CodeLab; payments simulator + full Backend & Payments course (course 2) on a course-aware engine; narration tests; software-first Learn home; "+3 days" demo; ElevenLabs timestamped-TTS provider; EN/Hindi/Kannada switch. Test suite now **76 green** (was 65); type-check, lint and production build all clean.
+- **Remote/PR blocker:** `git push` to `origin` (prorm/Whack) is **403 — Swastikphadke lacks write access**, and `gh` isn't installed, so the branch can't be pushed and the merge request can't be opened yet. All work is committed locally on `swastik-learn-reels`. Needs: collaborator access for Swastik, or a fork to push to. Nothing else is blocked.
+
+## Notes for the team / Pranav (route & endpoint owner)
+- The payments course needs **no route changes**: lessons play at the existing `#/fl-lesson?id=p1..p3`, and the course map at `#/fl-course?course=pay-101` (the `?course=` is read inside `CourseMap`, which I own). Nothing in `App.tsx`/`router.ts` was touched.
+- `config/models.json` ElevenLabs price entry (`models.elevenlabs_tts.price.per_char`) is read if present; `course_tts.py` falls back to an env/default rate so it doesn't hard-depend on that change (Pranav's P1).
+- Audio is **not generated here** (no key). Run once with a key: `python scripts/course_tts.py eleven --script script_pay.json` (English) and `--lang hi`/`--lang kn` for translations; it writes `vo*.json` word timings and ships `vo_*.m4a`.

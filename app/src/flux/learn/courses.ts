@@ -15,6 +15,8 @@ export interface CourseBundle {
   /** Narration text and recorded/estimated durations, keyed by line id. */
   lines: Record<string, string>
   durations: Record<string, number>
+  /** Per-word timings for karaoke captions, keyed by line id (present once ElevenLabs TTS has run). */
+  words?: Record<string, { w: string; t0: number; t1: number }[]>
   /** Seeded fresh training problems for a train step's generator. */
   train: (gen: string, seed: number, count: number) => Problem[]
   /** Solar has a guided job ticket and a project; payments proves itself in CodeLab. */
@@ -22,10 +24,11 @@ export interface CourseBundle {
 }
 
 const durs = (vo: unknown) => (vo as { durations: Record<string, number> }).durations
+const wordsOf = (vo: unknown) => (vo as { words?: CourseBundle['words'] }).words
 
 export const COURSES: CourseBundle[] = [
-  { id: COURSE.id, course: COURSE, lessons: LESSONS, goals: GOALS, lines: LINES, durations: durs(SOLAR_VO), train: trainSet as CourseBundle['train'], hasProject: true },
-  { id: COURSE_PAY.id, course: COURSE_PAY, lessons: LESSONS_PAY, goals: GOALS_PAY, lines: LINES_PAY, durations: durs(PAY_VO), train: trainSetPay as CourseBundle['train'], hasProject: false },
+  { id: COURSE.id, course: COURSE, lessons: LESSONS, goals: GOALS, lines: LINES, durations: durs(SOLAR_VO), words: wordsOf(SOLAR_VO), train: trainSet as CourseBundle['train'], hasProject: true },
+  { id: COURSE_PAY.id, course: COURSE_PAY, lessons: LESSONS_PAY, goals: GOALS_PAY, lines: LINES_PAY, durations: durs(PAY_VO), words: wordsOf(PAY_VO), train: trainSetPay as CourseBundle['train'], hasProject: false },
 ]
 
 export const DEFAULT_COURSE = COURSES[0]
