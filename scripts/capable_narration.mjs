@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { RECAPS, RECAP_LANGUAGES } from '../app/src/os/recap.ts'
+import { VIVA_PROMPTS } from '../app/src/os/viva.ts'
 
-const MAX_CHARACTERS = 1600
+const MAX_CHARACTERS = 6000
 const DEFAULT_VOICE = 'EXAVITQu4vr4xnSDxMaL'
 
 export class NarrationError extends Error {
@@ -38,9 +39,12 @@ export function createNarration(db, { env = process.env, fetcher = fetch } = {})
   const release = db.prepare('DELETE FROM capable_narration WHERE id = ? AND payload IS NULL')
   const pending = new Map()
 
-  return async ({ variant, lang }) => {
-    if (!Object.hasOwn(RECAPS, variant) || !Object.hasOwn(RECAP_LANGUAGES, lang)) throw new NarrationError('Choose a supported incident and language.', 400)
-    const text = RECAPS[variant][lang].join(' ')
+  return async ({ variant, prompt, lang }) => {
+    if (!Object.hasOwn(RECAP_LANGUAGES, lang)) throw new NarrationError('Choose a supported incident and language.', 400)
+    // Only authored scripts are ever spoken: an incident recap, or the viva examiner's fixed question.
+    const text = prompt !== undefined ? (Object.hasOwn(VIVA_PROMPTS, prompt) ? VIVA_PROMPTS[prompt][lang] : null)
+      : Object.hasOwn(RECAPS, variant) ? RECAPS[variant][lang].join(' ') : null
+    if (!text) throw new NarrationError('Choose a supported incident and language.', 400)
     const model = lang === 'kn' ? 'eleven_v3' : 'eleven_flash_v2_5'
     const id = createHash('sha256').update(JSON.stringify([voice, model, lang, text])).digest('hex')
     if (pending.has(id)) return pending.get(id)

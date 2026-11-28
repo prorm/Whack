@@ -69,6 +69,20 @@ export function vivaKeyterms(mode: VivaMode, v: VariantId, seed: number): string
     .filter((t, i, all) => all.indexOf(t) === i).slice(0, 50)
 }
 
+/** What the examiner voice asks. Fixed, authored text: the voice reads it, it never improvises or scores. */
+export const VIVA_PROMPTS: Record<VivaMode, Record<'en' | 'hi' | 'kn', string>> = {
+  trap: {
+    en: 'Viva. In under forty-five seconds: which order in the log is this incident about, and what rule does the copilot’s patch break?',
+    hi: 'वाइवा। पैंतालीस सेकंड में बताइए: लॉग में यह घटना किस ऑर्डर की है, और सहायक का पैच कौन सा नियम तोड़ता है?',
+    kn: 'ವೈವಾ. ನಲವತ್ತೈದು ಸೆಕೆಂಡುಗಳಲ್ಲಿ ಹೇಳಿ: ಲಾಗ್‌ನಲ್ಲಿ ಈ ಘಟನೆ ಯಾವ ಆರ್ಡರ್‌ಗೆ ಸಂಬಂಧಿಸಿದೆ, ಮತ್ತು ಸಹಾಯಕನ ಪ್ಯಾಚ್ ಯಾವ ನಿಯಮವನ್ನು ಮುರಿಯುತ್ತದೆ?',
+  },
+  bug: {
+    en: 'Viva. In under forty-five seconds: which order in the log is this incident about, and what rule did the bug break?',
+    hi: 'वाइवा। पैंतालीस सेकंड में बताइए: लॉग में यह घटना किस ऑर्डर की है, और बग ने कौन सा नियम तोड़ा?',
+    kn: 'ವೈವಾ. ನಲವತ್ತೈದು ಸೆಕೆಂಡುಗಳಲ್ಲಿ ಹೇಳಿ: ಲಾಗ್‌ನಲ್ಲಿ ಈ ಘಟನೆ ಯಾವ ಆರ್ಡರ್‌ಗೆ ಸಂಬಂಧಿಸಿದೆ, ಮತ್ತು ಬಗ್ ಯಾವ ನಿಯಮವನ್ನು ಮುರಿಯಿತು?',
+  },
+}
+
 export const formatDuration = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 
 export const validVivaText = (text: unknown): text is string =>

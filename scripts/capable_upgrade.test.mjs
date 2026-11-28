@@ -200,6 +200,7 @@ test('ElevenLabs narration only uses authored scripts, caches concurrent request
   assert.equal((await narrate(request)).cached, true)
   await assert.rejects(narrate({ ...request, lang: 'kn' }), /budget is exhausted/)
   await assert.rejects(narrate({ variant: '__proto__', lang: 'en' }), /supported incident/)
+  await assert.rejects(narrate({ prompt: 'constructor', lang: 'en' }), /supported incident/)
   assert.equal(count, 1)
   db.close()
 })

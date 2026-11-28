@@ -23,7 +23,7 @@ Run `npm run demo --prefix app` from the repository root and open [Maya’s hiri
 
 Use **Alt+Shift+1–4** in pitch mode to jump to Maya, Aarav, the refund reel, and signed receipts. The public [verifier](http://127.0.0.1:4173/verify) accepts the share link or token. For a judge’s phone to verify the signature independently, use a reachable HTTPS origin.
 
-ElevenLabs generates on request using a server-owned script. English and Hindi use Flash v2.5 and Kannada uses Eleven v3. For repeat plays the server reads local SQLite, with a default cap of 1,600 submitted characters across uncached clips. The included English briefing is available without provider calls. Hindi and Kannada transcripts also work offline, with audio when a matching device voice is installed. The first incident recall is due the next day and subsequent reviews use FSRS. The existing FLUX deck uses its fixed review ladder.
+ElevenLabs generates on request using a server-owned script. English and Hindi use Flash v2.5 and Kannada uses Eleven v3. For repeat plays the server reads local SQLite, with a default cap of 6,000 submitted characters across uncached clips (recaps and the viva examiner question). The included English briefing is available without provider calls. Hindi and Kannada transcripts also work offline, with audio when a matching device voice is installed. The first incident recall is due the next day and subsequent reviews use FSRS. The existing FLUX deck uses its fixed review ladder.
 
 Run `node scripts/verify_pitch.mjs` from the repository root after building. It requires Chrome and Playwright (or the path to its `index.mjs` in `PLAYWRIGHT_MODULE`). It exercises the built interface with the real grading and signing logic in memory and simulated provider outages.
 

@@ -2,7 +2,7 @@
 // Code checks two facts from this trial's seed. It never changes the grade; a human reviews the transcript.
 import { useEffect, useRef, useState } from 'react'
 import { capableRequest, errorText } from '../../capable/client'
-import { VIVA_SECONDS, VIVA_TEXT_LIMIT, formatDuration, type VivaFact, type VivaRecord } from '../viva'
+import { VIVA_PROMPTS, VIVA_SECONDS, VIVA_TEXT_LIMIT, formatDuration, type VivaFact, type VivaRecord } from '../viva'
 
 export type VivaResult = { transcript: string; source: 'voice' | 'typed'; language: string | null; facts: VivaFact[]; named: number; total: number; attempts: number; maxAttempts: number }
 const MIMES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
@@ -31,12 +31,32 @@ export function VivaPanel({ trialId, mode, result, onResult, disabled }: {
   const [text, setText] = useState('')
   const [lang, setLang] = useState('')
   const [notice, setNotice] = useState('')
+  const [asking, setAsking] = useState(false)
   const recorder = useRef<MediaRecorder | null>(null)
   const meter = useRef<HTMLSpanElement>(null)
   const stopAll = useRef<() => void>(() => {})
   useEffect(() => () => stopAll.current(), [])
   const spent = result ? result.attempts >= result.maxAttempts : false
   const locked = disabled || spent || phase !== 'idle'
+
+  // The examiner voice reads a fixed, authored question (ElevenLabs, cached on the server). It never improvises or scores.
+  async function ask() {
+    const language = (lang || 'en') as 'en' | 'hi' | 'kn'
+    setAsking(true)
+    try {
+      const voice = await capableRequest<{ audio: string }>('narration', { prompt: mode, lang: language })
+      const player = new Audio(`data:audio/mpeg;base64,${voice.audio}`)
+      player.onended = () => setAsking(false)
+      await player.play()
+    } catch {
+      const synth = window.speechSynthesis
+      if (!synth) { setAsking(false); return }
+      const line = new SpeechSynthesisUtterance(VIVA_PROMPTS[mode][language])
+      line.lang = { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN' }[language]
+      line.onend = () => setAsking(false)
+      synth.speak(line)
+    }
+  }
 
   async function send(body: Record<string, unknown>) {
     setPhase('sending'); setNotice('')
@@ -107,6 +127,7 @@ export function VivaPanel({ trialId, mode, result, onResult, disabled }: {
       <label className="c2-field viva-lang"><span>Language</span><select value={lang} disabled={phase !== 'idle'} onChange={(e) => setLang(e.target.value)}>
         {LANGS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
       <button className="os-link" disabled={phase !== 'idle'} onClick={() => setTyping(true)}>Type instead</button>
+      <button className="os-link" disabled={asking || phase === 'recording'} onClick={() => void ask()} title="A fixed question read by an AI voice. It does not score anything.">{asking ? 'Examiner speaking…' : 'Hear the examiner (AI voice)'}</button>
     </div> : <form className="viva-type" onSubmit={(e) => { e.preventDefault(); void send({ text }) }}>
       <label className="c2-field"><span>Your explanation</span>
         <textarea rows={3} maxLength={VIVA_TEXT_LIMIT} value={text} disabled={locked} onChange={(e) => setText(e.target.value)} /></label>
