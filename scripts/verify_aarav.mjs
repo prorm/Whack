@@ -12,8 +12,10 @@ const hindi = 'स्प्रेडशीट में भुगतान क�
 let clips = 0
 await page.route('**/api/capable/transcribe', async route => {
   const body = route.request().postDataJSON()
-  assert.equal(body.media.mimeType, 'audio/wav')
-  assert.ok(Buffer.from(body.media.data, 'base64').length > 44)
+  // The app sends the original recording (ElevenLabs Scribe); a 16 kHz WAV is only its Gemini fallback.
+  if (body.audio) assert.match(body.mime, /^audio\//)
+  else assert.equal(body.media.mimeType, 'audio/wav')
+  assert.ok(Buffer.from(body.audio ?? body.media.data, 'base64').length > 44)
   clips++
   await route.fulfill({ json: { transcript: body.language === 'hi-IN' ? hindi : FILM_JD } })
 })

@@ -153,9 +153,15 @@ export function Demand() {
   const [published, setPublished] = useState('')
   const [org, setOrg] = useState('Your organization (DEMO)')
   const [role, setRole] = useState('Junior engineer')
-  const key = demo ? 'capable:os:pitch' : demoActive() ? 'capable:os:aarav' : 'capable:os:draft'
-  const [text, setText] = useLocal(`${key}:description`, demoActive() ? FILM_JD : demo ? `${EXAMPLES[0].text} Use Git and a coding assistant. Follow data privacy rules.` : EXAMPLES[0].text)
-  const [baseline, setBaseline] = useLocal(`${key}:baseline`, text)
+  // The Aarav film always starts from its prepared JD (R resets it); pitch mode and normal use keep the draft on this device.
+  const film = demoActive()
+  const key = demo ? 'capable:os:pitch' : 'capable:os:draft'
+  const [storedText, setStoredText] = useLocal(`${key}:description`, demo ? `${EXAMPLES[0].text} Use Git and a coding assistant. Follow data privacy rules.` : EXAMPLES[0].text)
+  const [storedBaseline, setStoredBaseline] = useLocal(`${key}:baseline`, storedText)
+  const [filmText, setFilmText] = useState(FILM_JD)
+  const [filmBaseline, setFilmBaseline] = useState(FILM_JD)
+  const [text, setText] = film ? [filmText, setFilmText] : [storedText, setStoredText]
+  const [baseline, setBaseline] = film ? [filmBaseline, setFilmBaseline] : [storedBaseline, setStoredBaseline]
   const [listening, setListening] = useState(false)
   useEffect(() => {
     const selector = routeParam('seat') === 'employer' ? '#cand-h' : demoActive() && filmMoment() === 2 ? '#bp-h' : demoActive() && filmMoment() === 5 ? '.os-delta' : null

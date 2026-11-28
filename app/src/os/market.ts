@@ -81,7 +81,9 @@ export function opportunitiesFrom(reqs: Requirement[]): Opportunity[] {
     out.push({ ...m, org: m.commitment === 'sponsored-cohort' ? sources.map((x) => x.org.replace(' (DEMO)', '')).join(', ') + ' (DEMO)' : r.org, requires,
       supervised: requires.some((id) => CAP[id].hazardous) })
   }
-  for (const req of reqs.filter(r => r.cluster === 'custom')) {
+  // Every requirement an organization published on this device (any pathway) becomes an exploratory listing.
+  const seeded = new Set(SEED_REQUIREMENTS.map((r) => r.id))
+  for (const req of reqs.filter(r => r.cluster === 'custom' || !seeded.has(r.id))) {
     const requires = compileRequirement(fullText(req)).matched.map(m => m.id)
     out.push({
       id: 'o-' + req.id, reqId: req.id, org: req.org, title: req.role, kind: 'Job', commitment: 'exploratory',
