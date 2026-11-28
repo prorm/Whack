@@ -22,17 +22,18 @@ export interface Track {
   pay: string
 }
 
+// Software leads the Learn home; the same learning engine then works in the trades (solar, EV).
 export const TRACKS: Track[] = [
-  { id: 'solar', title: 'Rooftop Solar Technician', field: 'Trades', from: 'For electricians, ITI students, wiremen', mood: '#FFD43B', img: '/media/flux/dawn.webp',
-    depth: 'Full course · 5 lessons + project', level: 'course', minutes: 35, start: '#/fl-course',
+  { id: 'pay', title: 'Backend & Payments Engineer', field: 'Tech', from: 'For freshers and self-taught developers', mood: '#5ce1ff', img: '/media/flux/pay.webp',
+    depth: 'Full course · 3 lessons + unseen proof', level: 'course', minutes: 17, start: '#/fl-course?course=pay-101',
+    learn: ['Why a customer got charged twice', 'Idempotency keys, retries and backoff', 'Webhooks lie about event types', 'Whole-paise money and refund balances'],
+    proofs: ['pay.idempotency', 'pay.backoff'], job: 'job-payments-support', pay: '₹28–35k/month (illustrative)' },
+  { id: 'solar', title: 'Rooftop Solar Technician', field: 'Trades', from: 'The same engine, now in the trades — electricians, ITI students', mood: '#FFD43B', img: '/media/flux/dawn.webp',
+    depth: 'Full course · 5 lessons + project', level: 'course', minutes: 35, start: '#/fl-course?course=solar-101',
     learn: ['Volts, amps and watts from zero', 'Series and parallel strings', 'Why cold mornings kill inverters', 'Sizing a real string, round down / round up', 'Designing a customer’s roof'],
     proofs: ['solar.series', 'solar.cold-max', 'solar.mppt-min', 'solar.design'], job: 'job-solar-apprentice', pay: '₹14–18k/month apprentice stipend (illustrative)' },
   { id: 'ev', title: 'EV Charger Installer', field: 'Trades', from: 'For electricians moving into EV', mood: '#16c47f', img: '/media/flux/ev_night.webp',
     depth: 'Story lesson · 6 min + unseen work order', level: 'episode', minutes: 6, start: '#/flux-ev',
     learn: ['Why a new charger trips the whole flat at 9 PM', 'Adding up loads that run together', 'Safe fixed charger current', 'Load balancing'],
     proofs: ['ev.load'], job: 'job-ev-helper', pay: '₹15–19k/month (illustrative)' },
-  { id: 'pay', title: 'Payments Support Engineer', field: 'Tech', from: 'For freshers and self-taught developers', mood: '#5ce1ff', img: '/media/flux/pay.webp',
-    depth: 'Story lesson · 5 min + 2 unseen checks', level: 'episode', minutes: 5, start: '#/flux-pay',
-    learn: ['Why a customer got charged twice', 'The lost reply problem', 'Idempotency keys', 'Retries, backoff and jitter'],
-    proofs: ['pay.idempotency', 'pay.backoff'], job: 'job-payments-support', pay: '₹28–35k/month (illustrative)' },
 ]

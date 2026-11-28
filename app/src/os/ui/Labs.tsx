@@ -9,8 +9,11 @@ import type { Receipt } from '../../capable/proof'
 import { PRACTICE_VARIANT, SERVICE_FILES, VARIANTS, bundleService, incidentLog, starterCode, testCases, type ServiceFile, type ServiceFiles, type Summary, type TestCase, type TestResult, type VariantId } from '../codelab'
 import { DATA_PRACTICE, REASONS_FOR, REASON_LABEL, gradeData, ledgerFor, payable, type DataAnswer, type Reason, type Row } from '../datalab'
 import { addReceipt } from '../store'
+import { useFlux } from '../../flux/store'
 
 const PRACTICE_SEED = 4271
+// The CodeLab payment-webhook incident maps to the idempotency concept: a miss brings cb-idem back first next session.
+const CODELAB_CONCEPT = 'idem'
 
 function runInWorker(code: string, cases: TestCase[]): Promise<TestResult[] | 'timeout'> {
   return new Promise((done) => {
@@ -61,6 +64,7 @@ type CodeTrial = { id: string; variant: VariantId; files: ServiceFiles; starter:
 
 export function CodeLab() {
   const { online } = useDelivery()
+  const { missLab } = useFlux()
   const [mode, setMode] = useLocal<'practice' | 'verified'>('capable:os:code:mode', 'practice')
   const [practice, setPractice] = useLocal('capable:os:code:practice', starterCode(PRACTICE_VARIANT))
   const [trial, setTrial] = useLocal<CodeTrial | null>('capable:os:code:trial:v2', null)
@@ -79,8 +83,11 @@ export function CodeLab() {
   async function run(all: boolean) {
     setBusy(true); setNotice('')
     const cases = verified ? trial.visible : all ? practiceCases : practiceCases.filter((c) => !c.hidden)
-    setResults(await runInWorker(code, cases))
+    const res = await runInWorker(code, cases)
+    setResults(res)
     setBusy(false)
+    // The full practice check is the moment of truth: if the fix still fails (incl. hidden), it's a miss.
+    if (all && !verified && Array.isArray(res) && res.some((r) => !r.pass)) missLab(CODELAB_CONCEPT, 'codelab')
   }
   async function start() {
     setBusy(true); setNotice(''); setResults(null)
@@ -95,7 +102,10 @@ export function CodeLab() {
     try {
       const receipt = await capableRequest<Receipt>('grade', { id: trial.id, files: trial.files, report: trial.report, pinned: trial.pinned ?? null })
       addReceipt({ receipt, token: null }); setTrial({ ...trial, receipt })
-      if (receipt.record.kind === 'code') setResults(receipt.record.tests.map((t) => ({ ...t })))
+      if (receipt.record.kind === 'code') {
+        setResults(receipt.record.tests.map((t) => ({ ...t })))
+        if (!receipt.record.passed) missLab(CODELAB_CONCEPT, 'codelab')
+      }
     } catch (e) { setNotice(errorText(e)) } finally { setBusy(false) }
   }
 

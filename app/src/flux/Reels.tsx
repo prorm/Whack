@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { go, routeParam } from '../router'
 import { CONCEPT_NAMES, autoplay } from './Episode'
-import { haptic, isMuted, media, setMuted, sfx, stopVoice, voice } from './fx'
+import { haptic, isMuted, media, musicBed, setMuted, sfx, stopVoice, voice } from './fx'
 import { compute, type Blueprint } from './blueprint'
 import EV_JSON from './blueprints/ev_charger.json'
 import { badges, type Provenance } from './cards'
 import { challenge, openChallenges, verifiers, type Submission } from './community'
 import { battery, orderFeed } from './memory'
 import { HOME, INVERTERS, SITES, maxPanels, vocAt } from './physics'
+import { SCENE, naivePaise, toPaise } from './payments'
 import { useFlux, useScars } from './store'
 import { MotionStage } from './motion/engine'
 import { E, N, SCENES, type SceneId } from './motion/scenes'
@@ -44,7 +45,7 @@ const EV = compute(EV_JSON as unknown as Blueprint, { hour: 21 })
 const EV_SAFE = EV.safeFixed, EV_NEAR = Math.round(EV.mainLimit - EV.peakHouseA)
 /** Images from the app's media pack, or a learner's own capture (data URL). */
 export const src = (x: string) => /^(data:|blob:|\/)/.test(x) ? x : media(x)
-const TESTED = new Set(['cold', 'maxstring', 'series', 'minstring', 'evload'])
+const TESTED = new Set(['cold', 'maxstring', 'series', 'minstring', 'evload', 'paise', 'refund'])
 /** Provenance for authored cards: numeric cards are checked by tested code; every AI picture says so. */
 export function provOf(r: Reel): Provenance {
   if (r.prov) return r.prov
@@ -85,7 +86,7 @@ export const MOTION_REELS: Reel[] = [
   { id: 'mo-dinner', concept: 'evload', track: 'solar', kind: 'motion', scene: 'dinner', kicker: 'Intuition', seconds: 10,
     q: `Dinner: the flat draws ${E.house.toFixed(1)} A. Main breaker ${E.main} A. The ${E.charger} A charger (no load balancing) switches on…`, options: [{ t: 'Main trips. Flat goes dark.', ok: true }, { t: 'Charger slows itself down' }, { t: 'Nothing happens' }],
     explain: `${E.house.toFixed(1)} + ${E.charger} = ${(E.house + E.charger).toFixed(1)} A > ${E.main} A. Fix it with a fixed setting of ${E.safe} A, or load balancing that gives the car only what is left (${E.balanced} A at dinner with a 2 A margin).` },
-  { id: 'mo-idem', concept: 'idem', track: 'pay', kind: 'motion', scene: 'idem', kicker: 'Intuition', seconds: 9, fixes: ['no_dedupe'],
+  { id: 'mo-idem', concept: 'idem', track: 'pay', kind: 'motion', scene: 'idem', kicker: 'Intuition', seconds: 9, fixes: ['no_dedupe'], vo: 'dlg_idem',
     q: 'The server sees key K7F2 again. It already charged it. It should…', options: [{ t: 'Replay the saved reply', ok: true }, { t: 'Charge again: it is a new request' }, { t: 'Return an error' }],
     explain: 'Same key = same intent. Store the reply with the key and replay it, so the app gets its answer and the customer pays once. Duplicate webhooks work the same way: one credit per event ID.' },
   { id: 'mo-herd', concept: 'retry', track: 'pay', kind: 'motion', scene: 'herd', kicker: 'Intuition', seconds: 9, fixes: ['linear', 'ignored_cap'],
@@ -158,6 +159,15 @@ export const REELS: Reel[] = [
     q: 'The payment server blinks for 2 seconds. 50,000 phones retry every 1 second, all in sync. What happens?',
     options: [{ t: 'A retry storm keeps it down', ok: true }, { t: 'It recovers instantly' }, { t: 'Nothing, retries are free' }],
     explain: 'Synchronised retries hit like a wave. Use exponential backoff (1 s, 2 s, 4 s…) plus random jitter so the phones spread out.' },
+  // Backend & Payments course concepts (numbers from payments.ts)
+  { id: 'choice-paise', concept: 'paise', track: 'pay', kind: 'choice', bg: 'pay.webp', kicker: 'Money is integers', seconds: 9,
+    q: `The gateway sends “${SCENE.awkward}” rupees as text. You store whole paise. What do you save?`,
+    options: [{ t: `${toPaise(SCENE.awkward)}`, ok: true }, { t: `${naivePaise(SCENE.awkward)}` }, { t: `${toPaise(SCENE.awkward) - 1}` }],
+    explain: `round(${SCENE.awkward} × 100) = ${toPaise(SCENE.awkward)} paise. Plain floating point gives ${naivePaise(SCENE.awkward)}, which the settlement export rejects. Always round.` },
+  { id: 'choice-refund', concept: 'refund', track: 'pay', kind: 'choice', bg: 'pay.webp', kicker: 'Protect the balance', seconds: 9,
+    q: `An order captured ₹299. A ₹${(toPaise(SCENE.overRefund) / 100).toLocaleString('en-IN')} refund is requested after a console typo. The server…`,
+    options: [{ t: 'Refuses with HTTP 422', ok: true }, { t: 'Pays ₹2,990' }, { t: 'Pays ₹299 and logs the rest' }],
+    explain: 'A refund can never exceed the balance left to refund (captured − already refunded). ₹2,990 is ten times the ₹299 capture, so the server returns 422.' },
   // callbacks: shown first in a LATER session after a miss on that concept
   { id: 'cb-cold', concept: 'cold', track: 'solar', callback: true, kind: 'split', seconds: 7, kicker: 'REMATCH', vo: 'reel_callback',
     q: 'Same string. Which moment pushes more voltage?',
@@ -182,6 +192,14 @@ export const REELS: Reel[] = [
     q: 'Which lost message makes a retry DANGEROUS without an idempotency key?',
     options: [{ t: 'The reply, after the server already charged', ok: true }, { t: 'The request, before the server saw it' }],
     explain: 'If the request never arrived, a retry is the first charge. If the reply was lost, the charge already happened.' },
+  { id: 'cb-paise', concept: 'paise', track: 'pay', callback: true, kind: 'choice', bg: 'pay.webp', kicker: 'REMATCH', seconds: 9,
+    q: 'The gateway sends “0.29”. Stored as whole paise, that is…',
+    options: [{ t: `${toPaise('0.29')} paise`, ok: true }, { t: `${naivePaise('0.29')}` }, { t: '0.29 paise' }],
+    explain: `round(0.29 × 100) = ${toPaise('0.29')} paise. Money is always a whole number of paise.` },
+  { id: 'cb-refund', concept: 'refund', track: 'pay', callback: true, kind: 'choice', bg: 'pay.webp', kicker: 'REMATCH', seconds: 10,
+    q: 'An order captured ₹500 and ₹450 is already refunded. A new ₹100 refund arrives. You…',
+    options: [{ t: 'Refuse it: only ₹50 is left', ok: true }, { t: 'Pay ₹100 — it is under the capture' }, { t: 'Pay ₹100 and go ₹50 negative' }],
+    explain: 'The balance left is captured − refunded = ₹500 − ₹450 = ₹50. A ₹100 refund exceeds it, so the server returns 422.' },
 ]
 
 // ---------------------------------------------------------------- pieces
@@ -257,7 +275,7 @@ export function Badges({ p }: { p: Provenance }) {
   return <div className="fx-prov">{badges(p).map((b) => <span key={b.label} className={`fx-badge ${b.tone}`}>{b.label}</span>)}</div>
 }
 
-export function ReelView({ reel, active, why, onAnswer, combo, batt, paused }: { reel: Reel; active: boolean; why: string; onAnswer: (ok: boolean) => void; combo: number; batt: number; paused?: boolean }) {
+export function ReelView({ reel, active, why, onAnswer, combo, batt, paused, onBgTap }: { reel: Reel; active: boolean; why: string; onAnswer: (ok: boolean) => void; combo: number; batt: number; paused?: boolean; onBgTap?: () => void }) {
   const [picked, setPicked] = useState<number | null>(null)
   const [result, setResult] = useState<null | { ok: boolean; timeout?: boolean; reveal?: boolean }>(null)
   const [frozen, setFrozen] = useState(false)
@@ -349,7 +367,8 @@ export function ReelView({ reel, active, why, onAnswer, combo, batt, paused }: {
       className={result ? (o.ok ? 'right' : picked === i ? 'wrong' : 'dim') : ''} onClick={() => pick(i, reel.options)}>{o.t}</button>)}</div>
   </>
   return (
-    <article className={`fx-reel ${reel.kind} ${reel.callback ? 'callback' : ''} ${result ? (result.ok ? 'is-ok' : 'is-bad') : ''}`} aria-label={`${reel.kicker}: ${reel.q}`}>
+    <article className={`fx-reel ${reel.kind} ${reel.callback ? 'callback' : ''} ${result ? (result.ok ? 'is-ok' : 'is-bad') : ''}`} aria-label={`${reel.kicker}: ${reel.q}`}
+      onClick={(e) => { if (onBgTap && !(e.target as HTMLElement).closest('button, a, input, textarea, label, .fx-spot, .fx-split, .fx-bubbles')) onBgTap() }}>
       {body}
       <Timer seconds={seconds} running={running} onEnd={() => finish(false, true)} />
       <div className="fx-reel-meta">
@@ -405,6 +424,8 @@ export function Reels() {
   }, [feed])
   useEffect(() => { const on = () => setMute(isMuted()); addEventListener('flux:mute', on); return () => removeEventListener('flux:mute', on) }, [])
   useEffect(() => () => stopVoice(), [])
+  // A quiet music bed under the feed; ducks automatically while a reel's voice plays, and stops on mute/leave.
+  useEffect(() => { musicBed(!muted); return () => musicBed(false) }, [muted])
   const gaps = job ? job.requires.filter((c) => byId(c).assessment).length : 0
   const left = job ? new Set(feed.filter((f) => f.type === 'proof').map((f) => f.type === 'proof' && f.competency)).size : 0
   return (
@@ -425,7 +446,7 @@ export function Reels() {
           {Math.abs(i - active) > 1 ? <div className="fx-reel placeholder" />
             : slot.type === 'proof' ? <ProofSlot competency={slot.competency} why={slot.why} goal={job!.id} />
               : <ReelView reel={slot.reel} active={i === active} why={slot.why} combo={combo + 1} paused={paused}
-                batt={battery(s.memory.cards[slot.reel.concept], now())}
+                batt={battery(s.memory.cards[slot.reel.concept], now())} onBgTap={() => setPaused((p) => !p)}
                 onAnswer={(ok) => { grade(slot.reel.concept, ok, slot.reel.id); setCombo(ok ? combo + 1 : 0) }} />}
           {i === active && i < feed.length - 1 && <span className="fx-swipe" aria-hidden="true">swipe ↑</span>}
         </section>)}
@@ -439,8 +460,11 @@ export function Reels() {
           <div className="fx-reel end">
             <span className="fx-kicker">{job ? 'Goal feed cleared' : 'Feed cleared'}</span>
             <h2 className="fx-h1">{job ? (left ? `${left} proof check${left > 1 ? 's' : ''} left for this job.` : 'Every in-app skill for this job is proven.') : 'That\'s today\'s recall.'}</h2>
-            <p className="fx-sub">Missed something? It comes back first in your next session. Try it now:</p>
-            <button className="fx-cta in" onClick={() => { warp(1); setGen(gen + 1); setActive(0); setCombo(0) }}>⏩ Time-warp 1 day (demo)</button>
+            <p className="fx-sub">Missed something? It comes back first in your next session. Jump ahead to see it:</p>
+            <div className="fx-row">
+              <button className="fx-cta in" onClick={() => { warp(3); setGen(gen + 1); setActive(0); setCombo(0) }}>⏩ Simulate +3 days <small className="fx-demotag">DEMO</small></button>
+              <button className="fx-btn ghost" onClick={() => { warp(1); setGen(gen + 1); setActive(0); setCombo(0) }}>+1 day</button>
+            </div>
             {job && <button className="fx-btn ghost" onClick={() => go('sp-job', { id: job.id })}>See my match for {job.title}</button>}
             <p className="fx-fine">The memory meter is a mirror for you. Reel answers and watch time never award a credential.</p>
           </div>

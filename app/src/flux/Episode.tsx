@@ -386,6 +386,7 @@ export function Wrap({ title, concepts }: { title: string; concepts: string[] })
 export const CONCEPT_NAMES: Record<string, string> = {
   series: 'Series vs parallel', cold: 'Cold → higher volts', maxstring: 'Max string length', minstring: 'Min string length',
   explain: 'Explain it to a customer', safety: 'Site safety', idem: 'Idempotency keys', evload: 'EV load & breakers', retry: 'Retries & backoff', ambiguous: 'The lost reply',
+  paise: 'Whole paise', refund: 'Refund balance',
 }
 
 const STEPS = ['Cold open', 'Bet', 'Lab', 'Settle', 'Forge', 'Teach', 'Boss', 'Work order', 'Wrap']

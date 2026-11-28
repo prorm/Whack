@@ -3,6 +3,7 @@
 import { compute, type Blueprint } from '../blueprint'
 import EV_JSON from '../blueprints/ev_charger.json'
 import { HOME, maxPanels, minPanels, vmpAt, vocAt } from '../physics'
+import { SCENE as PAY_SCENE, SPOKEN as PAY_SPOKEN, toPaise } from '../payments'
 import { C, Flash, KText, Stamp, Tick, clamp, eio, eo, hash01, k, lerp, shake, type Scene, type SceneProps } from './engine'
 
 const { panel: P, inverter: INV, site: SITE } = HOME
@@ -278,9 +279,11 @@ const dinner: Scene = {
   },
 }
 
-// ---------------------------------------------------------------- 6. same key, one charge
+// ---------------------------------------------------------------- 6. same key, one charge (numbers from payments.ts)
+const PAY_R = Math.round(toPaise(PAY_SCENE.payment) / 100) // 499
+const DBL_R = Math.round(PAY_SPOKEN.doubleChargePaise / 100) // 998
 const idem: Scene = {
-  intro: 5.6, payoff: 4.8, tint: C.frost, alt: 'A phone sends a 499 rupee payment with key K7F2. The server charges it, but the reply is cut on the way back. The phone retries with the same key.',
+  intro: 5.6, payoff: 4.8, tint: C.frost, alt: `A phone sends a ${PAY_R} rupee payment with key K7F2. The server charges it, but the reply is cut on the way back. The phone retries with the same key.`,
   beats: [{ at: 0.6, phase: 'intro', sfx: 'whoosh' }, { at: 1.6, phase: 'intro', sfx: 'ding', vol: 0.3 }, { at: 2.6, phase: 'intro', sfx: 'zap', vol: 0.35 }, { at: 3.9, phase: 'intro', sfx: 'whoosh' }, { at: 0.2, phase: 'payoff', sfx: 'tick' }, { at: 2.4, phase: 'payoff', sfx: 'combo' }],
   render: ({ g, t, p, phase, ok }: SceneProps) => {
     const PX = 60, SX = 290, Y = 250
@@ -293,7 +296,7 @@ const idem: Scene = {
       <KText t={t} at={0} x={180} y={70} size={30} slam out={phase === 'payoff' ? 0 : undefined}>{phase === 'payoff' ? '' : 'TAP PAY. ONCE.'}</KText>
       {/* phone */}
       <g transform={`translate(${PX} ${Y})`}><rect x="-28" y="-52" width="56" height="104" rx="10" fill="#111829" stroke="#ffffff50" strokeWidth="2" />
-        <text textAnchor="middle" y="-14" fontSize="11" fontWeight="800" fill="#fff">₹499</text>
+        <text textAnchor="middle" y="-14" fontSize="11" fontWeight="800" fill="#fff">₹{PAY_R}</text>
         {phase !== 'payoff' && t > 2.8 && t < 3.9 && <circle r="10" cy="16" fill="none" stroke={C.frost} strokeWidth="3" strokeDasharray="20 40" transform={`rotate(${g * 400} 0 16)`} />}
         {phase === 'payoff' && back > 0.95 && <text textAnchor="middle" y="22" fontSize="20" fill={C.ok}>✓</text>}</g>
       {/* server */}
@@ -303,11 +306,11 @@ const idem: Scene = {
       {/* ledger */}
       <g transform="translate(24 340)">
         <text fontSize="12" fontWeight="800" fill={C.dim}>LEDGER</text>
-        {t > 1.5 && <text y="24" fontSize="16" fontWeight="800" fill="#fff">K7F2 · ₹499 charged</text>}
-        {showWrong && p > 0.4 && <text y="48" fontSize="16" fontWeight="800" fill={C.danger}>????? · ₹499 charged</text>}
+        {t > 1.5 && <text y="24" fontSize="16" fontWeight="800" fill="#fff">K7F2 · ₹{PAY_R} charged</text>}
+        {showWrong && p > 0.4 && <text y="48" fontSize="16" fontWeight="800" fill={C.danger}>????? · ₹{PAY_R} charged</text>}
       </g>
       {t < 1.6 && pkt(lerp(PX, SX, f1), Y - 70, 'PAY · K7F2', C.volt, f1 > 0 ? 1 : 0)}
-      {t > 1.8 && t < 3.0 && <g>{pkt(lerp(SX, PX, Math.min(rep, 0.5)), Y + 70, rep > 0.48 ? '✂ LOST' : 'OK ₹499', rep > 0.48 ? C.danger : C.ok, 1 - k(t, 2.6, 3))}</g>}
+      {t > 1.8 && t < 3.0 && <g>{pkt(lerp(SX, PX, Math.min(rep, 0.5)), Y + 70, rep > 0.48 ? '✂ LOST' : `OK ₹${PAY_R}`, rep > 0.48 ? C.danger : C.ok, 1 - k(t, 2.6, 3))}</g>}
       {t > 2.5 && t < 3.2 && <text x={175} y={Y + 110} textAnchor="middle" fontSize="40">✂️</text>}
       {phase !== 'payoff' && t > 3.9 && pkt(lerp(PX, SX - 80, retry), Y - 70, 'RETRY · K7F2', C.frost)}
       {phase === 'ask' && <text x={SX - 80} y={Y - 104} textAnchor="middle" fontSize="22" fontWeight="900" fill="#fff" opacity={0.6 + Math.sin(g * 6) * 0.4}>?</text>}
@@ -318,7 +321,7 @@ const idem: Scene = {
           <text x={SX} y={Y - 12} textAnchor="middle" fontSize="11" fontWeight="900" fill="#05070c">K7F2 → saved reply</text></g>
         {back > 0 && back < 1 && pkt(lerp(SX, PX, back), Y + 70, 'REPLAY ✓', C.ok)}
         <KText t={p} at={showWrong ? 2.6 : 1.4} x={180} y={70} size={24} fill={C.ok} slam>SAME KEY = SAME REPLY</KText>
-        <KText t={p} at={showWrong ? 3.2 : 2.2} x={24} y={415} size={16} anchor="start" fill={C.dim}>Without the key: ₹998.</KText>
+        <KText t={p} at={showWrong ? 3.2 : 2.2} x={24} y={415} size={16} anchor="start" fill={C.dim}>Without the key: ₹{DBL_R}.</KText>
       </g>}
     </g>
   },

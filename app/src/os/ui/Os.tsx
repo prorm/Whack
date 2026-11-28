@@ -160,8 +160,10 @@ export function Demand() {
   const [storedBaseline, setStoredBaseline] = useLocal(`${key}:baseline`, storedText)
   const [filmText, setFilmText] = useState(FILM_JD)
   const [filmBaseline, setFilmBaseline] = useState(FILM_JD)
-  const [text, setText] = film ? [filmText, setFilmText] : [storedText, setStoredText]
-  const [baseline, setBaseline] = film ? [filmBaseline, setFilmBaseline] : [storedBaseline, setStoredBaseline]
+  const text = film ? filmText : storedText
+  const setText = film ? setFilmText : setStoredText
+  const baseline = film ? filmBaseline : storedBaseline
+  const setBaseline = film ? setFilmBaseline : setStoredBaseline
   const [listening, setListening] = useState(false)
   useEffect(() => {
     const selector = routeParam('seat') === 'employer' ? '#cand-h' : demoActive() && filmMoment() === 2 ? '#bp-h' : demoActive() && filmMoment() === 5 ? '.os-delta' : null

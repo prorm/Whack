@@ -1,0 +1,25 @@
+{
+  "voice": "Rachel",
+  "provider": "elevenlabs",
+  "note": "One narrator voice for the Backend & Payments course. Audio is generated once and cached by scripts/course_tts.py (--provider elevenlabs); word timings land in vo_pay.json for karaoke captions. Numbers spoken here are checked against payments.ts in course2.test.ts.",
+  "lines": [
+    { "id": "p1_01", "text": "Nine oh four at night. One customer taps Pay once, and gets charged twice. Nine hundred and ninety-eight rupees leaves their account instead of four hundred and ninety-nine. By the end of this lesson you'll know exactly why, and how to stop it." },
+    { "id": "p1_02", "text": "Here is what happened. The app sent the payment, the server charged four hundred and ninety-nine rupees, and then the reply got lost on a bad network. The app never heard back." },
+    { "id": "p1_03", "text": "Predict. The app never heard back, so it tried again. How many times was the customer charged?" },
+    { "id": "p1_04", "text": "Let's see it. The server has no idempotency key, so every retry looks like a brand new payment. Drag the retries up, and watch the broken server's total climb past one thousand nine hundred rupees." },
+    { "id": "p1_05", "text": "There it is. Each lost reply makes the app retry, and a server with no memory charges again. Three deliveries, three charges." },
+    { "id": "p1_06", "text": "The fix is an idempotency key. The app sends the same key on every retry. The server stores the first result against that key, and replays it instead of charging again. And retries should back off: one, two, four and eight seconds, with a little random jitter, so fifty thousand phones don't all retry at the same instant." },
+
+    { "id": "p2_01", "text": "Your handler gets a webhook for everything. An order is created, a payment fails, a payment is captured, a refund is requested. They arrive at least once, and in any order." },
+    { "id": "p2_02", "text": "Predict. Four of these webhooks just arrived for one order. Which single one is actually money in the ledger?" },
+    { "id": "p2_03", "text": "A tempting shortcut is to match every event whose type starts with the word payment. Add some declined payments, and watch that buggy filter credit money that never arrived." },
+    { "id": "p2_04", "text": "See the gap. The buggy filter counts failed payments as income. Only a captured payment is money." },
+    { "id": "p2_05", "text": "So match the exact type. Payment dot captured, and nothing else. A failed payment, an order created, a refund requested: acknowledge each one, but only a capture ever touches the ledger." },
+
+    { "id": "p3_01", "text": "The gateway sends money as text, like four point three five rupees. You store whole paise, so you multiply by a hundred. But four point three five times a hundred, in plain floating point, is not four hundred and thirty-five." },
+    { "id": "p3_02", "text": "Predict. In plain floating point, what is the string four point three five, times one hundred?" },
+    { "id": "p3_03", "text": "Now refunds. This order captured two hundred and ninety-nine rupees. Drag the refund up, until the server has to refuse it." },
+    { "id": "p3_04", "text": "Exactly. A refund can never be more than the balance left to refund. Above it, the server answers four twenty-two, and refuses." },
+    { "id": "p3_05", "text": "Two rules, then. Round to whole paise, so four point three five becomes four hundred and thirty-five paise. And never refund more than is left: two hundred and ninety-nine rupees captured means at most two hundred and ninety-nine rupees back, not two thousand nine hundred and ninety." }
+  ]
+}

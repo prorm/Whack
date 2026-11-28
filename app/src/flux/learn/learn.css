@@ -322,3 +322,76 @@
 .hm-door small { color: var(--mute); font-size: .86rem; }
 @media (max-width: 700px) { .hm-doors { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .hm-card, .hm-art img { transition: none; } }
+
+/* ---------------------------------------------------------------- Backend & Payments course scenes */
+.pay-stage { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 1rem; padding: 1.2rem; }
+.pay-stage .r { color: var(--r); } .pay-stage .g { color: var(--g); } .pay-stage .o { color: var(--o); } .pay-stage .c { color: var(--c); }
+/* charged twice */
+.pay-wire { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; font-family: 'JetBrains Mono', monospace; font-size: .82rem; color: var(--mute); }
+.pay-tap { padding: .3rem .6rem; border-radius: 8px; background: rgba(92, 225, 255, .14); border: 1px solid var(--c); color: var(--c); font-weight: 700; }
+.pay-arrow { flex: 1 1 40px; height: 2px; min-width: 30px; background: linear-gradient(90deg, var(--c), transparent); }
+.pay-lost { color: var(--r); }
+.pay-cols { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+.pay-col { border: 1px solid var(--edge); border-radius: 14px; padding: .9rem; background: var(--glass); display: grid; gap: .4rem; align-content: start; }
+.pay-col h5 { margin: 0; font-size: .66rem; letter-spacing: .12em; text-transform: uppercase; color: var(--mute); font-weight: 700; }
+.pay-col.ok { border-color: color-mix(in srgb, var(--g) 50%, transparent); }
+.pay-col.bad { border-color: color-mix(in srgb, var(--r) 55%, transparent); }
+.pay-col .ln-num { font-size: 1.5rem; } .pay-col.bad .ln-num { color: var(--r); } .pay-col.ok .ln-num { color: var(--g); }
+.pay-col em { font-style: normal; font-size: .76rem; color: var(--mute); }
+.pay-charges { display: flex; flex-wrap: wrap; gap: .3rem; min-height: 1.8rem; }
+.pay-rc { padding: .18rem .45rem; border-radius: 6px; font: 700 .76rem 'JetBrains Mono', monospace; background: rgba(255, 61, 99, .14); border: 1px solid color-mix(in srgb, var(--r) 45%, transparent); color: #ff9db0; animation: ln-in .25s both; }
+.pay-col.ok .pay-rc { background: rgba(61, 220, 151, .14); border-color: color-mix(in srgb, var(--g) 45%, transparent); color: #9deab8; }
+/* webhooks lie */
+.pay-stream { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.pay-stream li { display: grid; grid-template-columns: 1fr auto auto; gap: .6rem; align-items: center; padding: .45rem .6rem; border-radius: 9px; border: 1px solid var(--edge); background: var(--glass); opacity: .7; }
+.pay-stream li.money { opacity: 1; border-color: color-mix(in srgb, var(--g) 55%, transparent); background: rgba(61, 220, 151, .08); }
+.pay-type { font: 700 .82rem 'JetBrains Mono', monospace; }
+.pay-type.g { color: var(--g); } .pay-type.r { color: var(--r); } .pay-type.o { color: var(--o); }
+.pay-amt { font-family: 'JetBrains Mono', monospace; font-size: .82rem; color: var(--mute); }
+.pay-verdict { font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--mute); font-weight: 700; }
+.pay-stream li.money .pay-verdict { color: var(--g); }
+/* whole paise */
+.pay-paise { display: grid; gap: .6rem; }
+.pay-paise-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .55rem .7rem; border-radius: 10px; border: 1px solid var(--edge); background: var(--glass); }
+.pay-paise-row.ok { border-color: color-mix(in srgb, var(--g) 50%, transparent); }
+.pay-paise-row em { font-style: normal; color: var(--mute); font-size: .78rem; }
+.pay-mono { font-family: 'JetBrains Mono', monospace; font-size: .9rem; } .pay-mono.big { font-size: 1.4rem; font-weight: 700; color: var(--c); }
+/* refund balance */
+.pay-refund { display: grid; gap: .5rem; }
+.pay-bar { position: relative; height: 34px; border-radius: 10px; background: #ffffff10; overflow: hidden; }
+.pay-bar-cap { position: absolute; inset: 0; background: color-mix(in srgb, var(--g) 22%, transparent); }
+.pay-bar-req { position: absolute; top: 0; bottom: 0; left: 0; background: var(--c); transition: width .4s cubic-bezier(.2,.8,.2,1); }
+.pay-bar-req.over { background: var(--r); }
+.pay-bar-limit { position: absolute; top: -4px; bottom: -4px; right: 0; width: 3px; background: var(--r); }
+.pay-bar-labels { display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: .76rem; color: var(--mute); margin: 0; }
+.pay-bar-labels .red { color: #ff7a93; }
+.pay-http { padding: .5rem .8rem; border-radius: 10px; font: 700 .82rem 'JetBrains Mono', monospace; }
+.pay-http.ok { background: rgba(61, 220, 151, .12); border: 1px solid color-mix(in srgb, var(--g) 50%, transparent); color: #9deab8; }
+.pay-http.bad { background: rgba(255, 61, 99, .14); border: 1px solid var(--r); color: #ff9db0; }
+@media (max-width: 720px) { .pay-stage { padding: .7rem; gap: .6rem; } .pay-cols { gap: .5rem; } .pay-col { padding: .6rem; } .pay-col .ln-num { font-size: 1.2rem; } .pay-mono.big { font-size: 1.1rem; } }
+@media (prefers-reduced-motion: reduce) { .pay-rc, .pay-bar-req { animation: none; transition: none; } }
+
+/* ---------------------------------------------------------------- language switch (lesson 1 + recap) */
+.ln-langs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; border: 1px solid var(--edge); background: var(--glass); }
+.ln-langs button { min-width: 2.2rem; height: 2.1rem; padding: 0 .55rem; border: 0; border-radius: 999px; background: transparent; color: var(--mute); font-size: .82rem; font-weight: 700; }
+.ln-langs button[aria-pressed="true"] { background: var(--y); color: #111; }
+.ln-langnote { margin: .5rem auto 0; max-width: 60ch; text-align: center; font-size: .82rem; }
+.ln-done-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+@media (max-width: 720px) { .ln-langs button { min-width: 2rem; height: 1.9rem; padding: 0 .4rem; font-size: .76rem; } }
+
+/* ---------------------------------------------------------------- lesson polish: resume + celebrate */
+.ln-resume { max-width: 1180px; margin: .6rem auto 0; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .6rem .9rem; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--y) 45%, transparent); background: rgba(249, 204, 93, .08); }
+.ln-resume span { font-weight: 700; margin-right: auto; }
+.ln-celebrate { position: absolute; left: 0; right: 0; top: 42%; display: grid; place-items: center; pointer-events: none; z-index: 5; }
+.ln-celebrate span { font-weight: 900; font-size: clamp(1.1rem, 3vw, 1.8rem); color: var(--g); text-shadow: 0 2px 14px rgba(0,0,0,.5); animation: ln-pop .5s cubic-bezier(.2,.9,.2,1.2) both; }
+.ln-celebrate i { position: absolute; width: 8px; height: 8px; border-radius: 2px; background: var(--y); left: 50%; top: 50%; animation: ln-confetti .7s ease-out var(--d) both; }
+.ln-celebrate i:nth-child(odd) { background: var(--c); } .ln-celebrate i:nth-child(3n) { background: var(--o); }
+@keyframes ln-pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes ln-confetti { from { transform: translate(0,0) rotate(0); opacity: 1; } to { transform: translate(var(--x), -90px) rotate(240deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ln-celebrate i { display: none; } .ln-celebrate span { animation: none; } }
+
+/* ---------------------------------------------------------------- payments capstone (design) */
+.pay-policy { display: grid; gap: .5rem; margin: .8rem 0; }
+.pay-opt { display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem; border-radius: 10px; border: 1px solid var(--edge); background: var(--glass); font-size: .92rem; cursor: pointer; }
+.pay-opt input { width: 1.1rem; height: 1.1rem; accent-color: var(--y); }
+.ln-num.r { color: var(--r); } .ln-num.g { color: var(--g); }

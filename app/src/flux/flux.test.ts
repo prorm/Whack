@@ -1,7 +1,7 @@
 // FLUX rules. Run: npm run test:flux
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DAY, battery, emptyMemory, orderFeed, review } from './memory.ts'
+import { DAY, battery, emptyMemory, missLab, orderFeed, review } from './memory.ts'
 import {
   HOME, INVERTERS, PANELS, SITES, brier, diagnoseMax, diagnoseMin, keyFor, maxPanels, minPanels, parallel, peakOfDay,
   reading, series, vocAt, workOrder,
@@ -100,4 +100,26 @@ test('a missed feed question moves the callback reel to the top only in a LATER 
   // fixed in the later session -> callback gone in the next one
   m = review(m, 'cold', true, t0 + 2000, 's2', 'cb-cold')
   assert.ok(!orderFeed(reels, m, 's3', t0 + 3000).some((x) => x.reel.id === 'cb-cold'))
+})
+
+test('an AI Pair / CodeLab miss enters the ladder and brings its callback reel back first in a LATER session', () => {
+  const reels = [
+    { id: 'r-idem', concept: 'idem' }, { id: 'r-safety', concept: 'safety' },
+    { id: 'cb-idem', concept: 'idem', callback: true }, { id: 'cb-safety', concept: 'safety', callback: true },
+  ]
+  const t0 = Date.UTC(2026, 10, 24)
+  // Miss the software AI Pair trap (idempotency) in session s1.
+  let m = missLab(emptyMemory(), 'idem', t0, 's1', 'aipair-code')
+  // It enters the 1/3/7/21 ladder like any miss: reps reset, due in a day. Nothing is awarded here.
+  assert.equal(m.cards.idem.reps, 0)
+  assert.equal(m.cards.idem.intervalDays, 1)
+  assert.equal(m.cards.idem.dueAt, t0 + DAY)
+  // Same session: the feed is not reordered (callback stays hidden).
+  assert.ok(!orderFeed(reels, m, 's1', t0 + 1000).some((x) => x.reel.callback))
+  // Later session (e.g. after "+3 days"): the missed incident's callback reel is first.
+  assert.equal(orderFeed(reels, m, 's2', t0 + 3 * DAY).map((x) => x.reel.id)[0], 'cb-idem')
+  // A CodeLab miss on the same concept + an AI Pair trade miss surface both callbacks in the next session.
+  m = missLab(m, 'safety', t0 + 3 * DAY, 's2', 'aipair-trade')
+  const ids = orderFeed(reels, m, 's3', t0 + 6 * DAY).filter((x) => x.reel.callback).map((x) => x.reel.id)
+  assert.deepEqual(ids.sort(), ['cb-idem', 'cb-safety'])
 })
