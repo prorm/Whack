@@ -311,7 +311,7 @@
 .c2 .os-loglines button[aria-pressed='true'], .os-loglines button[aria-pressed='true'] { background: color-mix(in srgb, var(--volt) 22%, transparent); outline: 1px solid var(--volt); }
 .os-loglines button:disabled { cursor: default; }
 
-.os-film, .os-voice { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-block: 1rem; }
+.os-film, .os-voice { display: flex; align-items: end; gap: .6rem; flex-wrap: wrap; margin-block: 1rem; }
 .os-voice small, .os-voice blockquote { flex-basis: 100%; margin: 0; }
 .os-time { height: .5rem; background: var(--line); border-radius: 1rem; overflow: hidden; }
 .os-time i { display: block; height: 100%; background: var(--ok); transition: width .35s ease; }
@@ -330,3 +330,5 @@
   .os-film button, .os-pick { min-height: 2.75rem; }
 }
 @media (prefers-reduced-motion: reduce) { .os-arrival { animation: none; } .os-time i { transition: none; } }
+.os-voice-lang { min-width: 10rem; flex: 0 1 12rem; }
+.os-voice > button { min-height: 44px; }

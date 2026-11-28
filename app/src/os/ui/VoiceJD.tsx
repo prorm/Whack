@@ -76,17 +76,17 @@ export function VoiceJD({ onFinal, busy }: { onFinal: (text: string) => void; bu
         } catch { finish('Transcription unavailable. Retry or paste your description below.') }
       }
       recording.start(); setPhase('recording')
-      const timeout = window.setTimeout(() => { if (recording.state === 'recording') recording.stop() }, endpoint ? 60000 : 16000)
+      const timeout = window.setTimeout(() => { if (recording.state === 'recording') recording.stop() }, 60000)
       recording.addEventListener('stop', () => clearTimeout(timeout), { once: true })
     } catch { finish('Microphone unavailable. Check microphone access or paste your description below.') }
   }
   return <div className="os-voice">
-    <label>Spoken language <select value={language} disabled={phase !== 'idle'} onChange={e => setLanguage(e.target.value)}>
-      <option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select></label>
+    <label className="c2-field os-voice-lang"><span>Spoken language</span><select value={language} disabled={phase !== 'idle'} onChange={e => setLanguage(e.target.value)}>
+      <option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="kn-IN">ಕನ್ನಡ</option></select></label>
     <button type="button" className="c2-secondary" disabled={phase === 'opening' || phase === 'transcribing'}
       onClick={() => phase === 'recording' ? recorder.current?.stop() : void start()}>
-      {phase === 'recording' ? 'Stop and compile' : phase === 'opening' ? 'Opening microphone…' : phase === 'transcribing' ? 'Transcribing…' : '🎙 Say your job description.'}</button>
-    <small>Audio goes to {endpoint ? 'the configured speech endpoint (up to 60 seconds)' : 'Google through CAPABLE (up to 16 seconds)'} when recording ends.</small>
+      {phase === 'recording' ? 'Stop and compile' : phase === 'opening' ? 'Opening microphone…' : phase === 'transcribing' ? 'Transcribing…' : '🎙 Say your job description'}</button>
+    <small>{endpoint ? 'Audio goes to the configured speech endpoint (up to 60 seconds) when recording ends.' : 'Speak for up to a minute. CAPABLE transcribes it with ElevenLabs when you stop; nothing is kept.'}</small>
     {words && <blockquote>{words}</blockquote>}<span role="status">{note}</span>
   </div>
 }
