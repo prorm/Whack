@@ -45,7 +45,7 @@ def estimate_characters(model_id: str, characters: int) -> float:
 
 
 def estimate_audio(model_id: str, seconds: float) -> float:
-    """ElevenLabs speech to text and voice isolation are billed by audio duration."""
+    """ElevenLabs speech to text is billed by audio duration."""
     return seconds / 3600 * price_of(model_id).get("per_audio_hour", 0)
 
 

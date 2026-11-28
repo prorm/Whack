@@ -229,14 +229,6 @@
         "per_audio_hour": 0.4
       },
       "price_source": "assumed (check plan)"
-    },
-    "audio_isolation": {
-      "kind": "isolation",
-      "provider": "elevenlabs",
-      "price": {
-        "per_audio_hour": 1.2
-      },
-      "price_source": "assumed (check plan)"
     }
   },
   "elevenlabs_roles": {
@@ -255,11 +247,6 @@
     "voice_stt": {
       "candidates": [
         "scribe_v2"
-      ]
-    },
-    "voice_isolation": {
-      "candidates": [
-        "audio_isolation"
       ]
     }
   }

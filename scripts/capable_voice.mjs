@@ -1,6 +1,6 @@
 // ElevenLabs speech-to-text for the demo server: the viva after an unseen trial, and spoken job descriptions.
 // It only transcribes. Grading stays in code (app/src/os/viva.ts). Audio is never stored or logged; only the text is kept.
-// Optional Voice Isolator cleans hall noise first; if it fails, the raw clip is transcribed instead.
+// Noise is handled at capture (a close mic and the browser's own noise suppression), not by a paid cleanup pass.
 const API = 'https://api.elevenlabs.io/v1'
 const STT_MODEL = 'scribe_v2'
 const MAX_AUDIO_BYTES = 1_200_000
@@ -25,7 +25,6 @@ export function createVoice(db, { env = process.env, fetcher = fetch } = {}) {
   const key = env.ELEVENLABS_API_KEY
   const requested = Number(env.CAPABLE_ELEVENLABS_MAX_CLIPS ?? DEFAULT_MAX_CLIPS)
   const cap = Number.isFinite(requested) ? Math.max(0, Math.floor(requested)) : 0
-  const isolate = env.CAPABLE_ELEVENLABS_ISOLATE !== '0'
   db.exec('CREATE TABLE IF NOT EXISTS capable_transcription (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, bytes INTEGER NOT NULL, purpose TEXT NOT NULL)')
   const used = db.prepare('SELECT COUNT(*) AS clips FROM capable_transcription')
   const recent = db.prepare('SELECT COUNT(*) AS clips FROM capable_transcription WHERE purpose = ? AND at > ?')
@@ -39,17 +38,6 @@ export function createVoice(db, { env = process.env, fetcher = fetch } = {}) {
       const reason = typeof code === 'string' && /^[\w-]{1,40}$/.test(code) ? ` (${code})` : ''
       throw new VoiceError(`ElevenLabs connection failed${reason}. You can type your answer instead.`)
     }
-  }
-
-  async function clean(clip) {
-    const form = new FormData()
-    form.append('audio', clip, 'clip')
-    try {
-      const response = await call('/audio-isolation', form, 12_000)
-      if (!response.ok) return null
-      const bytes = new Uint8Array(await response.arrayBuffer())
-      return bytes.length > 800 ? new Blob([bytes], { type: response.headers.get('content-type')?.split(';')[0] || 'audio/mpeg' }) : null
-    } catch { return null }
   }
 
   async function scribe(clip, { keyterms, language }) {
@@ -82,9 +70,8 @@ export function createVoice(db, { env = process.env, fetcher = fetch } = {}) {
       if (recent.get(purpose, Date.now() - 3_600_000).clips >= perHour) throw new VoiceError('Too many recordings this hour. You can type your answer instead.', 429)
       const terms = keyterms.filter((t) => typeof t === 'string' && /^[^\n]{1,50}$/.test(t) && t.trim().split(/\s+/).length <= 5).slice(0, 100)
       log.run(Date.now(), clip.size, purpose)
-      const cleaned = isolate ? await clean(clip) : null
-      const result = await scribe(cleaned ?? clip, { keyterms: terms, language: LANGUAGES.has(language) ? language : undefined })
-      return { ...result, model: STT_MODEL, isolated: Boolean(cleaned) }
+      const result = await scribe(clip, { keyterms: terms, language: LANGUAGES.has(language) ? language : undefined })
+      return { ...result, model: STT_MODEL }
     },
   }
 }

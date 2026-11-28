@@ -105,7 +105,7 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
           if (voice?.enabled() && typeof body.audio === 'string') {
             try {
               const result = await voice.transcribe({ audio: body.audio, mime: body.mime, language, keyterms: demandTerms(), purpose: 'demand', perHour: 40 })
-              return [200, { transcript: result.text, text: result.text, language: result.language, model: result.model, isolated: result.isolated }]
+              return [200, { transcript: result.text, text: result.text, language: result.language, model: result.model }]
             } catch (error) {
               if (!(error instanceof VoiceError) || error.status === 400 || !gemini.transcribe || !body.media) throw error
             }

@@ -299,13 +299,13 @@ test('viva: the transcript is checked by code, bound into the signed receipt, an
   db.close()
 })
 
-test('voice: clips are size-checked, isolated when possible, transcribed with keyterms, and capped', async () => {
+test('voice: clips are size-checked, transcribed with keyterms, never sent for paid cleanup, and capped', async () => {
   const db = new DatabaseSync(':memory:')
   const calls = []
   const voice = createVoice(db, { env: { ELEVENLABS_API_KEY: 'test-only', CAPABLE_ELEVENLABS_MAX_CLIPS: '2' }, fetcher: async (url, request) => {
     calls.push({ url, form: request.body })
     assert.equal(request.headers['xi-api-key'], 'test-only')
-    if (url.endsWith('/audio-isolation')) return new Response(new Uint8Array(2000), { headers: { 'content-type': 'audio/mpeg' } })
+    assert.ok(!url.endsWith('/audio-isolation'), 'no Voice Isolator calls')
     if (request.body.getAll('keyterms').length) return new Response('{}', { status: 422 })
     return Response.json({ text: ' Order 4821 refunded twice ', language_code: 'eng' })
   } })
@@ -313,7 +313,7 @@ test('voice: clips are size-checked, isolated when possible, transcribed with ke
   await assert.rejects(voice.transcribe({ audio: clip, mime: 'text/html', purpose: 'viva' }), VoiceError)
   await assert.rejects(voice.transcribe({ audio: 'AAAA', mime: 'audio/webm', purpose: 'viva' }), /empty/)
   const result = await voice.transcribe({ audio: clip, mime: 'audio/webm;codecs=opus', keyterms: ['ORD-4821', 'x'.repeat(80)], purpose: 'viva' })
-  assert.deepEqual(result, { text: 'Order 4821 refunded twice', language: 'eng', model: 'scribe_v2', isolated: true })
+  assert.deepEqual(result, { text: 'Order 4821 refunded twice', language: 'eng', model: 'scribe_v2' })
   const stt = calls.filter((c) => c.url.endsWith('/speech-to-text'))
   assert.equal(stt.length, 2, 'retries once without keyterms after a 422')
   assert.deepEqual(stt[0].form.getAll('keyterms'), ['ORD-4821'])
