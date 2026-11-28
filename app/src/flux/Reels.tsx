@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { go, routeParam } from '../router'
 import { CONCEPT_NAMES, autoplay } from './Episode'
-import { haptic, isMuted, media, setMuted, sfx, stopVoice, voice } from './fx'
+import { haptic, isMuted, media, musicBed, setMuted, sfx, stopVoice, voice } from './fx'
 import { compute, type Blueprint } from './blueprint'
 import EV_JSON from './blueprints/ev_charger.json'
 import { badges, type Provenance } from './cards'
@@ -274,7 +274,7 @@ export function Badges({ p }: { p: Provenance }) {
   return <div className="fx-prov">{badges(p).map((b) => <span key={b.label} className={`fx-badge ${b.tone}`}>{b.label}</span>)}</div>
 }
 
-export function ReelView({ reel, active, why, onAnswer, combo, batt, paused }: { reel: Reel; active: boolean; why: string; onAnswer: (ok: boolean) => void; combo: number; batt: number; paused?: boolean }) {
+export function ReelView({ reel, active, why, onAnswer, combo, batt, paused, onBgTap }: { reel: Reel; active: boolean; why: string; onAnswer: (ok: boolean) => void; combo: number; batt: number; paused?: boolean; onBgTap?: () => void }) {
   const [picked, setPicked] = useState<number | null>(null)
   const [result, setResult] = useState<null | { ok: boolean; timeout?: boolean; reveal?: boolean }>(null)
   const [frozen, setFrozen] = useState(false)
@@ -366,7 +366,8 @@ export function ReelView({ reel, active, why, onAnswer, combo, batt, paused }: {
       className={result ? (o.ok ? 'right' : picked === i ? 'wrong' : 'dim') : ''} onClick={() => pick(i, reel.options)}>{o.t}</button>)}</div>
   </>
   return (
-    <article className={`fx-reel ${reel.kind} ${reel.callback ? 'callback' : ''} ${result ? (result.ok ? 'is-ok' : 'is-bad') : ''}`} aria-label={`${reel.kicker}: ${reel.q}`}>
+    <article className={`fx-reel ${reel.kind} ${reel.callback ? 'callback' : ''} ${result ? (result.ok ? 'is-ok' : 'is-bad') : ''}`} aria-label={`${reel.kicker}: ${reel.q}`}
+      onClick={(e) => { if (onBgTap && !(e.target as HTMLElement).closest('button, a, input, textarea, label, .fx-spot, .fx-split, .fx-bubbles')) onBgTap() }}>
       {body}
       <Timer seconds={seconds} running={running} onEnd={() => finish(false, true)} />
       <div className="fx-reel-meta">
@@ -421,6 +422,8 @@ export function Reels() {
   }, [feed])
   useEffect(() => { const on = () => setMute(isMuted()); addEventListener('flux:mute', on); return () => removeEventListener('flux:mute', on) }, [])
   useEffect(() => () => stopVoice(), [])
+  // A quiet music bed under the feed; ducks automatically while a reel's voice plays, and stops on mute/leave.
+  useEffect(() => { musicBed(!muted); return () => musicBed(false) }, [muted])
   const gaps = job ? job.requires.filter((c) => byId(c).assessment).length : 0
   const left = job ? new Set(feed.filter((f) => f.type === 'proof').map((f) => f.type === 'proof' && f.competency)).size : 0
   return (
@@ -440,7 +443,7 @@ export function Reels() {
           {Math.abs(i - active) > 1 ? <div className="fx-reel placeholder" />
             : slot.type === 'proof' ? <ProofSlot competency={slot.competency} why={slot.why} goal={job!.id} />
               : <ReelView reel={slot.reel} active={i === active} why={slot.why} combo={combo + 1} paused={paused}
-                batt={battery(s.memory.cards[slot.reel.concept], now())}
+                batt={battery(s.memory.cards[slot.reel.concept], now())} onBgTap={() => setPaused((p) => !p)}
                 onAnswer={(ok) => { grade(slot.reel.concept, ok, slot.reel.id); setCombo(ok ? combo + 1 : 0) }} />}
           {i === active && i < feed.length - 1 && <span className="fx-swipe" aria-hidden="true">swipe ↑</span>}
         </section>)}

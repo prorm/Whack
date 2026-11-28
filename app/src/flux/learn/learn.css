@@ -378,3 +378,14 @@
 .ln-langnote { margin: .5rem auto 0; max-width: 60ch; text-align: center; font-size: .82rem; }
 .ln-done-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 @media (max-width: 720px) { .ln-langs button { min-width: 2rem; height: 1.9rem; padding: 0 .4rem; font-size: .76rem; } }
+
+/* ---------------------------------------------------------------- lesson polish: resume + celebrate */
+.ln-resume { max-width: 1180px; margin: .6rem auto 0; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .6rem .9rem; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--y) 45%, transparent); background: rgba(249, 204, 93, .08); }
+.ln-resume span { font-weight: 700; margin-right: auto; }
+.ln-celebrate { position: absolute; left: 0; right: 0; top: 42%; display: grid; place-items: center; pointer-events: none; z-index: 5; }
+.ln-celebrate span { font-weight: 900; font-size: clamp(1.1rem, 3vw, 1.8rem); color: var(--g); text-shadow: 0 2px 14px rgba(0,0,0,.5); animation: ln-pop .5s cubic-bezier(.2,.9,.2,1.2) both; }
+.ln-celebrate i { position: absolute; width: 8px; height: 8px; border-radius: 2px; background: var(--y); left: 50%; top: 50%; animation: ln-confetti .7s ease-out var(--d) both; }
+.ln-celebrate i:nth-child(odd) { background: var(--c); } .ln-celebrate i:nth-child(3n) { background: var(--o); }
+@keyframes ln-pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes ln-confetti { from { transform: translate(0,0) rotate(0); opacity: 1; } to { transform: translate(var(--x), -90px) rotate(240deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ln-celebrate i { display: none; } .ln-celebrate span { animation: none; } }

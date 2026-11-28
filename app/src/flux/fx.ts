@@ -3,13 +3,26 @@ const M = '/media/flux/'
 const cache = new Map<string, HTMLAudioElement>()
 let voiceEl: HTMLAudioElement | null = null
 let loop: HTMLAudioElement | null = null
+let musicEl: HTMLAudioElement | null = null
+let bedBase = 0.08
 
 export const isMuted = () => localStorage.getItem('flux:mute') === '1'
 export function setMuted(v: boolean) {
   localStorage.setItem('flux:mute', v ? '1' : '0')
-  if (v) { voiceEl?.pause(); loop?.pause() }
+  if (v) { voiceEl?.pause(); loop?.pause(); musicEl?.pause() }
   dispatchEvent(new Event('flux:mute'))
 }
+
+/** A short looping music bed for the reel feed. Kept quiet, and ducked automatically while a voice plays. */
+export function musicBed(on: boolean, volume = 0.08) {
+  bedBase = volume
+  if (!on || isMuted()) { musicEl?.pause(); return }
+  if (!musicEl) { musicEl = new Audio('/media/learn/bed.m4a'); musicEl.loop = true }
+  musicEl.volume = volume
+  void musicEl.play().catch(() => {})
+}
+/** Duck the bed under narration so the voice stays clear, then restore it. */
+function duck(on: boolean) { if (musicEl) musicEl.volume = on ? bedBase * 0.3 : bedBase }
 
 function el(src: string) {
   let a = cache.get(src)
@@ -34,10 +47,11 @@ export function voice(id: string, onEnd?: () => void) {
   const a = new Audio(`${M}vo_${id}.m4a`)
   voiceEl = a
   a.volume = 1
-  if (onEnd) a.onended = onEnd
-  void a.play().catch(() => onEnd?.())
+  duck(true) // keep the voice clear over the music bed
+  a.onended = () => { duck(false); onEnd?.() }
+  void a.play().catch(() => { duck(false); onEnd?.() })
 }
-export function stopVoice() { voiceEl?.pause(); voiceEl = null }
+export function stopVoice() { voiceEl?.pause(); voiceEl = null; duck(false) }
 
 export function hum(on: boolean, volume = 0.15) {
   if (!on || isMuted()) { loop?.pause(); return }

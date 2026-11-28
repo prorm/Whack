@@ -3,7 +3,7 @@
 // → Test (checks with hints) → Train (fresh problems) → Project → Proof. Reels only revise what you learned here.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { routeParam } from '../../router'
-import { isMuted, setMuted, sfx } from '../fx'
+import { haptic, isMuted, setMuted, sfx } from '../fx'
 import { useFlux } from '../store'
 import { usePassport } from '../passportStore'
 import { statusOf } from '../passport'
@@ -214,17 +214,27 @@ export function LessonPlayer() {
   const [stage, setStage] = useState<'main' | 'success' | 'ready'>('main') // play steps: main narration → goal → success line
   const [picked, setPicked] = useState<number | null>(null)
   const [complete, setComplete] = useState(false)
+  const [celebrate, setCelebrate] = useState(false)
+  const [resumed, setResumed] = useState(false)
+  // Resume point: the furthest step reached, offered on re-entry to an unfinished lesson (a finished one replays from 0).
+  const resumeTo = course.s.done[lesson.id] ? 0 : Math.min(course.s.at[lesson.id] ?? 0, lesson.steps.length - 1)
   const step: Step = lesson.steps[idx]
   const lineNow = step.kind === 'say' || step.kind === 'predict' ? step.line : step.kind === 'play' ? (stage === 'main' ? step.line : step.success) : undefined
   const next = useCallback(() => {
     const n = idx + 1
     course.reach(lesson.id, n)
     if (n >= lesson.steps.length) { course.finish(lesson.id); setComplete(true); sfx('powerup', 0.4); return }
-    setIdx(n); setStage('main'); setPicked(null)
+    setIdx(n); setStage('main'); setPicked(null); setCelebrate(false)
     const nx = lesson.steps[n]
     if (nx.kind === 'play') setLive(Object.fromEntries(nx.control.kind === 'sliders' ? nx.control.sliders.map((s) => [s.id, s.start]) : []))
     else setLive({})
   }, [idx, lesson, course])
+  /** Jump straight to a step (resume), initialising a play step's sliders. */
+  const jumpTo = (n: number) => {
+    setIdx(n); setStage('main'); setPicked(null); setCelebrate(false)
+    const nx = lesson.steps[n]
+    setLive(nx?.kind === 'play' && nx.control.kind === 'sliders' ? Object.fromEntries(nx.control.sliders.map((s) => [s.id, s.start])) : {})
+  }
   const narr = useNarration(lineNow, paused, () => {
     if (step.kind === 'say') setTimeout(next, 650)
     if (step.kind === 'play' && stage === 'success') setStage('ready')
@@ -260,14 +270,21 @@ export function LessonPlayer() {
       <SceneView view={view} live={live} progress={lineNow ? narr.progress : 1} />
     </Stage>
     {capText && <p className="sr-only" aria-live="polite" lang={translated ? lang : 'en'}>{capText}</p>}
+    {celebrate && <div className="ln-celebrate" aria-hidden="true"><span>✓ Called it!</span>{Array.from({ length: 10 }, (_, i) => <i key={i} style={{ ['--d' as string]: `${i * 40}ms`, ['--x' as string]: `${(i - 5) * 16}px` }} />)}</div>}
     {lesson.n === 1 && lang !== 'en' && !translated && lineNow && <p className="ln-muted ln-langnote" role="status">Showing English — this line's {LANGS.find((l) => l.id === lang)?.full} narration is coming.</p>}
+
+    {resumeTo > 0 && !resumed && idx === 0 && <div className="ln-resume" role="status">
+      <span>Pick up where you left off?</span>
+      <button className="ln-btn primary" onClick={() => { setResumed(true); jumpTo(resumeTo) }}>Resume · step {resumeTo + 1}</button>
+      <button className="ln-link" onClick={() => setResumed(true)}>Start over</button>
+    </div>}
 
     <div className="ln-dockwrap">
       {step.kind === 'say' && <div className="ln-dock quiet"><span className="ln-muted">{paused ? 'Paused · press space or ▶' : 'Listening…'}</span><button className="ln-link" onClick={next}>Skip →</button></div>}
       {step.kind === 'predict' && <div className="ln-dock">
         <p className="ln-kick">Predict first</p><p className="ln-q">{step.q}</p>
         <div className="ln-opts">{step.options.map((o, k) => <button key={o.t} className={`ln-opt ${picked === null ? '' : o.ok ? 'ok' : picked === k ? 'bad' : 'dim'}`} disabled={picked !== null}
-          onClick={() => { setPicked(k); sfx(o.ok ? 'ding' : 'wrong', 0.4); grade(lesson.concepts[0], !!o.ok) }}>{o.t}</button>)}</div>
+          onClick={() => { setPicked(k); sfx(o.ok ? 'combo' : 'wrong', 0.5); grade(lesson.concepts[0], !!o.ok); if (o.ok) { setCelebrate(true); haptic([20, 30, 40]) } }}>{o.t}</button>)}</div>
         {picked !== null && <><p className={`ln-fb ${step.options[picked].ok ? 'ok' : 'bad'}`} role="status">{step.options[picked].why}</p>
           <button className="ln-btn primary" onClick={next}>{step.options[picked].ok ? 'Continue →' : 'See why →'}</button></>}
       </div>}

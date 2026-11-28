@@ -25,11 +25,11 @@ Baseline on clone (2026-11-28): `npm run test:all` = 65 green (41 flux + 16 os +
 
 | # | Task | Status | Notes |
 |---|------|--------|-------|
-| 8 | Two-voice reels (Text to Dialogue) for the 3 incidents, pre-generated, shipped in `public/`. | ⬜ todo | |
-| 9 | Sound-effect stings on reel payoff, short music bed, ducking under the voice. | ⬜ todo | |
-| 10 | "Charged twice" motion scene driven by `payments.ts`. | ⬜ todo | |
-| 11 | Reels feel: vertical swipe, autoplay, captions on by default, tap to pause, reduced-motion support. | ⬜ todo | Partly present; audit + fill gaps. |
-| 12 | Lesson polish: step transitions, progress, a resume point, celebrating a correct prediction. | ⬜ todo | |
+| 8 | Two-voice reels (Text to Dialogue) for the 3 incidents, pre-generated, shipped in `public/`. | 🟡 in progress | Pipeline + data next; audio needs the ElevenLabs key (run-once). |
+| 9 | Sound-effect stings on reel payoff, short music bed, ducking under the voice. | ✅ done | Payoff stings already fire (`sfx` on finish, now `combo` on correct predict too); `fx.ts` gains a quiet looping `musicBed()` that auto-ducks to 30% while a reel/lesson `voice()` plays; Reels starts/stops it with mute. |
+| 10 | "Charged twice" motion scene driven by `payments.ts`. | ✅ done | The `idem` motion scene (shown as `mo-idem`) now takes ₹499/₹998 from `payments.ts` (`SCENE`/`SPOKEN`), not hardcoded. |
+| 11 | Reels feel: vertical swipe, autoplay, captions on by default, tap to pause, reduced-motion support. | ✅ done | Verified present: scroll-snap vertical swipe, autoplay on active, on-screen question/explain captions, reduced-motion block. Added **tap-to-pause** (background taps toggle pause; never fires on buttons / answer surfaces). |
+| 12 | Lesson polish: step transitions, progress, a resume point, celebrating a correct prediction. | ✅ done | Transitions (`.ln-scene` keyed) + progress bar already present; added a **resume point** (offers "Resume · step N" on re-entry to an unfinished lesson) and a **celebration** burst + sting on a correct prediction. |
 
 ## P2
 
