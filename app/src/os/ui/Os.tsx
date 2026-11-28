@@ -1,13 +1,16 @@
 // The capability layer's screens: Career GPS, Demand Intelligence (organization seat), the Opportunity
 // Exchange and the capability summary on the Proof Passport. Every organization and opportunity is DEMO.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { VoiceJD } from './VoiceJD'
+import { demoActive, FILM_JD, filmMoment } from '../aarav'
+import { verifyAudit } from '../audit'
 import { useDelivery } from '../../Chrome'
 import { capableRequest, errorText } from '../../capable/client'
 import { routeParam } from '../../router'
 import { blueprint, compileRequirement, diffBlueprint, fullText, simulationMatch, type Requirement } from '../compiler'
 import { stateOf, type EvidenceMap } from '../evidence'
 import { CHANGE_PRESET, CLUSTERS, COMMITMENT, coverage, opportunitiesFrom, type CoverState, type Opportunity } from '../market'
-import { INTENTS, planPath, unlocks, type Intent, type StepState } from '../path'
+import { INTENTS, planPath, stallRadar, unlocks, type Intent, type StepState } from '../path'
 import { CAP, DOMAIN_LABEL, LABS, closure } from '../taxonomy'
 import { useEvidence, useOs, useReceipts } from '../store'
 
@@ -37,6 +40,8 @@ export function Gps() {
   const opp = opps.find((o) => o.id === target)
   const targets = cluster ? blueprint(os.reqs.filter((r) => r.cluster === cluster.id)).ordered : opp ? opp.requires : []
   const plan = planPath(targets, ev, new Set(os.s.declared))
+  const baseline = planPath(targets, ev)
+  const payments = opps.find(o => o.id === 'o-metro')
   const top = unlocks(opps, ev).slice(0, 5)
   const mine = Object.entries(ev).filter(([, e]) => e.state === 'evidenced').map(([id]) => id)
 
@@ -91,24 +96,30 @@ export function Gps() {
           <p className="os-muted">{cluster ? `Shared foundation of ${os.reqs.filter((r) => r.cluster === cluster.id).length} employers, plus each one’s branch.` : `${opp!.org} · ${COMMITMENT[opp!.commitment].label}`}</p></div>
         <dl className="os-kpis"><div><dt>Already proven</dt><dd>{plan.proven} / {plan.total}</dd></div><div><dt>Time left</dt><dd>~{Math.round(plan.remainingHours)} h</dd></div></dl>
       </div>
+      {payments && <p><b>Stall Radar</b> · {stallRadar(payments, ev)}</p>}
+      <p aria-live="polite">{plan.steps.filter(s => s.state === 'learn').length} lessons left · {plan.remainingHours} hours</p>
+      <div className="os-time"><i style={{ width: (100 * plan.remainingHours / Math.max(1, baseline.remainingHours)) + '%' }} /></div>
       <ol className="os-steps">{plan.steps.map((s, i) => {
         const c = CAP[s.id]
         const prove = proveHref(s.id)
+        const lab = LABS.find(l => l.id === c.lab)
         return <li key={s.id} className={`st-${STEP[s.state].cls}`}>
           <span className="os-n">{i + 1}</span>
           <div className="os-step-body">
             <b>{c.title}</b>
             <small>{DOMAIN_LABEL[c.domain]}{c.lab ? ` · ${c.lab}` : ''} · proof: {c.proof.label}</small>
-            {s.state === 'learn' && <label className="os-declare"><input type="checkbox" checked={os.s.declared.includes(s.id)} onChange={(e) => os.declare(s.id, e.target.checked)} /> I already know this: skip the lesson</label>}
-            {s.state === 'prove' && <label className="os-declare"><input type="checkbox" checked onChange={() => os.declare(s.id, false)} /> Skipping the lesson. The unseen task still decides.</label>}
+            {(s.state === 'learn' || s.state === 'prove') && <label className="os-declare"><input type="checkbox" checked={s.state === 'prove'} onChange={e => os.declare(s.id, e.target.checked)} /> I already know this · {s.state === 'prove' ? 'going straight to proof' : 'skip the lesson'}</label>}
           </div>
           <span className={`os-state ${STEP[s.state].cls}`}>{STEP[s.state].label}</span>
           <span className="os-step-go">
+            {lab?.route && <a href={lab.route}>Open {lab.id}</a>}
+            {lab?.status === 'planned' && <small>{c.lab} · planned</small>}
             {s.state === 'learn' && c.learn && <a href={c.learn.href}>{c.learn.label} →</a>}
-            {(s.state === 'prove' || s.state === 'learn') && prove && <a href={prove}>Prove it →</a>}
+            {(s.state === 'prove' || s.state === 'learn') && prove && prove !== lab?.route && <a href={prove}>Prove it →</a>}
           </span>
         </li>
       })}</ol>
+      {opp && <a href={`#/exchange?target=${opp.id}`}>See requirement coverage in Exchange</a>}
       <p className="os-fine">Steps marked “awaiting validation” have no tested assessment yet, so nothing can award them. They become provable when a lab task for them passes review.</p>
     </section>}
 
@@ -134,9 +145,17 @@ export function Demand() {
   const os = useOs()
   const ev = useEvidence()
   const { online } = useDelivery()
+  const [published, setPublished] = useState('')
   const [org, setOrg] = useState('Your organization (DEMO)')
   const [role, setRole] = useState('Junior engineer')
-  const [text, setText] = useState(EXAMPLES[0].text)
+  const [text, setText] = useState(demoActive() ? FILM_JD : EXAMPLES[0].text)
+  const [listening, setListening] = useState(false)
+  useEffect(() => {
+    const selector = routeParam('seat') === 'employer' ? '#cand-h' : demoActive() && filmMoment() === 2 ? '#bp-h' : demoActive() && filmMoment() === 5 ? '.os-delta' : null
+    if (!selector) return
+    const frame = requestAnimationFrame(() => document.querySelector(selector)?.scrollIntoView({ block: 'center' }))
+    return () => cancelAnimationFrame(frame)
+  }, [])
   const [cluster, setCluster] = useState('backend')
   const [ai, setAi] = useState<AiProposal | null>(null)
   const [aiNote, setAiNote] = useState('')
@@ -172,6 +191,7 @@ export function Demand() {
   }
   function publish() {
     const id = `r-${Date.now().toString(36)}`
+    setPublished('o-' + id)
     os.publish({ id, orgId: id, org: org.includes('DEMO') ? org : `${org} (DEMO)`, role, text, cluster: 'custom', at: Date.now() })
   }
   const detMatched = new Set(compiled.matched.map((m) => m.id))
@@ -179,7 +199,7 @@ export function Demand() {
   return <div className="os">
     <header className="os-intro"><div>
       <h1>Describe the work. CAPABLE builds the pathway.</h1>
-      <p>Paste a job description, an SOP or a problem your new hires must solve. The Work Compiler maps it to a shared capability graph, finds the prerequisites nobody wrote down, and shows which simulations can test it. Everything here runs on this device and is labelled DEMO.</p>
+      <p>Paste a job description, an SOP or a problem your new hires must solve. The Work Compiler maps it to a shared capability graph, finds the prerequisites nobody wrote down, and shows which simulations can test it. The graph compiles on this device.</p>
     </div></header>
 
     <section className="os-compiler" aria-label="Work Compiler">
@@ -188,17 +208,19 @@ export function Demand() {
           <label className="c2-field"><span>Organization</span><input value={org} onChange={(e) => setOrg(e.target.value)} /></label>
           <label className="c2-field"><span>Role</span><input value={role} onChange={(e) => setRole(e.target.value)} /></label>
         </div>
-        <label className="c2-field"><span>What must this person be able to do?</span><textarea rows={5} value={text} onChange={(e) => { setText(e.target.value); setAi(null) }} /></label>
+        <VoiceJD busy={setListening} onFinal={value => { setText(value); setAi(null) }} />
+        <label className="c2-field"><span>What must this person be able to do?</span><textarea disabled={listening} rows={5} value={text} onChange={(e) => { setText(e.target.value); setAi(null) }} /></label>
         <div className="os-chips">{EXAMPLES.map((x) => <button key={x.label} className="os-pick" aria-pressed={text === x.text} onClick={() => { setText(x.text); setAi(null) }}>{x.label}</button>)}</div>
         <div className="c2-actions">
-          <button className="c2-primary" disabled={!compiled.matched.length} onClick={publish}>Publish to the demand graph</button>
-          <button className="c2-secondary" disabled={busy || !online || !text.trim()} onClick={() => void askAi()}>{busy ? 'Asking Gemini…' : 'Ask AI for a second opinion'}</button>
+          <button className="c2-primary" disabled={listening || !compiled.matched.length} onClick={publish}>Publish to the demand graph</button>
+          <button className="c2-secondary" disabled={listening || busy || !online || !text.trim()} onClick={() => void askAi()}>{busy ? 'Asking Gemini…' : 'Ask AI for a second opinion'}</button>
         </div>
+        {published && <a className="os-open" href={`#/gps?intent=role&target=${published}`}>Open published role in Career GPS</a>}
         {aiNote && <p className="c2-small" role="status">{aiNote}</p>}
       </div>
-      <div className="os-compiler-out" aria-live="polite">
+      <div className="os-compiler-out" hidden={listening} aria-live="polite">
         <p className="os-fine">Compiled on this device in {ms.toFixed(1)} ms · deterministic · graph of {Object.keys(CAP).length} capabilities</p>
-        <h3>Tasks</h3>
+        <p><b>{compiled.tasks.length} tasks · {compiled.matched.length} capabilities · {compiled.implied.length} implied prerequisite{compiled.implied.length === 1 ? '' : 's'}</b></p><h3>Tasks</h3>
         {compiled.tasks.length ? <ol className="os-tasks">{compiled.tasks.map((t) => <li key={t}>{t}</li>)}</ol> : <p className="os-muted">No task sentences yet. Describe what the person does.</p>}
         <h3>Capabilities</h3>
         <div className="os-chips">{compiled.matched.map((m) => <span key={m.id} className="os-cap" title={`Matched: ${m.phrases.join(', ')}`}><b>{name(m.id)}</b><small>“{m.phrases[0]}”</small></span>)}</div>
@@ -225,7 +247,7 @@ export function Demand() {
         <div className="os-chips">{CLUSTERS.map((c) => <button key={c.id} className="os-pick" aria-pressed={cluster === c.id} onClick={() => setCluster(c.id)}>{c.title}</button>)}</div></div>
       <div className="os-bp">
         <div className="os-bp-col"><h3>Employers</h3>{clusterReqs.map((r) => <div key={r.id} className="os-req"><b>{r.org}</b><span>{r.role}</span><p>“{r.text}”{r.change && <ins> {r.change}</ins>}</p></div>)}</div>
-        <div className="os-bp-col"><h3>Shared foundation</h3>
+        <div className="os-bp-col"><h3>Shared foundation · {bp.shared.length} capabilities</h3>
           <div className="os-chips">{bp.shared.map((id) => <span key={id} className={`os-cap ${diff.added.includes(id) ? 'new' : ''}`}><b>{name(id)}</b><small>{bp.demand[id]} employers</small></span>)}</div>
           {bp.foundations.length > 0 && <><h3>Prerequisites</h3><div className="os-chips">{bp.foundations.map((id) => <span key={id} className={`os-cap implied ${diff.added.includes(id) ? 'new' : ''}`}><b>{name(id)}</b></span>)}</div></>}
           <h3>Employer branches</h3>
@@ -234,6 +256,11 @@ export function Demand() {
           <a className="c2-secondary os-open" href={`#/gps?intent=role&target=${cluster}`}>Open this pathway as a learner</a>
         </div>
       </div>
+      {cluster === 'backend' && <div className="os-delta os-chips" aria-live="polite">
+        {bp.ordered.filter(id => stateOf(ev, id) === 'evidenced' || diff.added.includes(id)).map(id =>
+          <span key={id} data-capability={id} className={diff.added.includes(id) ? 'os-cap os-arrival' : 'os-cap os-proven'}>
+            <b>{name(id)}</b><small>{diff.added.includes(id) ? 'Awaiting validation' : 'Proven'}</small></span>)}
+      </div>}
       {cluster === 'backend' && <div className="os-change">
         {!changed ? <><div><b>The industry changes.</b><span>KiranaCart now needs interns to ship with Docker and CI/CD.</span></div>
           <button className="c2-primary" onClick={() => os.change(CHANGE_PRESET.reqId, CHANGE_PRESET.text)}>Apply KiranaCart’s new requirement</button></>
@@ -263,17 +290,29 @@ export function Demand() {
 
 function Candidates({ opps, ev }: { opps: Opportunity[]; ev: EvidenceMap }) {
   const os = useOs()
+  const [notice, setNotice] = useState('')
+  const [valid, setValid] = useState<boolean | null>(null)
+  useEffect(() => {
+    let active = true
+    verifyAudit(os.s.audit).then(ok => { if (active) setValid(ok) }, () => { if (active) setValid(false) })
+    return () => { active = false }
+  }, [os.s.audit])
   const sharedWith = opps.filter((o) => os.s.shared[o.id])
   return <section className="os-panel" aria-labelledby="cand-h">
     <h2 id="cand-h">Learners who shared evidence with you</h2>
-    <p className="os-muted">Same-device preview. A learner appears only after choosing to share from the Opportunity Exchange, and disappears when they revoke. No score, no ranking: the exact evidence per requirement.</p>
+    <p className="os-muted">DEMO · same device · nothing sent. A learner appears only after choosing to share from the Opportunity Exchange, and disappears when they revoke. No score, no ranking: the exact evidence per requirement.</p>
     {sharedWith.length === 0 ? <p className="os-empty">No learner has shared evidence yet. Open <a href="#/exchange">the learner’s Opportunity Exchange</a> and share with an opportunity.</p>
       : sharedWith.map((o) => {
         const c = coverage(o, ev)
-        return <article key={o.id} className="os-cand"><header><b>You, this device (DEMO learner)</b><span>for {o.title} · {o.org}</span><span className="os-count">{c.covered} of {c.total}</span></header>
+        return <article key={o.id} className="os-cand"><header><b>{os.s.revealed[o.id] || 'Candidate 7F3A'}</b><span>for {o.title} · {o.org}</span><span className="os-count">{c.covered} of {c.total}</span></header>
           <ul className="os-rows">{c.rows.map((r) => <li key={r.id}><span>{name(r.id)}</span><span className={`os-state ${COVER[r.state].cls}`}>{COVER[r.state].label}</span><small>{ev[r.id]?.source ?? ''}</small></li>)}</ul>
+          <div className="os-chips">{(['Shortlisted', 'Invited to practical'] as const).map(decision =>
+            <button key={decision} className="os-pick" disabled={valid !== true} onClick={() => void os.decide(o.id, decision).then(() => setNotice('Decision recorded.'), e => setNotice(e.message))}>{decision === 'Shortlisted' ? 'Shortlist' : 'Invite to practical'}</button>)}</div>
           <p className="c2-small">Identity not verified. A signed receipt proves the assessment record, not who took it or how they will perform on the job.</p></article>
       })}
+    <p role="status">{notice}</p>
+    {os.s.audit.length > 0 && <details><summary>Decision history · {valid === null ? 'checking' : valid ? 'hash chain verified' : 'verification failed'}</summary>
+      <ol>{os.s.audit.map(e => <li key={e.hash}>{new Date(e.at).toLocaleString()} · Candidate {e.candidate} · {opps.find(o => o.id === e.opportunity)?.title} · {e.decision}<small className="os-hash">{e.hash}</small></li>)}</ol></details>}
   </section>
 }
 
@@ -283,15 +322,18 @@ const KINDS = ['All', 'Job', 'Internship', 'Apprenticeship', 'Paid project', 'Sp
 export function Exchange() {
   const os = useOs()
   const ev = useEvidence()
+  const [displayName, setDisplayName] = useState(demoActive() ? 'Aarav' : '')
   const [kind, setKind] = useState('All')
   const opps = opportunitiesFrom(os.reqs).filter((o) => kind === 'All' || o.kind === kind)
+  const focused = routeParam('target')
+  const listings = focused ? [...opps].sort((a, b) => Number(b.id === focused) - Number(a.id === focused)) : opps
   return <div className="os">
     <header className="os-intro"><div>
       <h1>Opportunities, matched on what you have shown.</h1>
       <p>Each listing comes from the organization’s own description of the work. You see exactly which requirements your evidence covers and what is missing. There is no hidden score.</p>
     </div></header>
     <div className="os-chips os-filter">{KINDS.map((k) => <button key={k} className="os-pick" aria-pressed={kind === k} onClick={() => setKind(k)}>{k}</button>)}</div>
-    <div className="os-opps">{opps.map((o) => {
+    <div className="os-opps">{listings.map((o) => {
       const c = coverage(o, ev)
       const next = closure(o.requires).find((id) => stateOf(ev, id) !== 'evidenced' && CAP[id].proof.kind !== 'pending' && CAP[id].proof.kind !== 'in_person')
       const shared = Boolean(os.s.shared[o.id])
@@ -301,11 +343,16 @@ export function Exchange() {
         <p className="os-muted">{o.kind} · {o.pay}{o.supervised ? ' · supervised practical required' : ''}</p>
         <div className="os-meter" role="img" aria-label={`${c.covered} of ${c.total} requirements covered by evidence`}>
           {c.rows.filter((r) => r.state !== 'in_person').map((r) => <i key={r.id} className={r.state} />)}<span>{c.covered} of {c.total}</span></div>
-        <ul className="os-rows">{c.rows.map((r) => <li key={r.id}><span>{name(r.id)}</span><span className={`os-state ${COVER[r.state].cls}`}>{COVER[r.state].label}</span></li>)}</ul>
+        <ul className="os-rows">{c.rows.map((r) => <li key={r.id}><span>{name(r.id)}</span><span className={`os-state ${COVER[r.state].cls}`}>{COVER[r.state].label}</span><progress max={1} value={Number(r.state === 'evidenced')} aria-label={name(r.id) + ' evidence coverage'} /></li>)}</ul>
         <p className="os-fine">{COMMITMENT[o.commitment].detail}</p>
         <div className="c2-actions">
           {next && <a className="c2-primary" href={`#/gps?intent=role&target=${o.id}`}>Plan the gap · next: {name(next)}</a>}
+          {!next && <a className="c2-primary" href={`#/gps?intent=role&target=${o.id}`}>Review your pathway</a>}
+          <details><summary>Sharing and identity</summary>
           <label className="os-share"><input type="checkbox" checked={shared} onChange={(e) => os.share(o.id, e.target.checked)} /> {shared ? 'Sharing my evidence (tap to revoke)' : `Share my evidence with ${o.org.replace(/ \(DEMO.*\)/, '')}`}</label>
+          {shared && <div><label>Display name <input value={displayName} maxLength={80} onChange={e => setDisplayName(e.target.value)} /></label>
+            <button className="os-pick" disabled={!os.s.revealed[o.id] && !displayName.trim()} onClick={() => os.reveal(o.id, os.s.revealed[o.id] ? '' : displayName)}>{os.s.revealed[o.id] ? 'Hide my name' : 'Reveal my name'}</button>
+            <a href="#/demand?seat=employer">View employer seat</a></div>}</details>
         </div>
       </article>
     })}</div>

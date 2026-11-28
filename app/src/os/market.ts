@@ -81,6 +81,14 @@ export function opportunitiesFrom(reqs: Requirement[]): Opportunity[] {
     out.push({ ...m, org: m.commitment === 'sponsored-cohort' ? sources.map((x) => x.org.replace(' (DEMO)', '')).join(', ') + ' (DEMO)' : r.org, requires,
       supervised: requires.some((id) => CAP[id].hazardous) })
   }
+  for (const req of reqs.filter(r => r.cluster === 'custom')) {
+    const requires = compileRequirement(fullText(req)).matched.map(m => m.id)
+    out.push({
+      id: 'o-' + req.id, reqId: req.id, org: req.org, title: req.role, kind: 'Job', commitment: 'exploratory',
+      place: 'Same-device demo', pay: 'Pay unspecified', requires,
+      supervised: requires.some(id => CAP[id].hazardous),
+    })
+  }
   return [...out, CHALLENGE]
 }
 

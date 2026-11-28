@@ -128,3 +128,51 @@ test('datalab: the solver passes, a typical wrong answer fails with the reason n
     assert.ok(ledger.length >= 12)
   }
 })
+
+import { FILM_JD, aaravEvidence } from './aarav.ts'
+import { stallRadar } from './path.ts'
+import { recordDecision, verifyAudit } from './audit.ts'
+
+const descriptions = [
+  ['Backend', 'Build REST services for the booking team. Write automated checks before merging each fix.', ['http-apis', 'regression-testing']],
+  ['Payments', 'Investigate double billing after webhooks arrive twice. Handle retries during the overnight shift.', ['incident-response', 'payments-idempotency', 'http-apis', 'retries']],
+  ['Cloud', 'Maintain Ubuntu hosts for our fulfilment service. Deploy Docker images through CI-CD after review.', ['linux', 'containers', 'ci-cd']],
+  ['Data', 'Clean duplicate imports in vendor workbooks. Use SQL to deduplicate the daily feed.', ['sql', 'spreadsheets', 'data-cleaning']],
+  ['Operations', 'Check cycle counts on the warehouse floor. Calculate commissions before the Friday cutoff.', ['inventory', 'percentages']],
+  ['Hindi', 'स्प्रेडशीट में भुगतान का मिलान करें। डुप्लिकेट पंक्तियाँ ठीक करें।', ['spreadsheets', 'reconciliation', 'data-cleaning']],
+] as const
+for (const [role, description, ids] of descriptions) {
+  test(role + ' job description maps to the expected graph IDs', () => {
+    const compiled = compileRequirement(description)
+    assert.deepEqual(compiled.matched.map(m => m.id).sort(), [...ids].sort())
+    assert.equal(compiled.tasks.length, 2)
+  })
+}
+
+test('film moments reproduce the script from graph data', () => {
+  const jd = compileRequirement(FILM_JD)
+  assert.equal(jd.tasks.length, 4)
+  assert.equal(jd.matched.length, 8)
+  assert.deepEqual(jd.implied, ['log-analysis'])
+  const backend = SEED_REQUIREMENTS.filter(r => r.cluster === 'backend')
+  const base = blueprint(backend)
+  assert.equal(base.shared.length, 7)
+  const delta = diffBlueprint(base, blueprint(backend.map(r => r.id === CHANGE_PRESET.reqId ? { ...r, change: CHANGE_PRESET.text } : r)))
+  assert.deepEqual(delta.added, ['linux', 'containers', 'ci-cd'])
+  assert.ok(delta.added.every(id => CAP[id].proof.kind === 'pending' && !aaravEvidence(5)[id]))
+  const metro = opportunitiesFrom(SEED_REQUIREMENTS).find(o => o.id === 'o-metro')!
+  assert.equal(stallRadar(metro, aaravEvidence(3)), 'You are 2 capabilities from Payments Support Engineer.')
+})
+
+test('audit entries commit to the decision and previous entry', async () => {
+  const first = await recordDecision([], 'o-metro', 'Shortlisted')
+  const both = await recordDecision(first, 'o-metro', 'Invited to practical')
+  assert.equal(await verifyAudit(both), true)
+  assert.equal(await verifyAudit(both.slice(1)), false)
+  assert.equal(await verifyAudit([{ ...first[0], opportunity: 'other' }, both[1]]), false)
+})
+
+test('an incident mentioned independently of a report still counts', () => {
+  const ids = compileRequirement('Handle an incident and write an incident report.').matched.map(m => m.id)
+  assert.deepEqual(ids, ['incident-response', 'incident-report'])
+})

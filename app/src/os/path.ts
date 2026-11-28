@@ -44,3 +44,8 @@ export const INTENTS: { id: Intent; title: string; detail: string }[] = [
   { id: 'switch', title: 'I want to switch careers', detail: 'Keep the evidence you have; learn only what the new role adds.' },
   { id: 'earn', title: 'I want to start earning', detail: 'Paid projects and roles you are closest to qualifying for.' },
 ]
+
+export function stallRadar(opportunity: Opportunity, ev: EvidenceMap) {
+  const missing = opportunity.requires.filter(id => stateOf(ev, id) !== 'evidenced')
+  return missing.length ? `You are ${missing.length} ${missing.length === 1 ? 'capability' : 'capabilities'} from ${opportunity.title}.` : `You have evidenced every requirement for ${opportunity.title}.`
+}

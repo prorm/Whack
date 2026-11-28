@@ -76,6 +76,7 @@ export function capableUpgrade(db, gemini) {
       try {
         if (path === 'lens') return [200, await gemini.lens(body.media)]
         if (path === 'decision') return [200, await gemini.decision(body.text, body.task)]
+        if (path === 'transcribe') return [200, await gemini.transcribe(body)]
         if (path === 'mentor') return [200, await gemini.mentor(body)]
         if (path === 'compile') {
           if (!gemini.compile) return [503, { error: 'AI proposal is unavailable. The deterministic compiler result stands.' }]

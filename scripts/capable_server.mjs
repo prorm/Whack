@@ -85,7 +85,7 @@ async function api(request, response, pathname) {
   if (!token) return json(response, 401, { error: 'This learner session is missing.' })
   const device = hash(token).toString('hex')
   let body
-  const mediaLimit = /^\/api\/capable\/(lens|mentor)$/.test(pathname) ? 700_000 : 128_000
+  const mediaLimit = /^\/api\/capable\/(lens|mentor|transcribe)$/.test(pathname) ? 700_000 : 128_000
   try { body = await readJson(request, mediaLimit) } catch { return json(response, 400, { error: 'Invalid or oversized request.' }) }
   if (!body || typeof body !== 'object') return json(response, 400, { error: 'Invalid request.' })
 

@@ -6,9 +6,22 @@ import { CAP, CAPABILITIES, closure } from './taxonomy.ts'
 export interface Match { id: string; phrases: string[] }
 export interface Compiled { matched: Match[]; implied: string[]; tasks: string[]; unmapped: string[] }
 
-const norm = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ')
+const aliases: Record<string, string[]> = {
+  'api-debugging': ['stack traces', 'बग ठीक', 'एपीआई त्रुटियाँ'],
+  'http-apis': ['rest services', 'एपीआई', 'वेबहुक'],
+  'regression-testing': ['automated checks', 'यूनिट टेस्ट'],
+  'payments-idempotency': ['double billing', 'दोहरा भुगतान'],
+  'ci-cd': ['ci cd', 'सीआई सीडी'],
+  containers: ['डॉकर'], linux: ['ubuntu', 'लिनक्स'],
+  reconciliation: ['balance the books', 'मिलान'],
+  spreadsheets: ['workbooks', 'स्प्रेडशीट'],
+  'data-cleaning': ['deduplicate', 'डुप्लिकेट पंक्तियाँ'],
+  inventory: ['cycle counts', 'स्टॉक'], percentages: ['कमीशन'],
+}
+const vocabulary = CAPABILITIES.map(c => ({ id: c.id, terms: [...c.terms, ...(aliases[c.id] ?? [])] }))
+const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[‐‑–—]/g, '-').replace(/\bci\s*[-/]\s*cd\b/g, 'ci/cd').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ')
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
-const TERM_RE = new Map(CAPABILITIES.flatMap((c) => c.terms.map((t) => [t, new RegExp(`(^|[^a-z0-9])${esc(t)}(?=[^a-z0-9]|$)`)] as const)))
+const TERM_RE = new Map(vocabulary.flatMap((c) => c.terms.map((t) => [t, new RegExp(`(^|[^\\p{L}\\p{M}\\p{N}])${esc(t)}(?=[^\\p{L}\\p{M}\\p{N}]|$)`, 'u')] as const)))
 
 const VERBS = /\b(investigat|identif|fix|diagnos|writ|build|deploy|reconcil|design|troubleshoot|explain|monitor|resolv|repair|install|configur|maintain|automat|clean|analy[sz]|size|siz|handle|read|ship|catch|calculat|isolat|debug|test|use|follow|check)/i
 const VERB_AT = /\b(investigat|identif|fix|diagnos|writ|build|deploy|reconcil|design|troubleshoot|explain|monitor|resolv|repair|install|configur|maintain|automat|clean|analy[sz]|size|handle|read|ship|catch|calculat|isolat|debug|set up|rotate|follow|check|consume)/i
@@ -19,19 +32,35 @@ const COMMON = new Set(['a', 'an', 'the', 'our', 'we', 'they', 'from', 'junior',
 export function compileRequirement(text: string): Compiled {
   const t = norm(text)
   const matched: Match[] = []
-  for (const c of CAPABILITIES) {
-    const phrases = c.terms.filter((term) => TERM_RE.get(term)!.test(t))
+  for (const c of vocabulary) {
+    const phrases = c.terms.filter(term => {
+      // Fulfilment software can be the system an engineer maintains.
+      const source = term === 'fulfilment' || term === 'fulfillment' ? t.replace(/\bfulfill?ment (?:service|platform|api)\b/g, '') : t
+      return TERM_RE.get(term)!.test(source)
+    })
     // a longer phrase owns its words: "incident report" should not also count as a bare "incident"
     if (phrases.length) matched.push({ id: c.id, phrases })
   }
-  const owned = (term: string, self: string) => matched.some((m) => m.id !== self && m.phrases.some((p) => p !== term && p.includes(term) && p.length > term.length))
-  const kept = matched.filter((m) => m.phrases.some((p) => !owned(p, m.id)))
+  const independent = (term: string, self: string) => {
+    const longer = matched.filter(m => m.id !== self).flatMap(m => m.phrases)
+      .filter(phrase => phrase !== term && phrase.includes(term))
+    if (!longer.length) return true
+    // Mask whole longer matches, keeping separate occurrences of the short term.
+    let remainder = t
+    for (const phrase of longer.sort((a, b) => b.length - a.length)) {
+      remainder = remainder.replace(new RegExp(TERM_RE.get(phrase)!.source, 'gu'), '$1 ')
+    }
+    return TERM_RE.get(term)!.test(remainder)
+  }
+  const kept = matched.map(m => ({ ...m, phrases: m.phrases.filter(p => independent(p, m.id)) }))
+    .filter(m => m.phrases.length > 0)
   const ids = kept.map((m) => m.id)
   const implied = closure(ids).filter((id) => !ids.includes(id))
 
-  const sentences = text.split(/(?<=[.!?;])\s+|\n+/).map((s) => s.trim().replace(/^[-•*\d.)\s]+/, '')).filter(Boolean)
+  const sentences = text.split(/(?<=[.!?;।])\s+|\n+/).map((s) => s.trim().replace(/^[-•*\d.)\s]+/, '')).filter(Boolean)
   // A list of duties inside one sentence becomes one task per duty, starting at its verb.
   const tasks = sentences.flatMap((s) => {
+    if (/[\u0900-\u097f]/u.test(s) && /करें|करना|करना होगा|संभालें|बनाएं|सुधारें|कीजिए|करता|करती/u.test(s)) return [s]
     const clauses: string[] = []
     for (const part of s.split(/,\s*|\s+and\s+|;\s*/)) {
       const at = part.search(VERB_AT)
@@ -46,7 +75,7 @@ export function compileRequirement(text: string): Compiled {
 
   // Named tools and skills the graph does not know yet (Terraform, Figma, Kafka): capitalised words that are not
   // sentence starts, plus short list items. They are shown as awaiting validation, never mapped by guesswork.
-  const allTerms = CAPABILITIES.flatMap((c) => c.terms)
+  const allTerms = vocabulary.flatMap((c) => c.terms)
   const known = (w: string) => allTerms.some((term) => term === w || term.split(' ').includes(w) || (w.length > 3 && term.includes(w)))
   const named = [...text.matchAll(/(?<![.!?]\s|^)\b([A-Z][A-Za-z0-9+#]{2,}(?:\.[A-Za-z]+)?)\b/g)].map((m) => m[1])
     .filter((w) => !COMMON.has(w.toLowerCase()) && !known(w.toLowerCase()))

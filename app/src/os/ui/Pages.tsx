@@ -1,6 +1,8 @@
 import type { ComponentType } from 'react'
 import type { OsRoute, Route } from '../../router'
 import { LAB_NAV, ORG_NAV, Shell, SubNav } from '../../sp/Sp'
+import { FilmControls } from './FilmControls'
+import { useOs } from '../store'
 import { AiPair } from './AiPair'
 import { CodeLab, DataLab } from './Labs'
 import { Demand, Exchange, Gps } from './Os'
@@ -17,11 +19,12 @@ const pages: Record<OsRoute, { tab: string; light?: boolean; nav?: [string, { ro
 }
 
 export default function OsPage({ route }: { route: OsRoute }) {
+  const { s } = useOs()
   const { tab, light, nav, Page } = pages[route]
   return <Shell tab={tab} light={light}>
     <div className="c2 os-wrap">
       {nav && <SubNav label={nav[0]} items={nav[1]} />}
-      <Page key={location.hash} />
+      <FilmControls /><Page key={location.hash + s.revision} />
     </div>
   </Shell>
 }
