@@ -50,7 +50,7 @@ function Routes() {
   switch (route) {
     case 'capable': case 'capable-forge': case 'capable-scars': case 'capable-proof': case 'capable-public':
       return <Suspense fallback={null}><Capable route={route} /></Suspense>
-    case 'gps': case 'demand': case 'codelab': case 'datalab': case 'ailab': case 'exchange': case 'incident-reel':
+    case 'gps': case 'demand': case 'codelab': case 'datalab': case 'ailab': case 'infralab': case 'exchange': case 'incident-reel':
       return <Suspense fallback={null}><OsPage key={location.hash} route={route} /></Suspense>
     case 'sp-jobs': return <S v="jobs" />
     case 'sp-job': return <S v="job" />

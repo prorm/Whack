@@ -209,3 +209,19 @@ test('codelab: pinning the root-cause line is checked against the seed, never th
     assert.equal(pinnedRootCause(v, seed, '1'), false)
   }
 })
+
+test('infralab preview: Dockerfile practice checks are deterministic and the starter fails every one', async () => {
+  const { INFRA_STARTER, checkDockerfile, parseDockerfile } = await import('./infralab.ts')
+  assert.ok(checkDockerfile(INFRA_STARTER).every((c) => !c.pass))
+  const good = [
+    '# build', 'FROM node:22.11-alpine AS build', 'WORKDIR /app', 'COPY package.json package-lock.json ./', 'RUN npm ci --omit=dev',
+    'COPY . .', '', 'FROM node:22.11-alpine', 'WORKDIR /app', 'COPY --from=build /app ./', 'USER node', 'EXPOSE 8080', 'CMD ["node", "server.js"]',
+  ].join('\n')
+  assert.deepEqual(checkDockerfile(good).filter((c) => !c.pass).map((c) => c.id), [])
+  assert.equal(checkDockerfile(good.replace('USER node', 'USER root')).find((c) => c.id === 'user')!.pass, false)
+  assert.equal(checkDockerfile(good.replace('FROM node:22.11-alpine\n', 'FROM node\n')).find((c) => c.id === 'pinned')!.pass, false)
+  assert.equal(checkDockerfile(good + '\nENV API_KEY=abc').find((c) => c.id === 'secrets')!.pass, false)
+  assert.equal(checkDockerfile(good.replace('npm ci --omit=dev', 'npm install')).find((c) => c.id === 'cache')!.pass, false)
+  assert.equal(parseDockerfile('RUN apt-get update && \\n  apt-get install -y curl').length, 1)
+  assert.equal(CAP['containers'].proof.kind, 'pending', 'a practice preview never makes containers awardable')
+})

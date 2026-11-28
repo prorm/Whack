@@ -24,7 +24,7 @@ function runInWorker(code: string, cases: TestCase[]): Promise<TestResult[] | 't
 
 const describe = (s: Summary) => `${s.ledgerCount} ledger credit${s.ledgerCount === 1 ? '' : 's'}, ${s.ledgerPaise} paise${s.refundedPaise ? `, ${s.refundedPaise} refunded` : ''}, responses ${s.statuses.join(' / ')}`
 
-function Editor({ value, onChange, disabled, label = 'payments.js' }: { value: string; onChange: (v: string) => void; disabled?: boolean; label?: string }) {
+export function Editor({ value, onChange, disabled, label = 'payments.js' }: { value: string; onChange: (v: string) => void; disabled?: boolean; label?: string }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const gutter = useRef<HTMLDivElement>(null)
   const lines = value.split('\n').length

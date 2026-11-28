@@ -31,10 +31,22 @@ export function useOffline() {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator) || location.protocol === 'chrome-extension:') return
     let stopped = false
     const workers = navigator.serviceWorker
+    // A page already controlled by an older worker was served the old build. When the new worker takes over, reload
+    // once so a fresh deploy shows immediately (trial and lesson progress live in localStorage, so nothing is lost).
+    const upgrading = Boolean(workers.controller)
+    const settle = setTimeout(() => sessionStorage.removeItem('capable:sw-reloaded'), 10_000)
     const update = () => {
       if (!stopped && workers.controller) setStatus('ready')
     }
-    workers.addEventListener('controllerchange', update)
+    const changed = () => {
+      if (!stopped && upgrading && !sessionStorage.getItem('capable:sw-reloaded')) {
+        sessionStorage.setItem('capable:sw-reloaded', '1')
+        location.reload()
+        return
+      }
+      update()
+    }
+    workers.addEventListener('controllerchange', changed)
     void workers.register('/sw.js').then((registration) => {
       const check = () => {
         if (stopped) return
@@ -56,7 +68,8 @@ export function useOffline() {
     }).catch(() => { if (!stopped && !workers.controller) setStatus('unsupported') })
     return () => {
       stopped = true
-      workers.removeEventListener('controllerchange', update)
+      clearTimeout(settle)
+      workers.removeEventListener('controllerchange', changed)
     }
   }, [])
 

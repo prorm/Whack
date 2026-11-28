@@ -69,7 +69,7 @@ export function SubNav({ label, items }: { label: string; items: { route: Route;
 export const PROOF_NAV = [{ route: 'sp-passport', text: 'Skill evidence' }, { route: 'capable-proof', text: 'Signed lab receipts' }] satisfies { route: Route; text: string }[]
 export const ORG_NAV = [{ route: 'demand', text: 'Demand intelligence' }, { route: 'sp-employer', text: 'Candidates & missions' }] satisfies { route: Route; text: string }[]
 export const TEACH_NAV = [{ route: 'sp-teach', text: 'Field Scar cards' }, { route: 'capable-scars', text: 'Lab fault notes' }] satisfies { route: Route; text: string }[]
-export const LAB_NAV = [{ route: 'codelab', text: 'CodeLab' }, { route: 'datalab', text: 'DataLab' }, { route: 'ailab', text: 'AI Pair' }, { route: 'capable', text: 'Practical Arena' }, { route: 'capable-forge', text: 'Solar Forge' }] satisfies { route: Route; text: string }[]
+export const LAB_NAV = [{ route: 'codelab', text: 'CodeLab' }, { route: 'datalab', text: 'DataLab' }, { route: 'ailab', text: 'AI Pair' }, { route: 'infralab', text: 'InfraLab (preview)' }, { route: 'capable', text: 'Practical Arena' }, { route: 'capable-forge', text: 'Solar Forge' }] satisfies { route: Route; text: string }[]
 
 // ---------------------------------------------------------------- shared bits
 function StateBadge({ row }: { row: Match['rows'][number] }) {
