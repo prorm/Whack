@@ -2,7 +2,8 @@
   "_notes": [
     "Prices are USD and come from the hackathon brief (labelled 'brief'). Entries labelled 'assumed' had no price in the brief: treat them as placeholders.",
     "Gemini 3.x models route to location=global. Veo and Imagen route to VERTEX_MEDIA_LOCATION (default us-central1).",
-    "Each role lists candidates in preference order; core/vertex_client.py probes them and falls back without crashing on 404."
+    "Each role lists candidates in preference order; core/vertex_client.py probes them and falls back without crashing on 404.",
+    "ElevenLabs models are not Vertex models: they live under elevenlabs_roles so probe() never sends them to Vertex. Their prices are assumed list prices; check them against your ElevenLabs plan."
   ],
   "roles": {
     "trend_miner": {
@@ -196,6 +197,70 @@
         "output_per_1m": 10.0
       },
       "price_source": "assumed (audio output tokens)"
+    },
+    "eleven_flash_v2_5": {
+      "kind": "tts",
+      "provider": "elevenlabs",
+      "price": {
+        "per_1k_chars": 0.05
+      },
+      "price_source": "assumed (check plan)"
+    },
+    "eleven_multilingual_v2": {
+      "kind": "tts",
+      "provider": "elevenlabs",
+      "price": {
+        "per_1k_chars": 0.1
+      },
+      "price_source": "assumed (check plan)"
+    },
+    "eleven_v3": {
+      "kind": "tts",
+      "provider": "elevenlabs",
+      "price": {
+        "per_1k_chars": 0.1
+      },
+      "price_source": "assumed (check plan)"
+    },
+    "scribe_v2": {
+      "kind": "stt",
+      "provider": "elevenlabs",
+      "price": {
+        "per_audio_hour": 0.4
+      },
+      "price_source": "assumed (check plan)"
+    },
+    "audio_isolation": {
+      "kind": "isolation",
+      "provider": "elevenlabs",
+      "price": {
+        "per_audio_hour": 1.2
+      },
+      "price_source": "assumed (check plan)"
+    }
+  },
+  "elevenlabs_roles": {
+    "voice_tts": {
+      "candidates": [
+        "eleven_flash_v2_5",
+        "eleven_multilingual_v2"
+      ]
+    },
+    "voice_tts_indic": {
+      "candidates": [
+        "eleven_v3",
+        "eleven_multilingual_v2"
+      ]
+    },
+    "voice_stt": {
+      "candidates": [
+        "scribe_v2"
+      ]
+    },
+    "voice_isolation": {
+      "candidates": [
+        "audio_isolation"
+      ]
     }
   }
 }

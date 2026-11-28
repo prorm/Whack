@@ -39,6 +39,16 @@ def estimate_video(model_id: str, seconds: float, audio: bool) -> float:
     return seconds * (p.get("per_second_audio", 0) if audio else p.get("per_second_silent", 0))
 
 
+def estimate_characters(model_id: str, characters: int) -> float:
+    """ElevenLabs text to speech is billed by characters sent."""
+    return characters / 1000 * price_of(model_id).get("per_1k_chars", 0)
+
+
+def estimate_audio(model_id: str, seconds: float) -> float:
+    """ElevenLabs speech to text and voice isolation are billed by audio duration."""
+    return seconds / 3600 * price_of(model_id).get("per_audio_hour", 0)
+
+
 @dataclass
 class CallRecord:
     run_id: str
@@ -103,6 +113,10 @@ class CostLedger:
                 rec.usd = estimate_images(model, rec.images)
             elif modality == "video":
                 rec.usd = estimate_video(model, rec.video_seconds, rec.extra.get("audio", True))
+            elif modality == "characters":
+                rec.usd = estimate_characters(model, int(rec.extra.get("characters", 0)))
+            elif modality == "audio":
+                rec.usd = estimate_audio(model, float(rec.extra.get("audio_seconds", 0)))
             self._write(rec)
 
     def _write(self, rec: CallRecord) -> None:
