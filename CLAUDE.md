@@ -3,14 +3,14 @@
 Employer demand → a shared capability graph → the shortest path from what you've proven → practice in work labs (with AI Pair) → unseen work graded by code → a signed, revocable receipt → opportunities. When a role changes, only the delta is relearned.
 
 ## Layout
-- `app/` — the product: Vite + React + TS PWA. `npm run demo` (build + server on :4173), `npm run test:all` (65 tests), `npm run lint`.
+- `app/` — the product: Vite + React + TS PWA. `npm run demo` (build + server on :4173), `npm run test:all` (97 tests), `npm run lint`.
   - `src/sp/` — the shell: Learn `#/home`, Revise, Proof, Jobs, Teach, the employer seat and public share view.
   - `src/flux/learn/` — FLUX Learn, the primary learning experience (`#/fl-course`, `#/fl-lesson?id=l1..l5`, `#/fl-project`). Curriculum is pure data in `course.ts`; `course.test.ts` checks narration numbers against `physics.ts`.
   - `src/flux/` — engine: `physics.ts`, `memory.ts` (1/3/7/21 ladder), `assess.ts` (seeded graders shared with the server), `passport.ts`, `skills.ts`, `goal.ts`; story episodes (`#/flux-solar`, `#/flux-pay`, `#/flux-ev` via JSON Lab Blueprints), revision reels (`#/flux-reels`), Field Scars (`#/flux-studio`, `#/flux-queue`).
-  - `src/os/` — capability layer (`npm run test:os`): `taxonomy.ts`, `compiler.ts`, `path.ts`, `market.ts`, `evidence.ts`, `codelab.ts`, `datalab.ts`, `aipair.ts`; UI in `os/ui/` (`#/gps`, `#/demand`, `#/codelab`, `#/datalab`, `#/ailab`, `#/exchange`).
+  - `src/os/` — capability layer (`npm run test:os`): `taxonomy.ts`, `compiler.ts`, `path.ts`, `market.ts`, `evidence.ts`, `codelab.ts` (practice function + six-file unseen service), `datalab.ts`, `aipair.ts`, `viva.ts` (seed facts checked by code), `recap.ts`/`recall.ts` (incident reels), `infralab.ts` (practice only), `aarav.ts`/`audit.ts` (film moments, decision log); UI in `os/ui/` (`#/gps`, `#/demand`, `#/codelab`, `#/datalab`, `#/ailab`, `#/infralab`, `#/exchange`, `#/incident-reel`).
   - `src/capable/` — TradeLab: Practical Arena (3D), Solar Forge, Mentor, lab fault notes, signed receipts (`#/capable*`).
   - `sw-template.js` + `vite.config.ts` plugin — generated service worker precaching every built and public file.
-- `scripts/capable_server.mjs` — static server + SQLite API. `capable_upgrade.mjs` issues/grades/signs lab trials; `codelab_sandbox.mjs` runs learner code. `capable_gemini.mjs` is the budgeted Gemini client (compiler second opinion, Mentor).
+- `scripts/capable_server.mjs` — static server + SQLite API. `capable_upgrade.mjs` issues/grades/signs lab trials; `codelab_sandbox.mjs` runs learner code. `capable_gemini.mjs` is the budgeted Gemini client (compiler second opinion, Mentor). `capable_voice.mjs` (ElevenLabs Scribe speech-to-text, capped) and `capable_narration.mjs` (ElevenLabs TTS of authored scripts only, cached, character cap) serve the viva, spoken JDs and recaps. Browser rehearsals: `verify_pitch.mjs`, `verify_aarav.mjs`.
 - `remotion/` — the CAPABLE X film only (`src/capx/`). Narration `scripts/capable_x_vo.py`, score `scripts/capx_score.mjs`, render `npm run render --prefix remotion` → `out/CAPABLE-X-Film.mp4` (gitignored).
 - Media scripts (Python, `google-genai`): `scripts/course_tts.py`, `flux_media.py`, `motion_plates.py` use `core/` (`cost_ledger.py`, `settings.py`, `vertex_client.py`) and `config/models.json`. Caches live in `outputs/` (gitignored) and are reused at $0.
 - Docs: `reports/final/CAPABLE_X_PITCH.md` (pitch + demo), `CAPABLE_X_PLAN.md`, `CAPABLE_A_TO_Z.md`, `PILOT_PLAN.md`.

@@ -42,7 +42,7 @@ cd app && npm run build && node ../scripts/capable_server.mjs --port 4173 --host
 ## Verify
 
 ```sh
-npm run test:all --prefix app      # 65 tests: FLUX engine + curriculum, capability layer + AI Pair, server trials and signatures
+npm run test:all --prefix app      # 97 tests: FLUX engine + curriculum, capability layer + AI Pair, server trials and signatures
 npm run lint --prefix app
 ```
 

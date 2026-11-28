@@ -66,20 +66,21 @@ An employer describes the work in their own words. We compile it into tasks and 
 When the job changes, we update only what changed. Let us show you.
 
 ### 1:50–2:15 · Moment 1: "Give us your job description" (Swastik narrates, Prajwal drives)
-- **Do:** Hand a judge one of three printed job descriptions, or ask them to read one aloud from their own company. Prajwal pastes it into **Demand intelligence**.
+- **Do:** Ask a judge to **say** a job description from their own company into the mic (**🎙 Say your job description**, English, Hindi or Kannada; ElevenLabs transcribes it), or hand them one of three printed ones to read aloud. The words type out, then it compiles. Pasting is the 3-second fallback.
 - **Say:** "That took a tenth of a millisecond, on this laptop. Your work tasks. The capabilities, each with the evidence it needs. Prerequisites you never wrote down. And anything our graph doesn't know isn't faked: it says *awaiting validation*. **A job description just became a curriculum.**"
 - **Backup:** if the judge declines, paste Paylane's requirement. Its real output is 4 tasks, 8 capabilities and 1 implied prerequisite.
 
 ### 2:15–2:35 · Moment 2: the path and the reels (Prajwal)
 - **Do:** In `#/gps`, tick "I already know this" on Programming, and the path shortens. Switch to `#/flux-reels`: revision reels show only concepts the learner has already met, and a missed question pushes its callback reel to the top in a later session.
 - **Say:** "He never sits through what he can already prove. And when he gets something wrong, it comes back as a thirty-second reel on day one, three, seven and twenty-one. The scroll habit does the revision."
-- **Honest scope:** the live reels cover the FLUX tracks (solar, payments, EV), not yet CodeLab incidents. The film shows the CodeLab version as the story.
+- **Also real now:** an AI Pair or CodeLab miss enters the same 1/3/7/21 ladder, and the missed incident has its own narrated reel (`#/incident-reel?v=refund`, English, Hindi or Kannada, with word-by-word captions). The reels feed's **Simulate +3 days** (labelled DEMO) shows the ladder in five seconds.
 
 ### 2:35–3:10 · Moment 3: AI Pair, catch the copilot (Prajwal)
 - **Do:** Open `#/ailab` (Software track) and click **Unseen trial**. The server draws an incident the learner never practised.
   1. **Brief:** tick the ticket, the production log, `payments.js` and the handler's contract. Leave `.env` and `customers.csv` alone, and say so out loud.
   2. **Review:** the copilot offers two patches. Both say "I ran your visible tests: 2/2 pass. Safe to merge." Read the trap's claim aloud, then ship the other one.
-  3. **Prove:** pick the test that exposes the trap, then click **Submit for server grading**.
+  3. **Prove:** pick the test that exposes the trap.
+  4. **Viva (optional, 15 s):** click **Hear the examiner** (a fixed question read by an ElevenLabs voice), then answer aloud or type: the order id from the log and the rule the copilot broke. Code checks both facts against this trial's seed; it never changes the grade. Then **Submit for server grading**: the receipt shows the server replay (trap 200 vs correct 422), time used, viva 2/2 and "AI in grading: none".
 - **Say:** "Every field now runs on AI, and nobody is trained to work with it. So every CAPABLE lab has an AI Pair mode. The copilot is fluent and confident, and in every trial one of its calls is wrong. Both patches pass every test he can see. One of them quietly breaks refunds. He doesn't need to out-type the AI. He needs to catch it. **Vibe-coding gets you a demo. This proves production judgement.**" On the receipt: "Graded by code, signed by the server. AI in grading: none."
 - **Cheat card** (the server picks one of three incidents; the trap is the patch whose claim matches):
 
@@ -93,7 +94,7 @@ When the job changes, we update only what changed. Let us show you.
 - **The classic CodeLab fix is still there** (`#/codelab` → Unseen incident) if you'd rather show code being written. The unseen incident is now a six-file service with a noisy log and a 20-minute limit. Fixes: in `money.js`, wrap the conversion in `Math.round(...)`; in `router.js`, change `startsWith('payment.')` to `=== 'payment.captured'`; in `payments.js`, compare `paise` (not `Number(event.amount)`) with `refundable(...)`.
 
 ### 3:10–3:30 · Moment 4: "Don't trust us. Verify it." (Prajwal and a judge)
-- **Do:** Click **Share**. A QR code for the public link goes on screen. A judge scans it, and their phone opens `#/capable-public`. The page fetches the receipt and our public key, then checks the **Ed25519 signature in their own browser**. Then Prajwal clicks **Revoke**; the judge refreshes and the link is dead (410).
+- **Do:** Click **Share**. A QR code for the public link goes on screen. A judge scans it, and their phone opens `#/capable-public`. The page fetches the receipt and our public key, then checks the **Ed25519 signature in their own browser**, ticking off four checks. Then Prajwal clicks **Revoke**: within about four seconds the judge's phone turns into a full-screen **REVOKED**, no refresh needed (410).
 - **Say:** "That signature was checked on your phone, not on our server. And when the learner says stop, it's gone."
 - **Network (important):** the server binds `127.0.0.1` by default, and the QR encodes whatever address the page was opened on. Start it on the hotspot with `--host 0.0.0.0`, then open the app at `http://<laptop-LAN-IP>:4173` before you share, so the QR points somewhere the phone can reach. Rehearse this twice.
 - **Fallback:** open the same link in a second laptop tab. The browser-side verification is identical.
@@ -129,9 +130,13 @@ Employer's words ─► 01 Work Compiler ─► 02 Shared Capability Graph ─�
 
 **The trust rule:** AI teaches and explains. Code verifies what can be measured. Humans judge what needs judgement. **No capability is ever awarded by an AI's opinion.**
 
-**What's real today** (pure, tested core: 65 tests passing across 3 suites, `npm run test:all`):
+**What's real today** (pure, tested core: 97 tests passing across 3 suites, `npm run test:all`, plus two browser rehearsals, `scripts/verify_pitch.mjs` and `scripts/verify_aarav.mjs`):
 - Work Compiler, the 37-capability graph, blueprint and change diff, Career GPS, coverage
-- CodeLab (grading in the browser worker plus a server sandbox with unseen variants), DataLab
+- CodeLab (grading in the browser worker plus a server sandbox; the unseen incident is a six-file service with a noisy log, a 20-minute limit and a pinned root-cause line), DataLab
+- The viva: spoken (ElevenLabs Scribe) or typed, two seed-unique facts checked by code, signed into the receipt for trainer review
+- Spoken job descriptions (ElevenLabs Scribe, Gemini fallback), the Aarav film moments on hotkeys 1–5, Stall Radar, the name-blind employer seat and a hash-chained decision log
+- The Backend & Payments course (3 narrated lessons, numbers tested against a payments simulator) alongside the solar course
+- InfraLab preview (Dockerfile practice only; containers and CI/CD stay awaiting validation)
 - FLUX labs (solar, payments, EV), Practical Arena, Solar Forge, revision reels with the 1/3/7/21 memory ladder
 - **AI Pair** (`#/ailab`) for software and the trades: brief, catch, prove. The assistant is a labelled, scripted simulation. Whether its call is right comes from executing its patch against the reference handler, or from the Practical Arena circuit solver. Guided practice runs on the device; unseen trials are re-graded and signed by the server.
 - Ed25519 receipts with in-browser verification, sharing, revocation (410)
@@ -192,10 +197,11 @@ Line for the stage: *"Most teams built a better passport. We built the system th
 7. **"Privacy?"** The learner owns the receipt and shares it per employer with explicit consent. Revoke kills the link (410). Employers see only what was shared.
 8. **"Bias?"** Grading is deterministic and identical for every candidate, so it's auditable by construction. Next we're building a name-blind employer seat and an audit log.
 9. **"Business model, really?"** The employer pays per verified shortlist, at a fraction of a recruiter fee. Enterprises pay for the API; colleges for outcome data. Learners are free forever.
-10. **"What's real versus mock-up?"** The compiler, graph, path, labs, grading, receipts, verification, revocation and AI Pair are real: 65 passing tests. The people and companies are DEMO, labelled on screen.
+10. **"What's real versus mock-up?"** The compiler, graph, path, labs, grading, receipts, verification, revocation, AI Pair and the viva fact check are real: 97 passing tests. The people and companies are DEMO, labelled on screen.
 11. **"Why now?"** AI made faking a signal free, and it made compiling demand and generating fresh work cheap. The technology that broke the signal can rebuild it, as long as it's never the judge.
 12. **"Your AI Pair assistant is scripted. Isn't that fake?"** Deliberately, and it says so on screen. A live model changes every week, so a trial would never be reproducible or fair across candidates. Scripting it means every candidate faces the same quality of mistake, and the right answer is computed (we execute the patch, or solve the circuit), never hand-typed. Next: a library of real model mistakes, captured and validated, fed into the same contract.
-13. **"What will you do in 30 days?"** Run the 4-week pilot above, ship the name-blind seat and the verified-employer registry, and add a voice-first frontline lab.
+13. **"Does the voice AI grade the viva?"** No. ElevenLabs only transcribes. Code checks two facts that come from that trial's seed (the order in its log and the broken rule), the grade never changes, and a human trainer reviews the signed transcript. A new attempt detaches it.
+14. **"What will you do in 30 days?"** Run the 4-week pilot above, ship the name-blind seat and the verified-employer registry, and add a voice-first frontline lab.
 
 ---
 
@@ -206,4 +212,6 @@ Line for the stage: *"Most teams built a better passport. We built the system th
 - [ ] Three printed job descriptions for the judges (a backend one, a cloud one, an operations one).
 - [ ] Film cued at 0:00, and a second player cued at 8:50 for the close.
 - [ ] The AI Pair cheat card and the CodeLab fixes on a card in Prajwal's pocket.
+- [ ] While online, play each recap and the examiner question once in every language you might use (`#/incident-reel?v=refund`, and **Hear the examiner** in AI Pair) so ElevenLabs audio is cached on the laptop.
+- [ ] Test the stage mics on **Say your job description** and on the viva **Record** button.
 - [ ] A full timed run under 4:45.

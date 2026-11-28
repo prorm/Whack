@@ -54,7 +54,7 @@ Run `node scripts/capable_live_smoke.mjs` from the repository root to invoke the
 ## Verify
 
 ```sh
-npm run test:all     # 65 tests: FLUX engine + curriculum, capability layer + AI Pair, server trials and signatures
+npm run test:all     # 97 tests: FLUX engine + curriculum, capability layer + AI Pair, server trials and signatures
 npm run lint
 npm run build
 ```
