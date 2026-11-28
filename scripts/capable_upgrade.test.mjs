@@ -346,3 +346,28 @@ test('CodeLab unseen incident: a six-file service, re-run in the sandbox, with t
   assert.ok(failed.record.tests.some((t) => t.hidden && !t.pass))
   db.close()
 })
+
+test('Hindi JD transcription validates WAV input and returns original script through the server', async () => {
+  const db = new DatabaseSync(':memory:')
+  const transcript = 'स्प्रेडशीट में भुगतान का मिलान करें।'
+  const gemini = createGemini({
+    config: cloudConfig({ CAPABLE_VERTEX_API_KEY: 'mock' }), budget: makeBudget(db, .25),
+    fetcher: async (_url, request) => {
+      const { contents } = JSON.parse(request.body)
+      assert.equal(contents[0].parts[0].inlineData.mimeType, 'audio/wav')
+      assert.match(contents[0].parts[1].text, /hi-IN/)
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ transcript }) }] } }] })
+    },
+  })
+  const api = capableUpgrade(db, gemini)
+  const wav = Buffer.alloc(46)
+  wav.write('RIFF'); wav.writeUInt32LE(38, 4); wav.write('WAVEfmt ', 8)
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32)
+  wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(2, 40)
+  const media = { mimeType: 'audio/wav', data: wav.toString('base64') }
+  try {
+    assert.equal((await api.handle('transcribe', 'demo', { language: 'hi-IN', media: {} }))[0], 400)
+    assert.deepEqual(await api.handle('transcribe', 'demo', { language: 'hi-IN', media }), [200, { transcript, text: transcript }])
+  } finally { db.close() }
+})

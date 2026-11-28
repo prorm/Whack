@@ -231,6 +231,14 @@ export function createGemini({ config = cloudConfig(), budget, fetcher = fetch }
       return { model: MODELS.compiler, capabilities, tasks: result.tasks.slice(0, 8).map((t) => t.slice(0, 200)),
         unmapped: result.unmapped.slice(0, 8).map((t) => t.slice(0, 60)) }
     },
+    async transcribe({ media, language }) {
+      if (!['en-IN', 'hi-IN'].includes(language)) throw new GeminiError('Choose English or Hindi.', 400)
+      const result = await generate('mentor', [readMedia(media, 'audio'), {
+        text: 'Transcribe the spoken job description verbatim in the original language (' + language + '). Preserve technical terms. Return an empty transcript for silence.',
+      }], object({ transcript: textField }))
+      if (typeof result?.transcript !== 'string') throw new GeminiError('Unreadable transcript.')
+      return { transcript: result.transcript.trim() }
+    },
     async mentor({ text, lang, media }) {
       if (!['en', 'kn'].includes(lang) || typeof text !== 'string' || text.length > 640 || (!text.trim() && !media)) throw new GeminiError('Add a short explanation or recording.', 400)
       const parts = media ? [readMedia(media, 'audio')] : []

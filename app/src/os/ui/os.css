@@ -310,3 +310,23 @@
 .c2 .os-loglines button:hover:enabled, .os-loglines button:hover:enabled { background: color-mix(in srgb, var(--volt) 10%, transparent); }
 .c2 .os-loglines button[aria-pressed='true'], .os-loglines button[aria-pressed='true'] { background: color-mix(in srgb, var(--volt) 22%, transparent); outline: 1px solid var(--volt); }
 .os-loglines button:disabled { cursor: default; }
+
+.os-film, .os-voice { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-block: 1rem; }
+.os-voice small, .os-voice blockquote { flex-basis: 100%; margin: 0; }
+.os-time { height: .5rem; background: var(--line); border-radius: 1rem; overflow: hidden; }
+.os-time i { display: block; height: 100%; background: var(--ok); transition: width .35s ease; }
+.os-cap.os-proven { color: var(--ok); border-color: var(--ok); }
+.os-arrival { animation: os-arrive .42s ease-out both; }
+.os-delta { margin-block: 1rem; }
+@keyframes os-arrive { from { opacity: 0; transform: translateX(1rem); } }
+.os-rows progress { grid-column: 1 / -1; width: 100%; height: .32rem; accent-color: var(--ok); }
+.os-hash { display: block; overflow-wrap: anywhere; }
+.os-compiler-out[hidden] { display: none; }
+@media (max-width: 600px) {
+  .os-two, .os-compiler, .os-bp, .os-grid2 { grid-template-columns: minmax(0, 1fr); }
+  .os-panel, .os-opp, .os-compiler-in, .os-compiler-out { min-width: 0; overflow-wrap: anywhere; }
+  .os-cand header, .os-path-head, .os-change { flex-wrap: wrap; }
+  .os-opp .c2-actions { align-items: stretch; flex-direction: column; }
+  .os-film button, .os-pick { min-height: 2.75rem; }
+}
+@media (prefers-reduced-motion: reduce) { .os-arrival { animation: none; } .os-time i { transition: none; } }

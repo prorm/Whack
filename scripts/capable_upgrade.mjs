@@ -100,9 +100,21 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
           return [200, { ...result, capabilities: result.capabilities.filter((c) => CAP[c.id]) }]
         }
         if (path === 'transcribe') {
-          if (!voice) return [503, { error: 'Voice transcription is unavailable. Type or paste the description instead.' }]
-          const result = await voice.transcribe({ audio: body.audio, mime: body.mime, language: body.language, keyterms: demandTerms(), purpose: 'demand', perHour: 40 })
-          return [200, { text: result.text, language: result.language, model: result.model, isolated: result.isolated }]
+          // Spoken job descriptions: ElevenLabs Scribe first; Gemini transcription as the fallback for a 16 kHz WAV clip.
+          const language = typeof body.language === 'string' ? body.language.slice(0, 2) : undefined
+          if (voice?.enabled() && typeof body.audio === 'string') {
+            try {
+              const result = await voice.transcribe({ audio: body.audio, mime: body.mime, language, keyterms: demandTerms(), purpose: 'demand', perHour: 40 })
+              return [200, { transcript: result.text, text: result.text, language: result.language, model: result.model, isolated: result.isolated }]
+            } catch (error) {
+              if (!(error instanceof VoiceError) || error.status === 400 || !gemini.transcribe || !body.media) throw error
+            }
+          }
+          if (gemini.transcribe && body.media) {
+            const result = await gemini.transcribe({ media: body.media, language: body.language })
+            return [200, { transcript: result.transcript, text: result.transcript }]
+          }
+          return [503, { error: 'Voice transcription is unavailable. Type or paste the description instead.' }]
         }
       } catch (error) {
         if (error instanceof GeminiError || error instanceof VoiceError) return [error.status, { error: error.message }]

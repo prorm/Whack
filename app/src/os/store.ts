@@ -6,38 +6,68 @@ import { statusOf } from '../flux/passport.ts'
 import { usePassport } from '../flux/passportStore.ts'
 import { RECORDS_KEY, capableRequest, type ProofItem } from '../capable/client.ts'
 import type { Requirement } from './compiler.ts'
-import { SEED_REQUIREMENTS } from './market.ts'
+import { CHANGE_PRESET, SEED_REQUIREMENTS } from './market.ts'
 import { evidenceFrom, type ReceiptLike } from './evidence.ts'
 
-interface OsState { added: Requirement[]; changes: Record<string, string>; declared: string[]; shared: Record<string, number> }
+import { aaravEvidence, demoActive, filmMoment } from './aarav.ts'
+import { recordDecision, type AuditEntry, type Decision } from './audit.ts'
+
+interface OsState { added: Requirement[]; changes: Record<string, string>; declared: string[]; shared: Record<string, number>; revealed: Record<string, string>; audit: AuditEntry[]; revision: number }
 const KEY = 'capable:os:v1'
-const empty: OsState = { added: [], changes: {}, declared: [], shared: {} }
+const empty: OsState = { added: [], changes: {}, declared: [], shared: {}, revealed: {}, audit: [], revision: 0 }
 let state: OsState = (() => { try { return { ...empty, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return empty } })()
+const stageState = (n: number): Pick<OsState, 'changes' | 'shared' | 'declared' | 'revealed'> => ({
+  changes: n === 5 ? { [CHANGE_PRESET.reqId]: CHANGE_PRESET.text } : {},
+  shared: n >= 4 ? { 'o-metro': 1 } : {}, declared: [], revealed: {},
+})
+let activeMoment = filmMoment()
+let film: OsState = { ...empty, ...stageState(filmMoment()) }
+export function jumpMoment(n: number, reset: boolean) {
+  activeMoment = n
+  film = { ...empty, ...stageState(n), revision: film.revision + 1, audit: reset ? [] : film.audit }
+  subs.forEach(f => f())
+}
+const current = () => demoActive() ? film : state
 const subs = new Set<() => void>()
 function set(next: Partial<OsState>) {
-  state = { ...state, ...next }
-  try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* private mode: keep the session usable */ }
+  if (demoActive()) film = { ...film, ...next }
+  else {
+    state = { ...state, ...next }
+    try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* private mode: keep the session usable */ }
+  }
   subs.forEach((f) => f())
 }
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 
 export function useOs() {
-  const s = useSyncExternalStore(subscribe, () => state)
+  const s = useSyncExternalStore(subscribe, current)
   const reqs = useMemo(() => [...SEED_REQUIREMENTS, ...s.added].map((r) => s.changes[r.id] ? { ...r, change: s.changes[r.id] } : r), [s.added, s.changes])
   return {
     s, reqs,
-    publish: (r: Requirement) => set({ added: [...state.added.filter((x) => x.id !== r.id), r] }),
-    remove: (id: string) => set({ added: state.added.filter((x) => x.id !== id) }),
+    publish: (r: Requirement) => set({ added: [...current().added.filter((x) => x.id !== r.id), r] }),
+    remove: (id: string) => set({ added: current().added.filter((x) => x.id !== id) }),
     change: (reqId: string, text: string | null) => {
-      const changes = { ...state.changes }
+      const changes = { ...current().changes }
       if (text) changes[reqId] = text; else delete changes[reqId]
       set({ changes })
     },
-    declare: (id: string, on: boolean) => set({ declared: on ? [...new Set([...state.declared, id])] : state.declared.filter((x) => x !== id) }),
+    declare: (id: string, on: boolean) => set({ declared: on ? [...new Set([...current().declared, id])] : current().declared.filter((x) => x !== id) }),
     share: (orgId: string, on: boolean) => {
-      const shared = { ...state.shared }
+      const shared = { ...current().shared }
       if (on) shared[orgId] = Date.now(); else delete shared[orgId]
-      set({ shared })
+      const revealed = { ...current().revealed }
+      if (!on) delete revealed[orgId]
+      set({ shared, revealed })
+    },
+    reveal: (id: string, name: string) => {
+      if (current().shared[id]) set({ revealed: { ...current().revealed, [id]: name.trim() } })
+    },
+    decide: async (id: string, decision: Decision) => {
+      const snapshot = current()
+      if (!snapshot.shared[id]) return
+      const audit = await recordDecision(snapshot.audit, id, decision)
+      if (current() !== snapshot) throw Error('The seat changed. Please retry.')
+      set({ audit })
     },
     reset: () => set(empty),
   }
@@ -61,7 +91,7 @@ let synced = false
 export function useReceipts() {
   const items = useSyncExternalStore((f) => { rsubs.add(f); return () => { rsubs.delete(f) } }, () => receipts)
   useEffect(() => {
-    if (synced || !navigator.onLine) return
+    if (demoActive() || synced || !navigator.onLine) return
     synced = true
     capableRequest<{ records: ProofItem[] }>('records', {}).then((r) => { if (r.records.length || !receipts.length) setReceipts(r.records) }, () => { synced = false })
   }, [])
@@ -77,5 +107,6 @@ const asLike = (i: ProofItem): ReceiptLike => {
 export function useEvidence() {
   const pp = usePassport()
   const items = useReceipts()
-  return useMemo(() => evidenceFrom((id) => statusOf(pp.s.records, id), items.map(asLike)), [pp.s.records, items])
+  const moment = demoActive() ? activeMoment : 0
+  return useMemo(() => moment ? aaravEvidence(moment) : evidenceFrom((id) => statusOf(pp.s.records, id), items.map(asLike)), [pp.s.records, items, moment])
 }
