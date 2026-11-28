@@ -11,8 +11,13 @@ import { PRACTICE_VARIANT, referenceCode, runSuite, type Summary } from '../code
 import { AI_RULES, CODE_CONTEXT, SCENARIO_LABEL, TRADE_CONTEXT, aiCodeTicket, aiTradeTicket, gradeAiCode, gradeAiTrade, gradeBrief, scenarioEvents,
   type AiCodeTicket, type AiTradeTicket, type BriefGrade, type Ctx, type ScenarioId, type Slot } from '../aipair'
 import { addReceipt } from '../store'
+import { useFlux } from '../../flux/store'
 
 const PRACTICE_SEED = 4271
+// AI Pair incidents map to revision concepts: a miss here brings that concept's callback reel back first
+// in a later session (see flux/memory.ts missLab). The software incident is the webhook idempotency trap.
+const AI_CODE_CONCEPT = 'idem'
+const AI_TRADE_CONCEPT = 'safety'
 type Track = 'code' | 'trade'
 type Check = { ok: boolean; label: string; detail: string }
 
@@ -83,6 +88,7 @@ function CodePair({ ticket, seed, state, set, locked, children }: { ticket: AiCo
 
 function CodeTrack() {
   const { online } = useDelivery()
+  const { missLab } = useFlux()
   const [mode, setMode] = useLocal<'practice' | 'verified'>('capable:ai:code:mode', 'practice')
   const [practice, setPractice] = useLocal<CodeState>('capable:ai:code:practice', freshCode)
   const [trial, setTrial] = useLocal<{ id: string; ticket: AiCodeTicket; state: CodeState; receipt?: Receipt } | null>('capable:ai:code:trial', null)
@@ -108,6 +114,7 @@ function CodeTrack() {
     try {
       const receipt = await capableRequest<Receipt>('grade', { id: trial.id, answer: { context: state.context, ship: state.ship, expose: state.expose } })
       addReceipt({ receipt, token: null }); setTrial({ ...trial, receipt })
+      if (receipt.record.kind === 'aicode' && !receipt.record.passed) missLab(AI_CODE_CONCEPT, 'aipair-code')
     } catch (e) { setNotice(errorText(e)) } finally { setBusy(false) }
   }
 
@@ -134,7 +141,10 @@ function CodeTrack() {
       </div>
       {notice && <p className="c2-notice" role="status">{notice}</p>}
       <CodePair ticket={ticket} seed={verified ? null : PRACTICE_SEED} state={state} set={set} locked={locked}>
-        {ready && !verified && !checked && <button className="c2-primary" onClick={() => setChecked(true)}>Check my judgement</button>}
+        {ready && !verified && !checked && <button className="c2-primary" onClick={() => {
+          setChecked(true)
+          if (!gradeAiCode(PRACTICE_VARIANT, PRACTICE_SEED, { context: state.context, ship: state.ship!, expose: state.expose! }).passed) missLab(AI_CODE_CONCEPT, 'aipair-code')
+        }}>Check my judgement</button>}
         {ready && verified && !trial.receipt && <button className="c2-primary" disabled={busy || !online} onClick={() => void submit()}>{busy ? 'Grading…' : 'Submit for server grading'}</button>}
       </CodePair>
       {checks && <Verdict checks={checks} passed={g ? g.passed : record!.passed} practice={!verified}>
@@ -160,6 +170,7 @@ const reading = (v: number | null) => v === null ? 'OL · open path' : `${v.toFi
 
 function TradeTrack() {
   const { online } = useDelivery()
+  const { missLab } = useFlux()
   const [mode, setMode] = useLocal<'practice' | 'verified'>('capable:ai:trade:mode', 'practice')
   const [practice, setPractice] = useLocal<TradeState>('capable:ai:trade:practice', freshTrade)
   const [trial, setTrial] = useLocal<{ id: string; ticket: AiTradeTicket; state: TradeState; receipt?: Receipt } | null>('capable:ai:trade:trial', null)
@@ -187,6 +198,7 @@ function TradeTrack() {
     try {
       const receipt = await capableRequest<Receipt>('grade', { id: trial.id, answer: { context: s.context, unsafe: s.unsafe, measured: s.measured, verdict: s.verdict } })
       addReceipt({ receipt, token: null }); setTrial({ ...trial, receipt })
+      if (receipt.record.kind === 'aitrade' && !receipt.record.passed) missLab(AI_TRADE_CONCEPT, 'aipair-trade')
     } catch (e) { setNotice(errorText(e)) } finally { setBusy(false) }
   }
 
@@ -233,7 +245,10 @@ function TradeTrack() {
         <b className={s.measured.includes(p) && t.readings[p] === null ? 'os-bad' : ''}>{s.measured.includes(p) ? reading(t.readings[p]) : '—'}</b></li>)}</ul>
       <h3>Repair which part?</h3>
       <div className="ai-opts" role="radiogroup">{PARTS.map((p) => <button key={p} role="radio" aria-checked={s.verdict === p} className="os-pick" disabled={locked} onClick={() => set({ ...s, verdict: p })}>{PART_LABEL[p]}</button>)}</div>
-      {ready && !verified && !checked && <button className="c2-primary" onClick={() => setChecked(true)}>Check my judgement</button>}
+      {ready && !verified && !checked && <button className="c2-primary" onClick={() => {
+        setChecked(true)
+        if (!gradeAiTrade(PRACTICE_SEED, { context: s.context, unsafe: s.unsafe!, measured: s.measured, verdict: s.verdict! }).passed) missLab(AI_TRADE_CONCEPT, 'aipair-trade')
+      }}>Check my judgement</button>}
       {ready && verified && !trial.receipt && <button className="c2-primary" disabled={busy || !online} onClick={() => void submit()}>{busy ? 'Grading…' : 'Submit for server grading'}</button>}
     </section>}
     {checks && <Verdict checks={checks} passed={r!.passed} practice={!verified}>

@@ -1,7 +1,7 @@
 // FLUX device-local state. Memory, bets and episode progress live only on this device.
 import { useCallback, useSyncExternalStore } from 'react'
 import type { Domain, Submission } from './community.ts'
-import { DAY, emptyMemory, review, type Memory } from './memory.ts'
+import { DAY, emptyMemory, missLab as missLabMem, review, type Memory } from './memory.ts'
 
 export interface Bet { episode: string; choice: string; confidence: number; correct?: boolean; at: number }
 export interface FluxState {
@@ -47,6 +47,10 @@ export function useFlux() {
       answered: reelId ? { ...state.answered, [reelId]: { correct, at: t, sessionId: sid } } : state.answered,
     })
   }, [])
+  /** Record an AI Pair / CodeLab miss into the ladder; its callback reel surfaces in a later session. */
+  const missLab = useCallback((concept: string, source: string) => {
+    set({ ...state, memory: missLabMem(state.memory, concept, Date.now() + state.warpMs, sessionId(), source) })
+  }, [])
   const warp = useCallback((days: number) => {
     sessionStorage.setItem('flux:session', 's-' + Math.random().toString(36).slice(2, 8))
     set({ ...state, warpMs: state.warpMs + days * DAY })
@@ -60,7 +64,7 @@ export function useFlux() {
   const prove = useCallback((d: Domain) => set({ ...state, proofs: { ...state.proofs, [d]: state.proofs[d] ?? Date.now() } }), [])
   const vouch = useCallback((d: Domain, master: string) => set({ ...state, vouches: { ...state.vouches, [d]: master } }), [])
   const flagOriginal = useCallback((f: FluxState['teamFlags'][number]) => set({ ...state, teamFlags: [...state.teamFlags, f] }), [])
-  return { s, now, grade, warp, placeBet, settleBet, setStep, reset, prove, vouch, flagOriginal, sessionId: sessionId() }
+  return { s, now, grade, missLab, warp, placeBet, settleBet, setStep, reset, prove, vouch, flagOriginal, sessionId: sessionId() }
 }
 
 // ---------------------------------------------------------------- Field Scars (photos are data URLs: own key, own quota)

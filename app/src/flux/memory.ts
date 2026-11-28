@@ -26,6 +26,16 @@ export function review(m: Memory, concept: string, correct: boolean, now: number
   return { cards: { ...m.cards, [concept]: card }, misses }
 }
 
+/**
+ * A miss made OUTSIDE the revision feed — an AI Pair trap or a CodeLab incident the learner got wrong.
+ * It enters the same 1/3/7/21 ladder as a feed miss (reps reset, due in a day) and, exactly like a feed
+ * miss, brings that concept's callback reel to the top of #/flux-reels in a LATER session. Nothing is
+ * awarded: this only decides what to revise next. `source` (e.g. 'aipair-code', 'codelab') tags provenance.
+ */
+export function missLab(m: Memory, concept: string, now: number, sessionId: string, source: string): Memory {
+  return review(m, concept, false, now, sessionId, `${source}:${concept}`)
+}
+
 /** 0..1. 1 right after a review, DUE_AT on the due date, decaying exponentially. Unseen concepts read 0. */
 export function battery(c: Card | undefined, now: number) {
   if (!c) return 0
