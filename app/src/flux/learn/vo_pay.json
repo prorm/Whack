@@ -1,0 +1,24 @@
+{
+ "voice": "Rachel",
+ "provider": "elevenlabs",
+ "estimated": true,
+ "note": "Estimated caption timings (~0.36s/word). Replaced with real word-timed durations when scripts/course_tts.py --provider elevenlabs runs with a key.",
+ "durations": {
+  "p1_01": 16.08,
+  "p1_02": 12.12,
+  "p1_03": 6.72,
+  "p1_04": 13.2,
+  "p1_05": 8.52,
+  "p1_06": 21.48,
+  "p2_01": 11.76,
+  "p2_02": 7.44,
+  "p2_03": 11.04,
+  "p2_04": 6.72,
+  "p2_05": 11.76,
+  "p3_01": 15,
+  "p3_02": 6.36,
+  "p3_03": 8.16,
+  "p3_04": 8.52,
+  "p3_05": 17.52
+ }
+}

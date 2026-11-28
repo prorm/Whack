@@ -19,6 +19,13 @@ export type SceneSpec =
   | { scene: 'window'; n?: number; moment?: 'dawn' | 'noon' | 'both' }
   | { scene: 'ticket' }
   | { scene: 'roof' }
+  // Backend & Payments course (see payments.ts). Parametric, same house style.
+  | { scene: 'pay-hook' }
+  | { scene: 'charge'; retries?: number }
+  | { scene: 'ledger'; declined?: number }
+  | { scene: 'paise'; amount?: string }
+  | { scene: 'refund'; rupees?: number }
+  | { scene: 'pay-ticket' }
 
 export type Control =
   | { kind: 'sliders'; sliders: { id: string; label: string; min: number; max: number; step: number; start: number; unit: string }[]; goal: string }
@@ -30,7 +37,7 @@ export type Step =
   | { kind: 'play'; line: string; view: SceneSpec; control: Control; prompt: string; success: string }
   | { kind: 'check'; view: SceneSpec; q: string; answer: number; tol: number; unit: string; hint: string; explain: string; concept: string }
   | { kind: 'choice'; view: SceneSpec; q: string; options: { t: string; ok?: boolean }[]; explain: string; concept: string }
-  | { kind: 'train'; view: SceneSpec; gen: 'series' | 'voc' | 'window'; count: number; concept: string }
+  | { kind: 'train'; view: SceneSpec; gen: 'series' | 'voc' | 'window' | 'paise' | 'refund' | 'charge' | 'ledger'; count: number; concept: string }
   | { kind: 'guided'; view: SceneSpec }
 
 export interface Lesson {

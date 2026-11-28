@@ -9,13 +9,16 @@ import { usePassport } from '../passportStore'
 import { statusOf } from '../passport'
 import { ROOFTOP, makeTask } from '../assess'
 import { workOrder } from '../physics'
-import { COURSE, GOALS, LESSONS, LINES, lessonOf, near, trainSet, type GoalId, type Lesson, type SceneSpec, type Step } from './course'
+import { COURSE, LINES, near, type Lesson, type SceneSpec, type Step } from './course'
+import { COURSES, bundleOfLesson, courseById, lessonOf, type CourseBundle } from './courses'
 import { useCourse } from './courseStore'
 import VO from './vo.json'
 import { Hook, Pipe, Roof, StringScene, Thermo, TicketScene, Trace, Window, Glass, Vars } from './scenes'
+import { Charge, LedgerScene, Paise, PayHook, PayTicket, Refund } from './payscenes'
 import './learn.css'
 
 const DUR = (VO as { durations: Record<string, number> }).durations
+const routeCourse = () => courseById(routeParam('course'))
 const vo = (id: string) => `/media/learn/vo_${id}.m4a`
 /** QA only: localStorage 'learn:speed' speeds up muted narration timing (walkthrough scripts). */
 const SPEED = Number(localStorage.getItem('learn:speed') ?? 1) || 1
@@ -29,7 +32,7 @@ function music(on: boolean) {
 }
 
 /** Plays one narration line. Muted / blocked audio falls back to a timer of the line's real length, so captions still run. */
-function useNarration(line: string | undefined, paused: boolean, onEnd: () => void) {
+function useNarration(line: string | undefined, paused: boolean, onEnd: () => void, dur: Record<string, number> = DUR) {
   const [progress, setProgress] = useState(0)
   const [done, setDone] = useState(!line)
   const end = useRef(onEnd); end.current = onEnd
@@ -48,7 +51,7 @@ function useNarration(line: string | undefined, paused: boolean, onEnd: () => vo
   useEffect(() => {
     if (!line || done) return
     const a = audio.current!
-    const total = DUR[line] ?? 5
+    const total = dur[line] ?? 5
     let usingAudio = !isMuted()
     if (!paused && usingAudio) void a.play().catch(() => { usingAudio = false })
     if (paused) a.pause()
@@ -103,6 +106,12 @@ function SceneView({ view, live, progress }: { view: SceneSpec; live: Record<str
     case 'trace': return <Trace trace={view.trace} progress={progress} />
     case 'window': return <Window n={live.n ?? view.n ?? 8} moment={view.moment ?? 'both'} />
     case 'ticket': return <TicketScene step={live.g ?? -1} />
+    case 'pay-hook': return <PayHook />
+    case 'charge': return <Charge retries={live.retries ?? view.retries ?? 0} />
+    case 'ledger': return <LedgerScene declined={live.declined ?? view.declined ?? 0} />
+    case 'paise': return <Paise amount={view.amount} />
+    case 'refund': return <Refund rupees={live.rupees ?? view.rupees ?? 0} />
+    case 'pay-ticket': return <PayTicket />
     default: return null
   }
 }
@@ -131,9 +140,9 @@ function CheckDock({ q, answer, tol, unit, hint, explain, onDone, k }: { q: stri
   </div>
 }
 
-function Train({ gen, count, concept, onDone, k }: { gen: 'series' | 'voc' | 'window'; count: number; concept: string; onDone: () => void; k: string }) {
+function Train({ gen, count, concept, onDone, k, train }: { gen: string; count: number; concept: string; onDone: () => void; k: string; train: CourseBundle['train'] }) {
   const [seed] = useState(() => 1 + Math.floor(Math.random() * 1e6))
-  const set = useMemo(() => trainSet(gen, seed, count), [gen, seed, count])
+  const set = useMemo(() => train(gen, seed, count), [gen, seed, count]) // eslint-disable-line react-hooks/exhaustive-deps
   const [i, setI] = useState(0)
   const [first, setFirst] = useState<boolean[]>([])
   const [ready, setReady] = useState(false)
@@ -176,7 +185,9 @@ function Guided({ onDone, onStep }: { onDone: () => void; onStep: (methodStep: n
 
 // ---------------------------------------------------------------- the lesson player
 export function LessonPlayer() {
-  const lesson = lessonOf(routeParam('id') ?? 'l1')
+  const lesson = lessonOf(routeParam('id') ?? 'l1') ?? lessonOf('l1')!
+  const bundle = bundleOfLesson(lesson.id)
+  const LN = bundle.lines
   const course = useCourse()
   const { grade } = useFlux()
   const [idx, setIdx] = useState(0)
@@ -200,7 +211,7 @@ export function LessonPlayer() {
   const narr = useNarration(lineNow, paused, () => {
     if (step.kind === 'say') setTimeout(next, 650)
     if (step.kind === 'play' && stage === 'success') setStage('ready')
-  })
+  }, bundle.durations)
   useEffect(() => { music(!muted && !complete); return () => music(false) }, [muted, complete])
   useEffect(() => { const on = () => setMute(isMuted()); addEventListener('flux:mute', on); return () => removeEventListener('flux:mute', on) }, [])
   useEffect(() => {
@@ -208,7 +219,7 @@ export function LessonPlayer() {
     addEventListener('keydown', on); return () => removeEventListener('keydown', on)
   }, [])
   // goal reached in a play step → success narration
-  const goalMet = step.kind === 'play' && step.control.kind === 'sliders' && GOALS[step.control.goal as GoalId](live)
+  const goalMet = step.kind === 'play' && step.control.kind === 'sliders' && bundle.goals[step.control.goal]?.(live)
   useEffect(() => { if (goalMet && stage === 'main') { setStage('success'); sfx('combo', 0.4) } }, [goalMet, stage])
 
   const chapter = [...lesson.steps.slice(0, idx + 1)].reverse().find((s) => s.kind === 'say' && s.chapter) as { chapter?: string } | undefined
@@ -216,17 +227,17 @@ export function LessonPlayer() {
   if (complete) return <LessonDone lesson={lesson} />
   return <div className="ln-root ln-player">
     <header className="ln-top">
-      <a href="#/fl-course" className="ln-back" aria-label="Back to the course">← {COURSE.title}</a>
+      <a href={`#/fl-course?course=${bundle.id}`} className="ln-back" aria-label="Back to the course">← {bundle.course.title}</a>
       <div className="ln-tools">
         <button onClick={() => setPaused(!paused)} aria-label={paused ? 'Play' : 'Pause'} aria-pressed={paused}>{paused ? '▶' : '❚❚'}</button>
         {lineNow && <button onClick={narr.replay} aria-label="Replay this line">↺</button>}
         <button onClick={() => setMuted(!muted)} aria-label={muted ? 'Sound on' : 'Mute'}>{muted ? '🔇' : '🔊'}</button>
       </div>
     </header>
-    <Stage lesson={lesson} step={idx} idx={idx} chapter={chapter?.chapter ?? lesson.kicker} caption={lineNow ? LINES[lineNow] : undefined} progress={lineNow ? narr.progress : 1}>
+    <Stage lesson={lesson} step={idx} idx={idx} chapter={chapter?.chapter ?? lesson.kicker} caption={lineNow ? LN[lineNow] : undefined} progress={lineNow ? narr.progress : 1}>
       <SceneView view={view} live={live} progress={lineNow ? narr.progress : 1} />
     </Stage>
-    {lineNow && <p className="sr-only" aria-live="polite">{LINES[lineNow]}</p>}
+    {lineNow && <p className="sr-only" aria-live="polite">{LN[lineNow]}</p>}
 
     <div className="ln-dockwrap">
       {step.kind === 'say' && <div className="ln-dock quiet"><span className="ln-muted">{paused ? 'Paused · press space or ▶' : 'Listening…'}</span><button className="ln-link" onClick={next}>Skip →</button></div>}
@@ -245,7 +256,7 @@ export function LessonPlayer() {
             onChange={(e) => setLive({ ...live, [s.id]: +e.target.value })} aria-valuetext={`${live[s.id] ?? s.start} ${s.unit}`} />
           <b className="ln-num">{(live[s.id] ?? s.start).toFixed(s.step < 1 ? 1 : 0)}<small> {s.unit}</small></b>
         </label>)}
-        {stage !== 'main' && <p className="ln-fb ok" role="status">✓ {LINES[step.success]}</p>}
+        {stage !== 'main' && <p className="ln-fb ok" role="status">✓ {LN[step.success]}</p>}
         {stage === 'ready' && <button className="ln-btn primary" onClick={next}>Continue →</button>}
         {stage === 'success' && <button className="ln-link" onClick={next}>Skip →</button>}
       </div>}
@@ -258,7 +269,7 @@ export function LessonPlayer() {
         {picked !== null && <p className={`ln-fb ${step.options[picked].ok ? 'ok' : 'bad'}`} role="status">{step.options[picked].ok ? step.explain : 'Not that one. Try again.'}</p>}
         {picked !== null && step.options[picked].ok && <button className="ln-btn primary" onClick={next}>Continue →</button>}
       </div>}
-      {step.kind === 'train' && <Train k={`${lesson.id}-${idx}`} gen={step.gen} count={step.count} concept={step.concept} onDone={() => setTimeout(next, 900)} />}
+      {step.kind === 'train' && <Train k={`${lesson.id}-${idx}`} gen={step.gen} count={step.count} concept={step.concept} train={bundle.train} onDone={() => setTimeout(next, 900)} />}
       {step.kind === 'guided' && <Guided onDone={next} onStep={(g) => setLive({ g })} />}
     </div>
   </div>
@@ -266,19 +277,22 @@ export function LessonPlayer() {
 
 function LessonDone({ lesson }: { lesson: Lesson }) {
   const course = useCourse()
-  const nextL = LESSONS.find((l) => l.n === lesson.n + 1)
+  const bundle = bundleOfLesson(lesson.id)
+  const nextL = bundle.lessons.find((l) => l.n === lesson.n + 1)
   const checks = Object.entries(course.s.checks).filter(([k]) => k.startsWith(lesson.id + ':') || k.startsWith(lesson.id + '-'))
   const first = checks.filter(([, v]) => v).length
+  const proofHref = bundle.hasProject ? '#/fl-project' : '#/codelab'
+  const proofLabel = bundle.hasProject ? 'Start the project →' : 'Prove it in CodeLab →'
   return <div className="ln-root"><div className="ln-done" style={{ ['--mood' as string]: lesson.mood }}>
     <p className="ln-kick">Lesson {lesson.n} complete</p>
     <h1>{lesson.title}</h1>
     {checks.length > 0 && <p className="ln-score"><b>{first}/{checks.length}</b> checks right on the first try</p>}
     <div className="ln-unlock"><b>Unlocked in Revise</b><span>Short reels for {lesson.concepts.length > 1 ? 'these ideas' : 'this idea'} now come back on a 1 · 3 · 7 · 21-day schedule, so you keep it.</span></div>
     <div className="ln-row">
-      {nextL ? <a className="ln-btn primary big" href={`#/fl-lesson?id=${nextL.id}`}>Lesson {nextL.n}: {nextL.title} →</a> : <a className="ln-btn primary big" href="#/fl-project">Start the project →</a>}
-      <a className="ln-btn" href="#/fl-course">Course map</a>
+      {nextL ? <a className="ln-btn primary big" href={`#/fl-lesson?id=${nextL.id}`}>Lesson {nextL.n}: {nextL.title} →</a> : <a className="ln-btn primary big" href={proofHref}>{proofLabel}</a>}
+      <a className="ln-btn" href={`#/fl-course?course=${bundle.id}`}>Course map</a>
     </div>
-    <p className="ln-muted">Lessons and checks never award a credential. Only the unseen proof task and the project go on your Proof Passport.</p>
+    <p className="ln-muted">Lessons and checks never award a credential. Only graded unseen work goes on your Proof Passport.</p>
   </div></div>
 }
 
@@ -324,57 +338,64 @@ export function Project() {
 }
 
 // ---------------------------------------------------------------- the course map (Learn home)
+/** The step "pills" a lesson shows on its card, derived from its steps. */
+const lessonPills = (l: Lesson) => ['Teach', l.steps.some((s) => s.kind === 'predict') ? 'Predict' : '', l.steps.some((s) => s.kind === 'play') ? 'Experiment' : '', l.steps.some((s) => s.kind === 'check' || s.kind === 'choice') ? 'Test' : '', l.steps.some((s) => s.kind === 'train') ? 'Train' : '', l.steps.some((s) => s.kind === 'guided') ? 'Job ticket' : ''].filter(Boolean)
+
 export function CourseMap() {
+  const bundle = routeCourse()
+  const { lessons, hasProject } = bundle
   const course = useCourse()
   const pp = usePassport()
   const { s: fx, now } = useFlux()
-  const done = LESSONS.filter((l) => course.s.done[l.id]).length
-  const nextL = LESSONS.find((l) => !course.s.done[l.id])
+  const done = lessons.filter((l) => course.s.done[l.id]).length
+  const nextL = lessons.find((l) => !course.s.done[l.id])
   const st = (c: Parameters<typeof statusOf>[1]) => statusOf(pp.s.records, c).state
   const due = Object.values(fx.memory.cards).filter((c) => now() >= c.dueAt).length
-  const learned = Object.keys(fx.memory.cards).length
-  const unlocked = (l: Lesson) => l.n === 1 || !!course.s.done[`l${l.n - 1}`]
+  const cn = COURSES.findIndex((c) => c.id === bundle.id) + 1
+  const unlocked = (i: number) => i === 0 || !!course.s.done[lessons[i - 1].id]
   const ring = 2 * Math.PI * 34
+  const others = COURSES.filter((c) => c.id !== bundle.id)
+  const contHref = nextL ? `#/fl-lesson?id=${nextL.id}` : hasProject ? (course.s.project ? '#/sp-passport' : '#/fl-project') : '#/codelab'
+  const contLabel = nextL ? (done ? `Continue · Lesson ${nextL.n}` : 'Start lesson 1') : hasProject ? (course.s.project ? 'See my passport' : 'Start the project') : 'Prove it in CodeLab'
   return <div className="ln-map">
     <a className="ln-back" href="#/home">← All careers</a>
     <section className="ln-hero">
       <div>
-        <p className="ln-kick">FLUX Learn · course 1</p>
-        <h1>{COURSE.title}</h1>
-        <p className="ln-lead">{COURSE.subtitle}. Narrated, hands-on lessons: you predict, experiment, get tested and train on fresh problems. Then a real project, then proof.</p>
+        <p className="ln-kick">FLUX Learn · course {cn || 1}</p>
+        <h1>{bundle.course.title}</h1>
+        <p className="ln-lead">{bundle.course.subtitle}. Narrated, hands-on lessons: you predict, experiment, get tested and train on fresh problems. {hasProject ? 'Then a real project, then proof.' : 'Then you prove it on an unseen incident in CodeLab.'}</p>
         <div className="ln-row">
-          <a className="ln-btn primary big" href={nextL ? `#/fl-lesson?id=${nextL.id}` : course.s.project ? '#/sp-passport' : '#/fl-project'}>
-            {nextL ? (done ? `Continue · Lesson ${nextL.n}` : 'Start lesson 1') : course.s.project ? 'See my passport' : 'Start the project'} →</a>
-          <a className="ln-btn" href="#/flux-reels">Revise{due ? ` · ${due} due` : learned ? '' : ''}</a>
+          <a className="ln-btn primary big" href={contHref}>{contLabel} →</a>
+          <a className="ln-btn" href="#/flux-reels">Revise{due ? ` · ${due} due` : ''}</a>
         </div>
       </div>
-      <svg className="ln-ring" viewBox="0 0 80 80" role="img" aria-label={`${done} of ${LESSONS.length} lessons done`}>
-        <circle cx="40" cy="40" r="34" className="bg" /><circle cx="40" cy="40" r="34" className="fg" strokeDasharray={`${(done / LESSONS.length) * ring} ${ring}`} transform="rotate(-90 40 40)" />
-        <text x="40" y="44" textAnchor="middle">{done}/{LESSONS.length}</text></svg>
+      <svg className="ln-ring" viewBox="0 0 80 80" role="img" aria-label={`${done} of ${lessons.length} lessons done`}>
+        <circle cx="40" cy="40" r="34" className="bg" /><circle cx="40" cy="40" r="34" className="fg" strokeDasharray={`${(done / lessons.length) * ring} ${ring}`} transform="rotate(-90 40 40)" />
+        <text x="40" y="44" textAnchor="middle">{done}/{lessons.length}</text></svg>
     </section>
 
     <ol className="ln-path">
-      {LESSONS.map((l) => {
-        const isDone = !!course.s.done[l.id], open = unlocked(l)
+      {lessons.map((l, i) => {
+        const isDone = !!course.s.done[l.id], open = unlocked(i)
         return <li key={l.id} className={`ln-node ${isDone ? 'done' : open ? 'open' : 'locked'}`} style={{ ['--mood' as string]: l.mood }}>
           <span className="ln-dot">{isDone ? '✓' : l.n}</span>
           <a className="ln-card" href={open ? `#/fl-lesson?id=${l.id}` : undefined} aria-disabled={!open}>
             <span className="ln-kick">{l.kicker} · {l.minutes} min</span>
             <b>{l.title}</b>
-            <span className="ln-pills">{['Teach', l.steps.some((s) => s.kind === 'predict') ? 'Predict' : '', l.steps.some((s) => s.kind === 'play') ? 'Experiment' : '', l.steps.some((s) => s.kind === 'check' || s.kind === 'choice') ? 'Test' : '', l.steps.some((s) => s.kind === 'train') ? 'Train' : '', l.steps.some((s) => s.kind === 'guided') ? 'Job ticket' : ''].filter(Boolean).map((p) => <i key={p}>{p}</i>)}</span>
+            <span className="ln-pills">{lessonPills(l).map((p) => <i key={p}>{p}</i>)}</span>
             <em>{isDone ? 'Done · replay' : open ? 'Start' : 'Locked: finish the lesson before'}</em>
           </a>
         </li>
       })}
-      <li className={`ln-node ${course.s.project ? 'done' : done === LESSONS.length ? 'open' : 'locked'} project`} style={{ ['--mood' as string]: '#FFD43B' }}>
+      {hasProject && <li className={`ln-node ${course.s.project ? 'done' : done === lessons.length ? 'open' : 'locked'} project`} style={{ ['--mood' as string]: '#FFD43B' }}>
         <span className="ln-dot">★</span>
-        <a className="ln-card" href={done === LESSONS.length || course.s.project ? '#/fl-project' : undefined} aria-disabled={done < LESSONS.length && !course.s.project}>
+        <a className="ln-card" href={done === lessons.length || course.s.project ? '#/fl-project' : undefined} aria-disabled={done < lessons.length && !course.s.project}>
           <span className="ln-kick">Project · 8 min</span><b>Design Mr. Sharma’s 14-panel rooftop</b>
           <span className="ln-pills"><i>Choose inverter</i><i>Design strings</i><i>Explain to customer</i></span>
           <em>{course.s.project ? 'Submitted · on your passport' : 'Goes on your Proof Passport'}</em>
         </a>
-      </li>
-      <li className="ln-node proof" style={{ ['--mood' as string]: '#16c47f' }}>
+      </li>}
+      {hasProject ? <li className="ln-node proof" style={{ ['--mood' as string]: '#16c47f' }}>
         <span className="ln-dot">◆</span>
         <div className="ln-card">
           <span className="ln-kick">Prove it alone · unseen tasks · graded by code</span><b>Earn evidence employers can inspect</b>
@@ -384,15 +405,23 @@ export function CourseMap() {
           </ul>
           <a className="ln-link" href="#/sp-job?id=job-solar-apprentice">→ Solar installation apprentice (DEMO): see my match</a>
         </div>
-      </li>
+      </li> : <li className="ln-node proof" style={{ ['--mood' as string]: '#16c47f' }}>
+        <span className="ln-dot">◆</span>
+        <div className="ln-card">
+          <span className="ln-kick">Prove it alone · unseen incident · graded by code</span><b>Fix a payment bug you've never seen</b>
+          <p className="ln-muted">CodeLab draws an incident you didn't practise, re-runs your fix against hidden tests in a sandbox, and signs the receipt. AI Pair grades whether you can catch an assistant's confident mistake.</p>
+          <span className="ln-pills"><i>CodeLab</i><i>AI Pair</i><i>Ed25519 receipt</i></span>
+          <a className="ln-link" href="#/codelab">→ Open CodeLab</a>{' '}
+          <a className="ln-link" href="#/sp-job?id=job-payments-support">→ Payments Support Engineer (DEMO): see my match</a>
+        </div>
+      </li>}
     </ol>
 
     <section className="ln-more">
       <h2>More to learn</h2>
       <div className="ln-more-grid">
-        <a href="#/flux-solar" className="ln-more-card"><span className="ln-kick">Story episode · 8 min</span><b>The Cold Morning Killer</b><small>The whole solar course as one interactive story</small></a>
+        {others.map((c) => <a key={c.id} href={`#/fl-course?course=${c.id}`} className="ln-more-card"><span className="ln-kick">Course · {c.lessons.length} lessons</span><b>{c.course.title}</b><small>{c.course.subtitle}</small></a>)}
         <a href="#/flux-ev" className="ln-more-card"><span className="ln-kick">Story episode · 6 min</span><b>The 9 PM Blackout</b><small>EV charger load and breakers</small></a>
-        <a href="#/flux-pay" className="ln-more-card"><span className="ln-kick">Story episode · 5 min</span><b>Charged Twice</b><small>Payments: retries and idempotency</small></a>
       </div>
     </section>
   </div>

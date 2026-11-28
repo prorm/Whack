@@ -10,6 +10,7 @@ import { badges, type Provenance } from './cards'
 import { challenge, openChallenges, verifiers, type Submission } from './community'
 import { battery, orderFeed } from './memory'
 import { HOME, INVERTERS, SITES, maxPanels, vocAt } from './physics'
+import { SCENE, naivePaise, toPaise } from './payments'
 import { useFlux, useScars } from './store'
 import { MotionStage } from './motion/engine'
 import { E, N, SCENES, type SceneId } from './motion/scenes'
@@ -43,7 +44,7 @@ const EV = compute(EV_JSON as unknown as Blueprint, { hour: 21 })
 const EV_SAFE = EV.safeFixed, EV_NEAR = Math.round(EV.mainLimit - EV.peakHouseA)
 /** Images from the app's media pack, or a learner's own capture (data URL). */
 export const src = (x: string) => /^(data:|blob:|\/)/.test(x) ? x : media(x)
-const TESTED = new Set(['cold', 'maxstring', 'series', 'minstring', 'evload'])
+const TESTED = new Set(['cold', 'maxstring', 'series', 'minstring', 'evload', 'paise', 'refund'])
 /** Provenance for authored cards: numeric cards are checked by tested code; every AI picture says so. */
 export function provOf(r: Reel): Provenance {
   if (r.prov) return r.prov
@@ -157,6 +158,15 @@ export const REELS: Reel[] = [
     q: 'The payment server blinks for 2 seconds. 50,000 phones retry every 1 second, all in sync. What happens?',
     options: [{ t: 'A retry storm keeps it down', ok: true }, { t: 'It recovers instantly' }, { t: 'Nothing, retries are free' }],
     explain: 'Synchronised retries hit like a wave. Use exponential backoff (1 s, 2 s, 4 s…) plus random jitter so the phones spread out.' },
+  // Backend & Payments course concepts (numbers from payments.ts)
+  { id: 'choice-paise', concept: 'paise', track: 'pay', kind: 'choice', bg: 'pay.webp', kicker: 'Money is integers', seconds: 9,
+    q: `The gateway sends “${SCENE.awkward}” rupees as text. You store whole paise. What do you save?`,
+    options: [{ t: `${toPaise(SCENE.awkward)}`, ok: true }, { t: `${naivePaise(SCENE.awkward)}` }, { t: `${toPaise(SCENE.awkward) - 1}` }],
+    explain: `round(${SCENE.awkward} × 100) = ${toPaise(SCENE.awkward)} paise. Plain floating point gives ${naivePaise(SCENE.awkward)}, which the settlement export rejects. Always round.` },
+  { id: 'choice-refund', concept: 'refund', track: 'pay', kind: 'choice', bg: 'pay.webp', kicker: 'Protect the balance', seconds: 9,
+    q: `An order captured ₹299. A ₹${(toPaise(SCENE.overRefund) / 100).toLocaleString('en-IN')} refund is requested after a console typo. The server…`,
+    options: [{ t: 'Refuses with HTTP 422', ok: true }, { t: 'Pays ₹2,990' }, { t: 'Pays ₹299 and logs the rest' }],
+    explain: 'A refund can never exceed the balance left to refund (captured − already refunded). ₹2,990 is ten times the ₹299 capture, so the server returns 422.' },
   // callbacks: shown first in a LATER session after a miss on that concept
   { id: 'cb-cold', concept: 'cold', track: 'solar', callback: true, kind: 'split', seconds: 7, kicker: 'REMATCH', vo: 'reel_callback',
     q: 'Same string. Which moment pushes more voltage?',
@@ -181,6 +191,14 @@ export const REELS: Reel[] = [
     q: 'Which lost message makes a retry DANGEROUS without an idempotency key?',
     options: [{ t: 'The reply, after the server already charged', ok: true }, { t: 'The request, before the server saw it' }],
     explain: 'If the request never arrived, a retry is the first charge. If the reply was lost, the charge already happened.' },
+  { id: 'cb-paise', concept: 'paise', track: 'pay', callback: true, kind: 'choice', bg: 'pay.webp', kicker: 'REMATCH', seconds: 9,
+    q: 'The gateway sends “0.29”. Stored as whole paise, that is…',
+    options: [{ t: `${toPaise('0.29')} paise`, ok: true }, { t: `${naivePaise('0.29')}` }, { t: '0.29 paise' }],
+    explain: `round(0.29 × 100) = ${toPaise('0.29')} paise. Money is always a whole number of paise.` },
+  { id: 'cb-refund', concept: 'refund', track: 'pay', callback: true, kind: 'choice', bg: 'pay.webp', kicker: 'REMATCH', seconds: 10,
+    q: 'An order captured ₹500 and ₹450 is already refunded. A new ₹100 refund arrives. You…',
+    options: [{ t: 'Refuse it: only ₹50 is left', ok: true }, { t: 'Pay ₹100 — it is under the capture' }, { t: 'Pay ₹100 and go ₹50 negative' }],
+    explain: 'The balance left is captured − refunded = ₹500 − ₹450 = ₹50. A ₹100 refund exceeds it, so the server returns 422.' },
 ]
 
 // ---------------------------------------------------------------- pieces

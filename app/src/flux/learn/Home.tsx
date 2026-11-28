@@ -5,7 +5,10 @@ import { vocAt } from '../physics'
 import { useFlux } from '../store'
 import { INVERTER, LESSONS, PANEL } from './course'
 import { useCourse } from './courseStore'
+import { COURSES } from './courses'
 import { TRACKS, type Field } from './catalog'
+
+const COURSE_FOR: Record<string, string> = { pay: 'pay-101', solar: 'solar-101' }
 import './learn.css'
 import './home.css'
 import solarLabel from '../../capable/summit.jpg'
@@ -154,7 +157,9 @@ export function Home() {
       <div className="hm-grid">
         {tracks.map((t) => {
           const p = proven(t.proofs)
-          const prog = t.id === 'solar' ? `${done}/${LESSONS.length} lessons` : ''
+          const bundle = COURSES.find((c) => c.id === COURSE_FOR[t.id])
+          const cdone = bundle ? bundle.lessons.filter((l) => course.s.done[l.id]).length : 0
+          const prog = bundle ? `${cdone}/${bundle.lessons.length} lessons` : ''
           return <article key={t.id} className={`hm-card ${t.level}`} style={{ ['--mood' as string]: t.mood }}>
             <div className="hm-art">{t.img ? <img src={t.img} alt="" loading="lazy" /> : <div className="hm-art-fallback" aria-hidden="true"><b>₹</b><i /><i /><i /></div>}
               <span className={`hm-depth ${t.level}`}>{t.depth}</span></div>
@@ -168,14 +173,14 @@ export function Home() {
                 {prog && <span className="hm-proof">{prog}</span>}
               </div>
               <div className="ln-row">
-                <a className="ln-btn primary" href={t.start}>{t.level === 'course' ? (done ? 'Continue course' : 'Start the course') : t.level === 'episode' ? 'Play the lesson' : 'Open the path'} →</a>
+                <a className="ln-btn primary" href={t.start}>{t.level === 'course' ? (cdone ? 'Continue course' : 'Start the course') : t.level === 'episode' ? 'Play the lesson' : 'Open the path'} →</a>
                 {t.job && <a className="ln-btn" href={`#/sp-job?id=${t.job}`}>See the role</a>}
               </div>
             </div>
           </article>
         })}
       </div>
-      <p className="ln-muted hm-honest">Solar is a full course. EV and payments each have a lesson and an assessment. Inventory and dispatch are work-sample paths. Listings and pay are illustrative.</p>
+      <p className="ln-muted hm-honest">Backend & Payments and Solar are full courses on the same engine. EV has a story lesson and an unseen work order. Listings and pay figures are illustrative.</p>
     </section>
 
     <section className="hm-proofband">
