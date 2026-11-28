@@ -10,6 +10,23 @@ npm start
 
 Open [CAPABLE](http://127.0.0.1:4173/). The built app and sync API run on the same origin. The browser saves the lesson and exercise pack after the first successful load. Use localhost or an HTTPS deployment for service workers.
 
+## Three-minute CAPABLE X rehearsal
+
+Run `npm run demo --prefix app` from the repository root and open [Maya’s hiring console](http://127.0.0.1:4173/#/demand?demo=pitch). The demo uses the local Node server, SQLite, and its Ed25519 issuer. Keep the server running during the rehearsal.
+
+| Time | On screen |
+| --- | --- |
+| 0:00–0:25 | **Maya.** Paste or edit the job description and show the capability graph. Point to the AI-assisted debugging requirement before Aarav has evidence. |
+| 0:25–1:30 | **Aarav.** Start the refund demo. Brief the copilot with the ticket, production log, handler, and contract. Show that both patches pass 2/2 visible checks. Ship the patch that caps the next refund at the remaining balance and select the two-partial-refunds check. Submit and show the server replay and HTTP 422. |
+| 1:30–2:00 | **Revise.** Open the mistake reel. Use the prepared 28-second English briefing or play an already cached ElevenLabs take. Open the transcript and show the next recall date. |
+| 2:00–3:00 | **Verify.** Open signed receipts, create a share link, and show the QR. Back in Maya’s console, open the signed evidence from the proof matrix and add Docker + CI/CD. Containers, CI/CD and Linux await validation, while the existing proof stays green. Revoke the link and refresh the verifier. |
+
+Use **Alt+Shift+1–4** in pitch mode to jump to Maya, Aarav, the refund reel, and signed receipts. The public [verifier](http://127.0.0.1:4173/verify) accepts the share link or token. For a judge’s phone to verify the signature independently, use a reachable HTTPS origin.
+
+ElevenLabs generates on request using a server-owned script. English and Hindi use Flash v2.5 and Kannada uses Eleven v3. For repeat plays the server reads local SQLite, with a default cap of 1,600 submitted characters across uncached clips. The included English briefing is available without provider calls. Hindi and Kannada transcripts also work offline, with audio when a matching device voice is installed. The first incident recall is due the next day and subsequent reviews use FSRS. The existing FLUX deck uses its fixed review ladder.
+
+Run `node scripts/verify_pitch.mjs` from the repository root after building. It requires Chrome and Playwright (or the path to its `index.mjs` in `PLAYWRIGHT_MODULE`). It exercises the built interface with the real grading and signing logic in memory and simulated provider outages.
+
 ## Practical labs
 
 The labs live inside the main app: Learn → Practical labs (CodeLab, DataLab, [Practical Arena](http://127.0.0.1:4173/#/capable), Solar Forge). Signed receipts are under Proof, lab fault notes under Teach.

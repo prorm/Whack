@@ -3,5 +3,16 @@
     "allow": [
       "ClaudeInChromeDomain(localhost:4173)"
     ]
+  },
+  "extraKnownMarketplaces": {
+    "elevenlabs": {
+      "source": {
+        "source": "github",
+        "repo": "elevenlabs/plugin"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "elevenlabs@elevenlabs": true
   }
 }

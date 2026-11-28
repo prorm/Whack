@@ -48,6 +48,25 @@
 .os-rank li { position: relative; display: flex; justify-content: space-between; gap: 1rem; padding: .45rem .6rem; border-radius: .5rem; font-size: .88rem; isolation: isolate; }
 .os-rank li span { font-weight: 800; font-variant-numeric: tabular-nums; }
 .os-rank li i { position: absolute; inset: 0 auto 0 0; z-index: -1; border-radius: .5rem; background: color-mix(in srgb, var(--volt) 14%, transparent); }
+.os-dag-scroll { overflow: auto; border: 1px solid var(--line); border-radius: .8rem; background: var(--bg); }
+.os-dag { position: relative; }
+.os-dag ul { list-style: none; margin: 0; padding: 0; }
+.os-dag path { fill: none; stroke: var(--line-strong); stroke-width: 2px; }
+.os-dag path.delta { stroke: #bd760d; }
+.os-dag-node { position: absolute; display: grid; align-content: center; gap: .2rem; padding: .5rem .65rem; border: 1px solid var(--line-strong); border-radius: .65rem; background: var(--panel); font-size: .83rem; }
+.os-dag-node small { color: var(--muted); }
+.os-dag-node.proven { border-color: var(--ok); }
+.os-dag-node.proven small { color: var(--ok); }
+.os-dag-node.delta { border-color: #bd760d; background: color-mix(in srgb, #e2a130 19%, var(--panel)); animation: dag-enter .25s ease-out; }
+@keyframes dag-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .os-dag-node.delta { animation: none; } }
+.incident-reel { width: min(100%, 34rem); margin-inline: auto; }
+.incident-reel .c2-field select { width: 100%; }
+.incident-reel audio { width: 100%; }
+.incident-caption { display: block; align-content: end; color: #f5f2e8; background: radial-gradient(ellipse at 10% 0%, #486463, transparent 65%), #162528; aspect-ratio: 4 / 5; padding: clamp(1rem, 4vw, 2rem); border-radius: .75rem; font-weight: 780; font-size: clamp(1.15rem, 4vw, 2rem); line-height: 1.28; }
+.incident-caption p { animation: dag-enter .25s ease-out; }
+.incident-caption .spoken { color: #ffe3a3; }
+.ai-replay { display: grid; gap: .5rem; margin-block: .7rem; }
 .os-tasks { counter-reset: t; }
 .os-tasks li { position: relative; padding-left: 1.6rem; font-size: .9rem; line-height: 1.45; }
 .os-tasks li::before { counter-increment: t; content: counter(t); position: absolute; left: 0; top: .1rem; width: 1.15rem; height: 1.15rem; display: grid; place-items: center; border-radius: 50%; font-size: .68rem; font-weight: 800; background: var(--volt); color: var(--volt-ink); }

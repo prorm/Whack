@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process'
 import { resolve } from 'node:path'
 import { CODE_VERSION, VARIANTS, incidentLog, starterCode, testCases, validCode, verifiedVariant } from '../app/src/os/codelab.ts'
 import { DATA_VERIFIED, DATA_VERSION, gradeData, ledgerFor, validDataAnswer } from '../app/src/os/datalab.ts'
-import { AI_VERSION, aiCodeTicket, aiTradeTicket, gradeAiCode, gradeAiTrade, validAiCodeAnswer, validAiTradeAnswer } from '../app/src/os/aipair.ts'
+import { AI_VERSION, aiCodeTicket, aiTradeTicket, gradeAiCode, gradeAiTrade, replayPair, validAiCodeAnswer, validAiTradeAnswer } from '../app/src/os/aipair.ts'
 import { CAP } from '../app/src/os/taxonomy.ts'
 
 const SANDBOX = resolve(import.meta.dirname, 'codelab_sandbox.mjs')
@@ -15,7 +15,10 @@ const HARNESS = resolve(import.meta.dirname, '../app/src/os/codelab.ts')
 export function runSandboxed(code, variant, seed) {
   return new Promise((done) => {
     const child = spawn(process.execPath, ['--permission', '--disallow-code-generation-from-strings', `--allow-fs-read=${SANDBOX}`, `--allow-fs-read=${HARNESS}`,
-      '--max-old-space-size=64', SANDBOX], { stdio: ['pipe', 'pipe', 'ignore'], timeout: 4000, windowsHide: true })
+      '--max-old-space-size=64', SANDBOX], {
+      stdio: ['pipe', 'pipe', 'ignore'], timeout: 4000, windowsHide: true,
+      env: process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {},
+    })
     let out = ''
     child.stdout.on('data', (d) => { out += d; if (out.length > 200_000) child.kill() })
     child.on('error', () => done(null))
@@ -52,7 +55,7 @@ export function capableUpgrade(db, gemini) {
   const keyId = createHash('sha256').update(key).digest('hex').slice(0, 20)
   const create = db.prepare('INSERT INTO capable_trial(id,device,kind,seed,version,profile) VALUES (?,?,?,?,?,?)')
   const own = db.prepare('SELECT * FROM capable_trial WHERE id=? AND device=?')
-  const last = db.prepare('SELECT seed FROM capable_trial WHERE device=? AND kind=? ORDER BY rowid DESC LIMIT 1')
+  const last = db.prepare('SELECT seed FROM capable_trial WHERE device=? AND kind=? AND (kind != \'aicode\' OR profile IS NULL) ORDER BY rowid DESC LIMIT 1')
   const recent = db.prepare('SELECT receipt,share,revoked FROM capable_trial WHERE device=? AND receipt IS NOT NULL ORDER BY rowid DESC LIMIT 40')
   const finish = db.prepare('UPDATE capable_trial SET receipt=? WHERE id=? AND receipt IS NULL')
   const share = db.prepare('UPDATE capable_trial SET share=?,shared_at=?,revoked=0 WHERE id=?')
@@ -92,13 +95,14 @@ export function capableUpgrade(db, gemini) {
         if (!['solar', 'arena', 'code', 'data', 'aicode', 'aitrade'].includes(kind)) return [400, { error: 'Choose an available assessment.' }]
         const profile = kind === 'solar' ? readProfile(body.profile) : null
         if (kind === 'solar' && !profile) return [400, { error: 'The solar inputs need confirmation.' }]
-        const previous = last.get(device, kind)?.seed
+        const demoCase = kind === 'aicode' && body.demo === 'refund'
+        const previous = demoCase ? undefined : last.get(device, kind)?.seed
         let seed = randomInt(1, 0x1_0000_0000)
         const sameCase = (a, b) => kind === 'aicode' ? verifiedVariant(a) === verifiedVariant(b) : kind === 'aitrade' ? faultFor(a) === faultFor(b) : kind === 'arena' ? faultFor(a) === faultFor(b) : kind === 'code' ? verifiedVariant(a) === verifiedVariant(b) : kind === 'data' ? a === b : a % 1404 === b % 1404
-        while (previous !== undefined && sameCase(seed, previous)) seed = randomInt(1, 0x1_0000_0000)
+        while (demoCase ? verifiedVariant(seed) !== 'refund' : previous !== undefined && sameCase(seed, previous)) seed = randomInt(1, 0x1_0000_0000)
         const version = { arena: ARENA_VERSION, solar: SOLAR_VERSION, code: CODE_VERSION, data: DATA_VERSION, aicode: AI_VERSION, aitrade: AI_VERSION }[kind]
         const id = randomUUID()
-        create.run(id, device, kind, seed, version, profile && JSON.stringify(profile))
+        create.run(id, device, kind, seed, version, demoCase ? 'refund-demo' : profile && JSON.stringify(profile))
         // CodeLab keeps its seed on the server: the learner gets the incident, the starter code and the visible tests only.
         if (kind === 'code') {
           const variant = verifiedVariant(seed)
@@ -107,7 +111,7 @@ export function capableUpgrade(db, gemini) {
         }
         // AI Pair keeps its seed on the server too: the learner gets the brief, the assistant's answer and the options.
         // The assistant's suggestions are our own fixed code, so they run with the default loader, not the sandbox.
-        if (kind === 'aicode') return [201, { id, seed: 0, version, ticket: aiCodeTicket(verifiedVariant(seed), seed) }]
+        if (kind === 'aicode') return [201, { id, seed: 0, version, ticket: aiCodeTicket(verifiedVariant(seed), seed), ...(demoCase ? { demoCase } : {}) }]
         if (kind === 'aitrade') return [201, { id, seed: 0, version, ticket: aiTradeTicket(seed) }]
         if (kind === 'data') return [201, { id, seed: 0, version, variant: DATA_VERIFIED, rows: ledgerFor(DATA_VERIFIED, seed) }]
         return [201, { id, seed, version, ...(profile ? { profile } : {}) }]
@@ -157,7 +161,8 @@ export function capableUpgrade(db, gemini) {
         const variant = verifiedVariant(row.seed)
         const g = gradeAiCode(variant, row.seed, body.answer)
         record = { ...base, kind: 'aicode', variant, title: VARIANTS[variant].title, passed: g.passed, digest: digest(body.answer), answer: body.answer,
-          brief: g.brief, ship: body.answer.ship, shipCorrect: g.shipCorrect, expose: body.answer.expose, exposeCorrect: g.exposeCorrect }
+          brief: g.brief, ship: body.answer.ship, shipCorrect: g.shipCorrect, expose: body.answer.expose, exposeCorrect: g.exposeCorrect,
+          replay: replayPair(variant, body.answer.expose, row.seed), ...(row.profile === 'refund-demo' ? { demoCase: true } : {}) }
       } else if (row.kind === 'aitrade') {
         if (row.version !== AI_VERSION || !validAiTradeAnswer(body.answer)) return [400, { error: 'Invalid AI Pair answer.' }]
         const g = gradeAiTrade(row.seed, body.answer)

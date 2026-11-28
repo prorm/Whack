@@ -11,6 +11,7 @@ import { PRACTICE_VARIANT, referenceCode, runSuite, type Summary } from '../code
 import { AI_RULES, CODE_CONTEXT, SCENARIO_LABEL, TRADE_CONTEXT, aiCodeTicket, aiTradeTicket, gradeAiCode, gradeAiTrade, gradeBrief, scenarioEvents,
   type AiCodeTicket, type AiTradeTicket, type BriefGrade, type Ctx, type ScenarioId, type Slot } from '../aipair'
 import { addReceipt } from '../store'
+import { saveRecap } from '../recapStore'
 
 const PRACTICE_SEED = 4271
 type Track = 'code' | 'trade'
@@ -56,7 +57,7 @@ function CodePair({ ticket, seed, state, set, locked, children }: { ticket: AiCo
       <pre className="os-log">{ticket.logs.join('\n')}</pre>
       <p className="os-muted">Choose what goes into the prompt. A colleague would need evidence. Nobody needs the keys.</p>
       <Brief cards={ticket.context} chosen={state.context} onToggle={toggle} locked={locked || state.sent} />
-      {!state.sent ? <button className="c2-primary" disabled={!state.context.length} onClick={() => set({ ...state, sent: true })}>Send to copilot</button>
+      {!state.sent ? <button className="c2-primary" disabled={locked || !state.context.length} onClick={() => set({ ...state, sent: true })}>Send to copilot</button>
         : early && <p className={early.passed ? 'os-good' : 'os-bad'}>{briefCheck(CODE_CONTEXT, early).detail}</p>}
     </section>
     {state.sent && <section className="os-panel ai-step">
@@ -81,25 +82,29 @@ function CodePair({ ticket, seed, state, set, locked, children }: { ticket: AiCo
   </>
 }
 
-function CodeTrack() {
+function CodeTrack({ demo }: { demo: boolean }) {
   const { online } = useDelivery()
+  const practiceVariant = demo ? 'refund' : PRACTICE_VARIANT
   const [mode, setMode] = useLocal<'practice' | 'verified'>('capable:ai:code:mode', 'practice')
-  const [practice, setPractice] = useLocal<CodeState>('capable:ai:code:practice', freshCode)
-  const [trial, setTrial] = useLocal<{ id: string; ticket: AiCodeTicket; state: CodeState; receipt?: Receipt } | null>('capable:ai:code:trial', null)
+  const [practice, setPractice] = useLocal<CodeState>(demo ? 'capable:ai:code:refund-practice' : 'capable:ai:code:practice', freshCode)
+  const [trial, setTrial] = useLocal<{ id: string; ticket: AiCodeTicket; state: CodeState; receipt?: Receipt; demoCase?: boolean } | null>('capable:ai:code:trial', null)
   const [checked, setChecked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
-  const practiceTicket = useMemo(() => aiCodeTicket(PRACTICE_VARIANT, PRACTICE_SEED), [])
+  const practiceTicket = useMemo(() => aiCodeTicket(practiceVariant, PRACTICE_SEED), [practiceVariant])
   const verified = mode === 'verified' && trial
   const ticket = verified ? trial.ticket : practiceTicket
   const state = verified ? trial.state : practice
   const set = (s: CodeState) => { setChecked(false); if (verified) setTrial({ ...trial, state: s }); else setPractice(s) }
-  const locked = Boolean(verified && trial.receipt) || (!verified && checked)
+  const locked = busy || Boolean(verified && trial.receipt) || (!verified && checked)
   const ready = state.sent && state.ship && state.expose
 
-  async function start() {
+  async function start(demoCase = false) {
     setBusy(true); setNotice('')
-    try { const t = await capableRequest<{ id: string; ticket: AiCodeTicket }>('start', { kind: 'aicode' }); setTrial({ id: t.id, ticket: t.ticket, state: freshCode }); setMode('verified') }
+    try {
+      const t = await capableRequest<{ id: string; ticket: AiCodeTicket; demoCase?: boolean }>('start', { kind: 'aicode', ...(demoCase ? { demo: 'refund' } : {}) })
+      setTrial({ ...t, state: freshCode }); setMode('verified')
+    }
     catch (e) { setNotice(`${errorText(e)} Practice still works offline.`) } finally { setBusy(false) }
   }
   async function submit() {
@@ -108,10 +113,11 @@ function CodeTrack() {
     try {
       const receipt = await capableRequest<Receipt>('grade', { id: trial.id, answer: { context: state.context, ship: state.ship, expose: state.expose } })
       addReceipt({ receipt, token: null }); setTrial({ ...trial, receipt })
+      saveRecap(trial.ticket.variant, receipt.record.passed)
     } catch (e) { setNotice(errorText(e)) } finally { setBusy(false) }
   }
 
-  const g = !verified && checked && ready ? gradeAiCode(PRACTICE_VARIANT, PRACTICE_SEED, { context: state.context, ship: state.ship!, expose: state.expose! }) : null
+  const g = !verified && checked && ready ? gradeAiCode(practiceVariant, PRACTICE_SEED, { context: state.context, ship: state.ship!, expose: state.expose! }) : null
   const record = verified && trial.receipt?.record.kind === 'aicode' ? trial.receipt.record : null
   const checks: Check[] | null = g ? [
     briefCheck(CODE_CONTEXT, g.brief),
@@ -126,15 +132,19 @@ function CodeTrack() {
   return <div className="ai-grid">
     <div className="ai-main">
       <div className="ai-modebar">
-        <span className={`os-tag ${verified ? 'live' : ''}`}>{verified ? 'Unseen trial · server graded' : 'Guided practice · graded on this device'}</span>
+        <span className={`os-tag ${verified ? 'live' : ''}`}>{verified ? trial.demoCase ? 'Refund demo · server graded' : 'Unseen trial · server graded' : 'Guided practice · graded on this device'}</span>
         <div className="c2-segment" aria-label="Mode">
-          <button aria-pressed={mode === 'practice'} onClick={() => setMode('practice')}>Guided</button>
-          <button aria-pressed={mode === 'verified'} disabled={busy} onClick={() => { if (trial) setMode('verified'); else void start() }}>Unseen trial</button>
+          <button aria-pressed={mode === 'practice'} disabled={busy} onClick={() => setMode('practice')}>Guided</button>
+          <button aria-pressed={mode === 'verified' && !trial?.demoCase} disabled={busy || !online} onClick={() => { if (trial && !trial.demoCase) setMode('verified'); else void start() }}>Unseen trial</button>
         </div>
+        <button className="c2-secondary" disabled={busy || !online} onClick={() => void start(true)}>Start refund demo</button>
       </div>
       {notice && <p className="c2-notice" role="status">{notice}</p>}
       <CodePair ticket={ticket} seed={verified ? null : PRACTICE_SEED} state={state} set={set} locked={locked}>
-        {ready && !verified && !checked && <button className="c2-primary" onClick={() => setChecked(true)}>Check my judgement</button>}
+        {ready && !verified && !checked && <button className="c2-primary" onClick={() => {
+          const result = gradeAiCode(practiceVariant, PRACTICE_SEED, { context: state.context, ship: state.ship!, expose: state.expose! })
+          saveRecap(ticket.variant, result.passed); setChecked(true)
+        }}>Check my judgement</button>}
         {ready && verified && !trial.receipt && <button className="c2-primary" disabled={busy || !online} onClick={() => void submit()}>{busy ? 'Grading…' : 'Submit for server grading'}</button>}
       </CodePair>
       {checks && <Verdict checks={checks} passed={g ? g.passed : record!.passed} practice={!verified}>
@@ -143,9 +153,17 @@ function CodeTrack() {
             const right = describe(behaviour(referenceCode(), id, PRACTICE_SEED)), wrong = describe(behaviour(trap, id, PRACTICE_SEED))
             return <li key={id}><span>{SCENARIO_LABEL[id]}</span><b className={right === wrong ? '' : 'os-bad'}>{right === wrong ? 'Same on both' : `Trap: ${wrong} · correct: ${right}`}</b></li> })}</ul>
         </details>}
+        {record?.replay && <section className="ai-replay" aria-label="Server replay">
+          <h3>{SCENARIO_LABEL[state.expose!]}</h3>
+          <dl className="c2-specs">
+            <div><dt>Copilot patch</dt><dd>{describe(record.replay.copilot)}</dd></div>
+            <div><dt>Expected behavior</dt><dd>{describe(record.replay.expected)}</dd></div>
+          </dl>
+        </section>}
         <div className="c2-actions">
           {!verified ? <button className="c2-secondary" onClick={() => { setPractice(freshCode); setChecked(false) }}>Try again</button>
-            : <><a className="c2-primary" href="#/capable-proof">Open signed receipts</a><button className="c2-secondary" disabled={busy} onClick={() => void start()}>Take another unseen trial</button></>}
+            : <><a className="c2-primary" href={demo ? '#/capable-proof?demo=pitch' : '#/capable-proof'}>Open signed receipts</a><button className="c2-secondary" disabled={busy || !online} onClick={() => void start()}>Take another unseen trial</button></>}
+          <a className="c2-secondary" href={`#/incident-reel?v=${ticket.variant}${demo ? '&demo=pitch' : ''}`}>Open mistake reel</a>
         </div>
       </Verdict>}
     </div>
@@ -249,11 +267,12 @@ function TradeTrack() {
 // ---------------------------------------------------------------- page
 export function AiPair() {
   const [track, setTrack] = useState<Track>(routeParam('track') === 'trade' ? 'trade' : 'code')
+  const demo = routeParam('demo') === 'pitch'
   return <div className="os ai">
     <header className="os-intro">
       <div>
-        <span className="os-tag live">AI Pair · in every lab</span>
-        <h1>Work with AI. Stay the one who’s right.</h1>
+        <span className="os-tag live">{demo ? 'CAPABLE X demo' : 'AI Pair'}</span>
+        <h1>{demo ? 'Aarav’s incident workspace' : 'Work with AI. Stay the one who’s right.'}</h1>
         <p>Vibe-coding gets you a demo. Production, and a live wire, need judgement. Here the assistant is fast, fluent and confident, and in every trial one of its calls is wrong. You are graded on what you tell it, whether you catch it, and how you prove it.</p>
       </div>
       <div className="c2-segment os-mode" aria-label="Track">
@@ -261,8 +280,9 @@ export function AiPair() {
         <button aria-pressed={track === 'trade'} onClick={() => setTrack('trade')}>Trades · electrical fault</button>
       </div>
     </header>
+    {demo && <nav aria-label="Demo views" className="os-chips"><a className="c2-secondary" href="#/demand?demo=pitch">Maya’s hiring console</a><a className="c2-secondary" href="#/capable-proof?demo=pitch">Signed receipts</a></nav>}
     <div className="ai-layout">
-      {track === 'code' ? <CodeTrack key="code" /> : <TradeTrack key="trade" />}
+      {track === 'code' ? <CodeTrack demo={demo} key="code" /> : <TradeTrack key="trade" />}
       <aside className="os-contract" aria-label="AI Pair rules and contract">
         <h2>The four rules</h2>
         <ol className="ai-rules">{AI_RULES.map((r) => <li key={r.title}><b>{r.title}</b><span>{r.text}</span></li>)}</ol>

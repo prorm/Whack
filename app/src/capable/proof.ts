@@ -1,5 +1,6 @@
 import type { Action, Measurement, Part } from './arena.ts'
 import type { Profile, SolarAnswer } from './solar.ts'
+import type { Summary } from '../os/codelab.ts'
 
 export type TrialKind = 'solar' | 'arena' | 'code' | 'data' | 'aicode' | 'aitrade'
 export type Ticket = { id: string | null; seed: number; version: number }
@@ -11,7 +12,8 @@ export type CodeRecord = Base & { kind: 'code'; variant: string; title: string; 
   contract: { visible: number; hidden: number; timeLimitMs: number; network: string } }
 export type DataRecord = Base & { kind: 'data'; variant: string; answer: { flagged: Record<string, string> }; missed: number; wrong: number; misreason: number; payable: number }
 type Brief = { passed: boolean; missing: string[]; leaked: string[]; noise: string[] }
-export type AiCodeRecord = Base & { kind: 'aicode'; variant: string; title: string; brief: Brief; ship: string; shipCorrect: boolean; expose: string; exposeCorrect: boolean; answer: unknown }
+export type AiCodeRecord = Base & { kind: 'aicode'; variant: string; title: string; brief: Brief; ship: string; shipCorrect: boolean; expose: string; exposeCorrect: boolean; answer: unknown;
+  replay?: { expected: Summary | null; copilot: Summary | null }; demoCase?: boolean }
 export type AiTradeRecord = Base & { kind: 'aitrade'; claim: string; fault: string; aiWasRight: boolean; brief: Brief; unsafeCorrect: boolean; claimTested: boolean; verdict: string; verdictCorrect: boolean; evidenced: boolean; measured: string[]; answer: unknown }
 export type Receipt = { record: ArenaRecord | SolarRecord | CodeRecord | DataRecord | AiCodeRecord | AiTradeRecord; signature: string; keyId: string }
 export type SharedProof = { receipt: Receipt; token: string; at: number }

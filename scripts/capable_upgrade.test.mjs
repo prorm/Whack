@@ -6,7 +6,9 @@ import { arenaPassed, faultFor, PARTS, replayArena, solveArena, supplyFor, TEST_
 import { FIELD_IDS, LABELS, gradeSolar, observedProfile, readProfile, sampleObservations, sanitizeObservations, solarVariant, voltage } from '../app/src/capable/solar.ts'
 import { verifySignature } from '../app/src/capable/proof.ts'
 import { cloudConfig, createGemini, makeBudget, readMedia } from './capable_gemini.mjs'
-import { capableUpgrade } from './capable_upgrade.mjs'
+import { capableUpgrade, runSandboxed } from './capable_upgrade.mjs'
+import { createNarration } from './capable_narration.mjs'
+import { referenceCode } from '../app/src/os/codelab.ts'
 import { CODE_CONTEXT, SCENARIOS, TRADE_CONTEXT, exposes, trapCode } from '../app/src/os/aipair.ts'
 
 test('server issues AI Pair trials without their seed and signs only what it re-graded', async () => {
@@ -26,6 +28,7 @@ test('server issues AI Pair trials without their seed and signs only what it re-
   assert.equal(receipt.record.passed, true)
   const [, key] = api.public('/api/capable/key')
   assert.equal(await verifySignature(receipt, key.publicKey), true)
+  assert.notDeepEqual(receipt.record.replay.expected, receipt.record.replay.copilot)
 
   const [, trade] = await api.handle('start', 'learner', { kind: 'aitrade' })
   assert.equal(trade.seed, 0)
@@ -39,6 +42,27 @@ test('server issues AI Pair trials without their seed and signs only what it re-
   const wrongPart = PARTS.find((p) => again.ticket.readings[p] !== null)
   const [, failed] = await api.handle('grade', 'learner', { id: again.id, answer: { context: tneed, unsafe: 0, measured: [wrongPart], verdict: wrongPart } })
   assert.equal(failed.record.passed, false)
+  db.close()
+})
+
+test('the fixed refund demo is labeled and the isolated CodeLab runner still checks six private cases', async () => {
+  const db = new DatabaseSync(':memory:')
+  const api = capableUpgrade(db, {})
+  const [, trial] = await api.handle('start', 'learner', { kind: 'aicode', demo: 'refund' })
+  assert.equal(trial.demoCase, true)
+  assert.equal(trial.ticket.variant, 'refund')
+  assert.ok(trial.ticket.suggestions.every(({ visible }) => visible.passed === visible.total))
+  const trap = trial.ticket.suggestions.find((suggestion) => suggestion.code === trapCode('refund'))
+  const [, receipt] = await api.handle('grade', 'learner', { id: trial.id, answer: {
+    context: CODE_CONTEXT.filter((card) => card.kind === 'need').map((card) => card.id),
+    ship: trap.slot === 'A' ? 'B' : 'A', expose: 'partial',
+  } })
+  assert.equal(receipt.record.demoCase, true)
+  assert.equal(receipt.record.passed, true)
+  assert.equal(receipt.record.replay.expected.statuses.at(-1), 422)
+  const checks = await runSandboxed(referenceCode(), 'refund', 1234)
+  assert.equal(checks?.filter((check) => check.hidden).length, 6)
+  assert.ok(checks.every((check) => check.pass))
   db.close()
 })
 
@@ -132,6 +156,49 @@ test('server binds a trial to its device and signs only what it replayed', async
   assert.notEqual(second.token, first.token)
   assert.equal(api.public(`/api/capable/public/${first.token}`)[0], 410)
   assert.equal(api.public(`/api/capable/public/${second.token}`)[0], 200)
+  db.close()
+})
+
+test('Carbon compiler rejects malformed lists and maps only quoted, allowlisted evidence', async () => {
+  const db = new DatabaseSync(':memory:')
+  const responses = [
+    { capabilities: [null, { id: 'containers', evidence: 'Docker' }, { id: 'containers', evidence: 'Docker' },
+      { id: 'git', evidence: 'a fabricated quote' }, { id: 'invented', evidence: 'Docker' }], tasks: ['Ship in Docker'], unmapped: [] },
+    { capabilities: [], tasks: 'wrong shape', unmapped: [] },
+  ]
+  const gemini = createGemini({ config: cloudConfig({ CAPABLE_VERTEX_API_KEY: 'test' }), budget: makeBudget(db, .5),
+    fetcher: async (url) => {
+      assert.match(url, /gemini-4-carbon:generateContent$/)
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(responses.shift()) }] } }] })
+    },
+  })
+  assert.deepEqual((await gemini.compile('Ship in Docker and use Git.', ['containers', 'git'])).capabilities, [{ id: 'containers', evidence: 'Docker' }])
+  await assert.rejects(gemini.compile('Ship in Docker.', ['containers']), /invalid proposal/)
+  db.close()
+})
+
+test('ElevenLabs narration only uses authored scripts, caches concurrent requests and enforces the cap', async () => {
+  const db = new DatabaseSync(':memory:')
+  let count = 0
+  const narrate = createNarration(db, { env: { ELEVENLABS_API_KEY: 'test-only', CAPABLE_ELEVENLABS_MAX_CHARS: '500' },
+    fetcher: async (url, request) => {
+      count++
+      assert.match(url, /^https:\/\/api\.elevenlabs\.io\/.*\/with-timestamps/)
+      assert.equal(request.headers['xi-api-key'], 'test-only')
+      const { text, model_id } = JSON.parse(request.body)
+      assert.match(text, /visible checks/)
+      assert.equal(model_id, 'eleven_flash_v2_5')
+      return Response.json({ audio_base64: 'SUQz', alignment: { characters: ['O', 'K'], character_start_times_seconds: [0, .1], character_end_times_seconds: [.1, .2] } })
+    },
+  })
+  const request = { variant: 'refund', lang: 'en', text: 'ignored learner text' }
+  const first = await Promise.all([narrate(request), narrate(request)])
+  assert.equal(count, 1)
+  assert.deepEqual(first[0].words, [{ text: 'OK', start: 0, end: .2 }])
+  assert.equal((await narrate(request)).cached, true)
+  await assert.rejects(narrate({ ...request, lang: 'kn' }), /budget is exhausted/)
+  await assert.rejects(narrate({ variant: '__proto__', lang: 'en' }), /supported incident/)
+  assert.equal(count, 1)
   db.close()
 })
 

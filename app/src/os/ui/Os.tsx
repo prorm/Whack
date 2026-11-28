@@ -1,15 +1,16 @@
 // The capability layer's screens: Career GPS, Demand Intelligence (organization seat), the Opportunity
 // Exchange and the capability summary on the Proof Passport. Every organization and opportunity is DEMO.
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useDelivery } from '../../Chrome'
-import { capableRequest, errorText } from '../../capable/client'
+import { capableRequest, errorText, useLocal, type ProofItem } from '../../capable/client'
 import { routeParam } from '../../router'
 import { blueprint, compileRequirement, diffBlueprint, fullText, simulationMatch, type Requirement } from '../compiler'
-import { stateOf, type EvidenceMap } from '../evidence'
+import { RECEIPT_COVERS, evidenceFrom, stateOf, type EvidenceMap } from '../evidence'
 import { CHANGE_PRESET, CLUSTERS, COMMITMENT, coverage, opportunitiesFrom, type CoverState, type Opportunity } from '../market'
 import { INTENTS, planPath, unlocks, type Intent, type StepState } from '../path'
 import { CAP, DOMAIN_LABEL, LABS, closure } from '../taxonomy'
 import { useEvidence, useOs, useReceipts } from '../store'
+import { CapabilityGraph } from './CapabilityGraph'
 
 const STEP: Record<StepState, { label: string; cls: string }> = {
   proven: { label: 'Proven · skip', cls: 'ok' }, prove: { label: 'Prove directly', cls: 'go' }, learn: { label: 'Learn, then prove', cls: 'todo' },
@@ -25,6 +26,7 @@ const proveHref = (id: string) => {
   return p.kind === 'codelab' ? '#/codelab' : p.kind === 'datalab' ? '#/datalab' : p.kind === 'arena' ? '#/capable' : p.kind === 'flux' && p.flux ? `#/sp-assess?c=${p.flux}` : null
 }
 const name = (id: string) => CAP[id]?.title ?? id
+const organizationName = (label: string) => label.trim().replace(/\s*\(demo\)$/i, '')
 
 // ---------------------------------------------------------------- Career GPS
 export function Gps() {
@@ -134,18 +136,23 @@ export function Demand() {
   const os = useOs()
   const ev = useEvidence()
   const { online } = useDelivery()
+  const demo = routeParam('demo') === 'pitch'
+  const sharedProof = useReceipts().filter(({ token, receipt }) => token && receipt.record.passed)
+  const graphEvidence = demo ? evidenceFrom(() => ({ state: 'not_started' }), sharedProof.map(({ receipt }) => receipt.record)) : ev
   const [org, setOrg] = useState('Your organization (DEMO)')
   const [role, setRole] = useState('Junior engineer')
-  const [text, setText] = useState(EXAMPLES[0].text)
+  const key = demo ? 'capable:os:pitch' : 'capable:os:draft'
+  const [text, setText] = useLocal(`${key}:description`, demo ? `${EXAMPLES[0].text} Use Git and a coding assistant. Follow data privacy rules.` : EXAMPLES[0].text)
+  const [baseline, setBaseline] = useLocal(`${key}:baseline`, text)
   const [cluster, setCluster] = useState('backend')
   const [ai, setAi] = useState<AiProposal | null>(null)
   const [aiNote, setAiNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const { compiled, ms } = useMemo(() => {
-    const t0 = performance.now()
-    const out = compileRequirement(text)
-    return { compiled: out, ms: Math.max(0.1, performance.now() - t0) }
-  }, [text])
+  const draftVersion = useRef(0)
+  const compiled = useMemo(() => compileRequirement(text), [text])
+  const beforeDraft = useMemo(() => closure(compileRequirement(baseline).matched.map((match) => match.id)), [baseline])
+  const draftGraph = closure(compiled.matched.map((match) => match.id))
+  const removedDraft = beforeDraft.filter((id) => !draftGraph.includes(id))
   const sims = simulationMatch(compiled.matched.map((m) => m.id))
   const clusterReqs = os.reqs.filter((r) => r.cluster === cluster)
   const bp = blueprint(clusterReqs)
@@ -153,6 +160,7 @@ export function Demand() {
   const before = blueprint(clusterReqs.map((r) => ({ ...r, change: undefined })))
   const diff = diffBlueprint(before, bp)
   const all = blueprint(os.reqs)
+  const orgCount = new Set(os.reqs.map((r) => r.orgId)).size
   const opps = opportunitiesFrom(os.reqs)
   const pending = Object.entries(all.demand).filter(([id]) => CAP[id].proof.kind === 'pending').sort((a, b) => b[1] - a[1])
   const similar = useMemo(() => {
@@ -166,21 +174,40 @@ export function Demand() {
   }, [os.reqs])
 
   async function askAi() {
+    const version = draftVersion.current
     setBusy(true); setAiNote(''); setAi(null)
-    try { setAi(await capableRequest<AiProposal>('compile', { text })) }
-    catch (e) { setAiNote(`${errorText(e)} The deterministic result above is unaffected.`) } finally { setBusy(false) }
+    try {
+      const proposal = await capableRequest<AiProposal>('compile', { text })
+      if (version === draftVersion.current) setAi(proposal)
+    } catch (e) {
+      if (version === draftVersion.current) setAiNote(`${errorText(e)} The deterministic pathway is available below.`)
+    } finally { setBusy(false) }
+  }
+  function edit(next: string) {
+    draftVersion.current++
+    setText(next); setAi(null); setAiNote('')
   }
   function publish() {
-    const id = `r-${Date.now().toString(36)}`
-    os.publish({ id, orgId: id, org: org.includes('DEMO') ? org : `${org} (DEMO)`, role, text, cluster: 'custom', at: Date.now() })
+    const label = organizationName(org)
+    const roleName = role.trim()
+    if (!label || !roleName) return
+    const existing = os.reqs.find((req) => organizationName(req.org).toLowerCase() === label.toLowerCase())
+    const previous = os.s.added.find((req) => req.orgId === existing?.orgId && req.cluster === cluster && req.role.toLowerCase() === roleName.toLowerCase())
+    const id = previous?.id ?? `r-${crypto.randomUUID()}`
+    os.publish({ id, orgId: existing?.orgId ?? id, org: `${label} (DEMO)`, role: roleName, text, cluster, at: Date.now() })
   }
   const detMatched = new Set(compiled.matched.map((m) => m.id))
 
   return <div className="os">
     <header className="os-intro"><div>
-      <h1>Describe the work. CAPABLE builds the pathway.</h1>
+      <h1>{demo ? 'Maya’s hiring console' : 'Describe the work. CAPABLE builds the pathway.'}</h1>
       <p>Paste a job description, an SOP or a problem your new hires must solve. The Work Compiler maps it to a shared capability graph, finds the prerequisites nobody wrote down, and shows which simulations can test it. Everything here runs on this device and is labelled DEMO.</p>
     </div></header>
+    {demo && <nav className="os-chips" aria-label="Demo views">
+      <a className="c2-secondary" href="#/ailab?demo=pitch">Aarav’s incident workspace</a>
+      <button className="c2-secondary" onClick={() => document.getElementById('maya-proof')?.scrollIntoView()}>Jump to proof matrix</button>
+      <a className="c2-secondary" href="/verify">Verify a receipt</a>
+    </nav>}
 
     <section className="os-compiler" aria-label="Work Compiler">
       <div className="os-compiler-in">
@@ -188,16 +215,19 @@ export function Demand() {
           <label className="c2-field"><span>Organization</span><input value={org} onChange={(e) => setOrg(e.target.value)} /></label>
           <label className="c2-field"><span>Role</span><input value={role} onChange={(e) => setRole(e.target.value)} /></label>
         </div>
-        <label className="c2-field"><span>What must this person be able to do?</span><textarea rows={5} value={text} onChange={(e) => { setText(e.target.value); setAi(null) }} /></label>
-        <div className="os-chips">{EXAMPLES.map((x) => <button key={x.label} className="os-pick" aria-pressed={text === x.text} onClick={() => { setText(x.text); setAi(null) }}>{x.label}</button>)}</div>
+        <label className="c2-field"><span>Pathway</span><select value={cluster} onChange={(e) => setCluster(e.target.value)}>
+          {CLUSTERS.map((pathway) => <option key={pathway.id} value={pathway.id}>{pathway.title}</option>)}
+        </select></label>
+        <label className="c2-field"><span>What must this person be able to do?</span><textarea rows={5} value={text} onChange={(e) => edit(e.target.value)} /></label>
+        <div className="os-chips">{EXAMPLES.map((x) => <button key={x.label} className="os-pick" aria-pressed={text === x.text} onClick={() => { edit(x.text); setBaseline(x.text) }}>{x.label}</button>)}</div>
         <div className="c2-actions">
-          <button className="c2-primary" disabled={!compiled.matched.length} onClick={publish}>Publish to the demand graph</button>
-          <button className="c2-secondary" disabled={busy || !online || !text.trim()} onClick={() => void askAi()}>{busy ? 'Asking Gemini…' : 'Ask AI for a second opinion'}</button>
+          <button className="c2-primary" disabled={!compiled.matched.length || !organizationName(org) || !role.trim()} onClick={publish}>Publish to the demand graph</button>
+          <button className="c2-secondary" disabled={busy || !online || !text.trim() || text.length > 1500} onClick={() => void askAi()}>{busy ? 'Asking Gemini…' : 'Ask AI for a second opinion'}</button>
         </div>
         {aiNote && <p className="c2-small" role="status">{aiNote}</p>}
       </div>
       <div className="os-compiler-out" aria-live="polite">
-        <p className="os-fine">Compiled on this device in {ms.toFixed(1)} ms · deterministic · graph of {Object.keys(CAP).length} capabilities</p>
+        <p className="os-fine">Compiled on this device · {Object.keys(CAP).length} capabilities in the registry</p>
         <h3>Tasks</h3>
         {compiled.tasks.length ? <ol className="os-tasks">{compiled.tasks.map((t) => <li key={t}>{t}</li>)}</ol> : <p className="os-muted">No task sentences yet. Describe what the person does.</p>}
         <h3>Capabilities</h3>
@@ -213,10 +243,24 @@ export function Demand() {
           return <li key={lab} className={meta.status}><b>{lab}</b><span>{meta.status === 'live' ? 'Live' : 'Planned · proof awaiting validation'}</span><small>{ids.map(name).join(', ')}</small></li>
         })}{sims.unhosted.length > 0 && <li className="planned"><b>No environment yet</b><span>Awaiting validation</span><small>{sims.unhosted.map(name).join(', ')}</small></li>}</ul>
         {ai && <div className="os-ai"><h3>AI proposal · {ai.model} · awaiting human validation</h3>
+          {ai.tasks.length > 0 && <ul>{ai.tasks.map((task, index) => <li key={index}>{task}</li>)}</ul>}
           <div className="os-chips">{ai.capabilities.map((c) => <span key={c.id} className={`os-cap ${detMatched.has(c.id) ? '' : 'ai'}`} title={c.evidence}><b>{name(c.id)}</b><small>{detMatched.has(c.id) ? 'agrees' : 'AI only'}</small></span>)}</div>
           {ai.unmapped.length > 0 && <p className="c2-small">AI also flagged: {ai.unmapped.join(', ')}</p>}
           <p className="c2-small">The AI may only choose capabilities that exist in the graph. Its picks never award evidence or change a pathway until a reviewer accepts them.</p></div>}
       </div>
+    </section>
+
+    <section className="os-panel" aria-labelledby="draft-graph">
+      <div className="os-path-head"><div><h2 id="draft-graph">Live capability graph</h2>
+        <p className="os-muted">Shows the prerequisites and changes for the current description.</p></div>
+        <div className="c2-actions">
+          <button className="c2-secondary" disabled={text === baseline} onClick={() => setBaseline(text)}>Use draft as baseline</button>
+          <button className="c2-primary" disabled={draftGraph.includes('containers') && draftGraph.includes('ci-cd')}
+            onClick={() => { setBaseline(text); edit(`${text.trimEnd()}\n${CHANGE_PRESET.text}`) }}>Add Docker + CI/CD</button>
+        </div>
+      </div>
+      <CapabilityGraph ordered={draftGraph} before={beforeDraft} evidence={graphEvidence} />
+      {removedDraft.length > 0 && <p className="os-fine">Removed from this requirement: {removedDraft.map(name).join(', ')}.</p>}
     </section>
 
     <section className="os-panel" aria-labelledby="bp-h">
@@ -238,16 +282,16 @@ export function Demand() {
         {!changed ? <><div><b>The industry changes.</b><span>KiranaCart now needs interns to ship with Docker and CI/CD.</span></div>
           <button className="c2-primary" onClick={() => os.change(CHANGE_PRESET.reqId, CHANGE_PRESET.text)}>Apply KiranaCart’s new requirement</button></>
           : <><div><b>Requirement changed: +{diff.added.map(name).join(', +')}</b>
-            <span>Only these are new. Every capability a learner already proved still counts: {bp.ordered.filter((id) => stateOf(ev, id) === 'evidenced').length} of {bp.ordered.length} are evidenced on this device.</span></div>
+            <span>{bp.ordered.filter((id) => stateOf(graphEvidence, id) === 'evidenced').length} of {bp.ordered.length} capabilities have evidence.</span></div>
             <button className="c2-secondary" onClick={() => os.change(CHANGE_PRESET.reqId, null)}>Undo the change</button></>}
       </div>}
     </section>
 
     <section className="os-grid2">
       <div className="os-panel"><h2>Demand graph</h2>
-        <p className="os-muted">{os.reqs.length} requirements from {new Set(os.reqs.map((r) => r.orgId)).size} organizations.</p>
+        <p className="os-muted">{os.reqs.length} requirements from {orgCount} organizations.</p>
         <ol className="os-rank">{Object.entries(all.demand).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id, n]) =>
-          <li key={id}><b>{name(id)}</b><span>{n}</span><i style={{ width: `${(n / os.reqs.length) * 100}%` }} /></li>)}</ol>
+          <li key={id}><b>{name(id)}</b><span>{n}</span><i style={{ width: `${(n / orgCount) * 100}%` }} /></li>)}</ol>
       </div>
       <div className="os-panel"><h2>What the graph tells you</h2>
         <h3>Employers with near-identical needs</h3>
@@ -257,8 +301,22 @@ export function Demand() {
       </div>
     </section>
 
+    {demo && <MayaProof ids={draftGraph} items={sharedProof} />}
     <Candidates opps={opps} ev={ev} />
   </div>
+}
+
+function MayaProof({ ids, items }: { ids: string[]; items: ProofItem[] }) {
+  return <section className="os-panel" id="maya-proof" aria-labelledby="maya-heading">
+    <h2 id="maya-heading">Aarav’s shared proof · DEMO</h2>
+    {items.length === 0 && <p className="os-fine">Create a share link from <a href="#/capable-proof">Signed receipts</a> to show a verified work sample here.</p>}
+    <ul className="os-rows">{ids.map((id) => {
+      const match = items.find(({ receipt }) => RECEIPT_COVERS[receipt.record.kind]?.includes(id) ||
+        (id === 'payments-idempotency' && receipt.record.kind === 'code' && receipt.record.variant === 'duplicate'))
+      return <li key={id}><b>{name(id)}</b>{match ? <a className="os-link" href={`/verify?t=${match.token}`} target="_blank" rel="noreferrer">Inspect signed evidence</a>
+        : <span className={`os-state ${CAP[id].proof.kind === 'pending' ? 'wait' : 'todo'}`}>{CAP[id].proof.kind === 'pending' ? 'Awaiting validation' : 'No shared receipt'}</span>}</li>
+    })}</ul>
+  </section>
 }
 
 function Candidates({ opps, ev }: { opps: Opportunity[]; ev: EvidenceMap }) {

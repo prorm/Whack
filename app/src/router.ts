@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 export type CapableRoute = 'capable' | 'capable-forge' | 'capable-scars' | 'capable-proof' | 'capable-public'
-export type OsRoute = 'gps' | 'demand' | 'codelab' | 'datalab' | 'ailab' | 'exchange'
+export type OsRoute = 'gps' | 'demand' | 'codelab' | 'datalab' | 'ailab' | 'exchange' | 'incident-reel'
 
 export type Route = CapableRoute | OsRoute | 'home' | 'flux-solar' | 'flux-pay' | 'flux-reels' | 'flux-ev' | 'flux-studio' | 'flux-queue' | 'fl-course' | 'fl-lesson' | 'fl-project' | 'sp-jobs' | 'sp-job' | 'sp-assess' | 'sp-passport' | 'sp-employer' | 'sp-teach' | 'sp-view'
-const ROUTES: Route[] = ['gps', 'demand', 'codelab', 'datalab', 'ailab', 'exchange', 'capable', 'capable-forge', 'capable-scars', 'capable-proof', 'capable-public', 'home', 'flux-solar', 'flux-pay', 'flux-reels', 'flux-ev', 'flux-studio', 'flux-queue', 'fl-course', 'fl-lesson', 'fl-project', 'sp-jobs', 'sp-job', 'sp-assess', 'sp-passport', 'sp-employer', 'sp-teach', 'sp-view']
+const ROUTES: Route[] = ['gps', 'demand', 'codelab', 'datalab', 'ailab', 'exchange', 'incident-reel', 'capable', 'capable-forge', 'capable-scars', 'capable-proof', 'capable-public', 'home', 'flux-solar', 'flux-pay', 'flux-reels', 'flux-ev', 'flux-studio', 'flux-queue', 'fl-course', 'fl-lesson', 'fl-project', 'sp-jobs', 'sp-job', 'sp-assess', 'sp-passport', 'sp-employer', 'sp-teach', 'sp-view']
 
 function parse(): Route {
   const r = location.hash.replace(/^#\/?/, '').split('?')[0] as Route
+  if (!r && location.pathname === '/verify') return 'capable-public'
   return ROUTES.includes(r) ? r : 'home'
 }
 
@@ -15,7 +16,8 @@ export function go(r: Route, params?: Record<string, string>) {
 }
 
 export function routeParam(name: string) {
-  return new URLSearchParams(location.hash.split('?')[1]).get(name)
+  return new URLSearchParams(location.hash.split('?')[1]).get(name) ??
+    (location.pathname === '/verify' && !location.hash ? new URLSearchParams(location.search).get(name) : null)
 }
 
 export function useRoute(): Route {

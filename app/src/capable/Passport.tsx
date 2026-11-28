@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useDelivery } from '../Chrome'
-import { routeParam } from '../router'
+import { go, routeParam } from '../router'
+import { SCENARIO_LABEL, type ScenarioId } from '../os/aipair'
+import { setReceipts, setReceiptShare } from '../os/store'
 import { PART_LABEL, TERMINAL_LABEL, type Measurement } from './arena'
 import { capableRequest, errorText, RECORDS_KEY, useLocal, type ProofItem } from './client'
 import { verifySignature, type Receipt, type SharedProof } from './proof'
 
 type Issuer = { publicKey: string; keyId: string }
+const TOKEN = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 const titleOf = (record: Receipt['record']) => record.kind === 'aicode' ? `AI Pair · CodeLab · ${record.title}` : record.kind === 'aitrade' ? 'AI Pair · TradeLab · AI-assisted fault diagnosis (simulation)' : record.kind === 'arena' ? 'TradeLab · Simulated electrical practical' : record.kind === 'code' ? `CodeLab · ${record.title}` : record.kind === 'data' ? 'DataLab · Settlement reconciliation' : 'TradeLab · Counterfactual solar work order'
 const linkOf = (token: string) => `${location.origin}${location.pathname}#/capable-public?t=${token}`
 const measure = (m: Measurement) => m.result === 'blocked' ? 'Blocked' : m.value === null ? 'OL' : `${m.value} ${m.mode === 'ac' ? 'V AC' : 'Ω'}`
@@ -33,8 +36,14 @@ function Record({ receipt, issuer }: { receipt: Receipt; issuer: Issuer | null }
         <ul className="c2-measure-list">{record.tests.map((t) => <li key={t.name}><span>{t.hidden ? 'Hidden · ' : ''}{t.name}</span><b>{t.pass ? 'Pass' : 'Fail'}</b></li>)}</ul>
         <pre className="os-pre">{record.code}</pre>{record.report && <p className="c2-small">Report: {record.report}</p>}
       </details>
-    </> : record.kind === 'aicode' ? <dl className="c2-specs"><div><dt>Brief</dt><dd>{record.brief.leaked.length ? 'Leaked sensitive data' : record.brief.missing.length ? 'Missing evidence' : 'Evidence only'}</dd></div>
-      <div><dt>Copilot patch</dt><dd>{record.shipCorrect ? 'Shipped the correct one' : 'Shipped the trap'}</dd></div><div><dt>Proof test</dt><dd>{record.exposeCorrect ? 'Exposes the trap' : 'Proves nothing'}</dd></div><div><dt>AI in grading</dt><dd>None</dd></div></dl>
+    </> : record.kind === 'aicode' ? <>
+      <dl className="c2-specs"><div><dt>Brief</dt><dd>{record.brief.leaked.length ? 'Selected sensitive data' : record.brief.missing.length ? 'Missing evidence' : 'Evidence only'}</dd></div>
+        <div><dt>Copilot patch</dt><dd>{record.shipCorrect ? 'Shipped the correct one' : 'Shipped the trap'}</dd></div><div><dt>Proof test</dt><dd>{record.exposeCorrect ? 'Exposes the trap' : 'Regression undetected'}</dd></div><div><dt>Case</dt><dd>{record.demoCase ? 'Refund demo' : 'Unseen trial'}</dd></div></dl>
+      {record.replay && <details><summary>Inspect signed test evidence</summary>
+        <p>{SCENARIO_LABEL[record.expose as ScenarioId]}</p>
+        <pre className="os-pre">{JSON.stringify(record.replay, null, 2)}</pre>
+      </details>}
+    </>
     : record.kind === 'aitrade' ? <dl className="c2-specs"><div><dt>Assistant’s call</dt><dd>{PART_LABEL[record.claim as keyof typeof PART_LABEL]} · {record.aiWasRight ? 'right' : 'wrong'}</dd></div>
       <div><dt>Unsafe step</dt><dd>{record.unsafeCorrect ? 'Caught' : 'Missed'}</dd></div><div><dt>Claim tested</dt><dd>{record.claimTested ? 'Measured first' : 'Not measured'}</dd></div><div><dt>Verdict</dt><dd>{record.verdictCorrect && record.evidenced ? 'Correct, with a reading' : 'Incorrect or unmeasured'}</dd></div></dl>
     : record.kind === 'data' ? <dl className="c2-specs"><div><dt>Rows flagged</dt><dd>{Object.keys(record.answer.flagged).length}</dd></div>
@@ -85,21 +94,26 @@ export function Passport2() {
   const [issuer, setIssuer] = useLocal<Issuer | null>('capable:v2:issuer', null)
   const [message, setMessage] = useState('')
   const { online } = useDelivery()
+  const demo = routeParam('demo') === 'pitch'
   useEffect(() => {
     if (!online) return
     let active = true
-    void capableRequest<{ records: ProofItem[] }>('records', {}).then((result) => { if (active) { setItems(result.records); setMessage('') } }, (error) => { if (active) setMessage(errorText(error)) })
+    void capableRequest<{ records: ProofItem[] }>('records', {}).then((result) => { if (active) { setItems(result.records); setReceipts(result.records); setMessage('') } }, (error) => { if (active) setMessage(errorText(error)) })
     void fetch('/api/capable/key').then((response) => response.ok ? response.json() : null).then((key) => { if (active && key?.publicKey) setIssuer(key) }, () => {})
     return () => { active = false }
   }, [online, setItems, setIssuer])
   const passedSolar = items.some(({ receipt: { record } }) => record.kind === 'solar' && record.passed)
   return <>
     <div className="c2-intro"><div><h1>Signed lab receipts</h1><p>Inspect your signed work samples and decide which ones to share.</p></div></div>
+    {demo && <div className="c2-actions"><a className="c2-secondary" href="#/demand?demo=pitch">Maya’s hiring console</a></div>}
     {message && <p className="c2-notice" role="status">{message}</p>}
     <div className="c2-records">
       {!items.length && <section className="c2-review"><h2>Start a verified trial</h2><p>Finish a server-issued assessment to earn a receipt here. A preloaded trial can be completed offline, then verified when you reconnect.</p><div className="c2-actions"><a href="#/capable" className="c2-primary">Open Practical Arena</a><a href="#/capable-forge" className="c2-secondary">Open Solar Forge</a></div></section>}
       {items.map((item) => <section className="c2-review" key={item.receipt.record.id}><Record receipt={item.receipt} issuer={issuer} />
-        {item.receipt.record.passed && <Share item={item} onShare={(token) => setItems((current) => current.map((entry) => entry.receipt.record.id === item.receipt.record.id ? { ...entry, token } : entry))} />}</section>)}
+        {item.receipt.record.passed && <Share item={item} onShare={(token) => {
+          setReceiptShare(item.receipt.record.id, token)
+          setItems((current) => current.map((entry) => entry.receipt.record.id === item.receipt.record.id ? { ...entry, token } : entry))
+        }} />}</section>)}
     </div>
     <section className="c2-opportunity"><div className="c2-section-heading"><h2>Solar installation apprentice</h2><span className="c2-small">Demo opportunity</span></div>
       <dl className="c2-specs"><div><dt>Cold-morning string sizing</dt><dd>{passedSolar ? 'Demonstrated in simulation' : 'Evidence pending'}</dd></div><div><dt>Remaining role requirements</dt><dd>See the role’s competency checklist</dd></div><div><dt>Site electrical safety</dt><dd>Supervisor check in person</dd></div></dl>
@@ -110,10 +124,12 @@ export function Passport2() {
 
 export function PublicProof2() {
   const token = routeParam('t') ?? ''
+  const [input, setInput] = useState(token)
+  const [inputError, setInputError] = useState('')
   const [shared, setShared] = useState<SharedProof | null>(null)
   const [issuer, setIssuer] = useState<Issuer | null>(null)
-  const validToken = /^[a-f0-9-]{36}$/.test(token)
-  const [state, setState] = useState(validToken ? 'Checking the share link…' : 'Invalid proof link.')
+  const validToken = TOKEN.test(token)
+  const [state, setState] = useState(validToken ? 'Checking the share link…' : token ? 'Invalid proof link.' : '')
   useEffect(() => {
     let active = true
     if (!validToken) return
@@ -127,8 +143,27 @@ export function PublicProof2() {
     }).catch((error) => { if (active) setState(errorText(error)) })
     return () => { active = false }
   }, [token, validToken])
+  function verifyInput(value: string) {
+    let next = value.trim()
+    if (!TOKEN.test(next)) {
+      try {
+        const url = new URL(next, location.origin)
+        next = url.searchParams.get('t') ?? new URLSearchParams(url.hash.split('?')[1]).get('t') ?? ''
+      } catch { next = '' }
+    }
+    if (!TOKEN.test(next)) { setInputError('Paste the share link or its full verification token.'); return }
+    setInputError(''); go('capable-public', { t: next.toLowerCase() })
+  }
+
   return <><div className="c2-intro"><div><h1>Verify CAPABLE proof</h1><p>Server-graded simulation evidence shared by the learner.</p></div></div>
+    <form className="c2-review" onSubmit={(event) => { event.preventDefault(); verifyInput(input) }}>
+      <label className="c2-field"><span>Share link or verification token</span><input value={input} onChange={(event) => setInput(event.target.value)} required /></label>
+      <div className="c2-actions"><button className="c2-primary" type="submit">Verify receipt</button></div>
+      {inputError && <p role="alert">{inputError}</p>}
+    </form>
     {state && <p className="c2-notice" role="status">{state}</p>}
-    {shared && <section className="c2-review c2-public-proof"><Record receipt={shared.receipt} issuer={issuer} /><p>Real-world electrical work requires an in-person supervised assessment.</p></section>}
+    {shared && <section className="c2-review c2-public-proof"><Record receipt={shared.receipt} issuer={issuer} />
+      {['arena', 'solar', 'aitrade'].includes(shared.receipt.record.kind) && <p>Real-world electrical work requires an in-person supervised assessment.</p>}
+    </section>}
   </>
 }

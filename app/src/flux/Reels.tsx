@@ -16,6 +16,7 @@ import { E, N, SCENES, type SceneId } from './motion/scenes'
 import { rankForGoal, type Slot } from './goal'
 import { allJobs, usePassport } from './passportStore'
 import { byId, type CompetencyId } from './skills'
+import { readRecaps } from '../os/recapStore'
 
 const { panel: P, inverter: INV, site: SITE } = HOME
 type Opt = { t: string; ok?: boolean }
@@ -376,6 +377,7 @@ function ProofSlot({ competency, why, goal }: { competency: CompetencyId; why: s
 }
 
 export function Reels() {
+  const [hasIncidentRecaps] = useState(() => readRecaps().length > 0)
   const { s, now, grade, warp, sessionId } = useFlux()
   const { scars } = useScars()
   const pp = usePassport()
@@ -412,6 +414,7 @@ export function Reels() {
         {job ? <a className="sp-goalchip" href={`#/sp-job?id=${encodeURIComponent(job.id)}`} aria-label={`Goal: ${job.title}. ${gaps - left} of ${gaps} skills proven.`}>
           <span>🎯 {job.title}</span><b>{gaps - left}/{gaps} proven</b></a>
           : <div className="fx-tracks" role="group" aria-label="Track">{(['all', 'solar', 'pay'] as const).map((t) => <button key={t} aria-pressed={track === t} onClick={() => { setTrack(t); box.current?.scrollTo(0, 0) }}>{t === 'all' ? 'All' : t === 'solar' ? '⚡ Trades' : '₹ Tech'}</button>)}</div>}
+        {hasIncidentRecaps && !job && <a className="sp-goalchip" href="#/incident-reel">Incident reels</a>}
         <span className={`fx-combo ${combo >= 3 ? 'hot' : ''}`} aria-label={`Streak ${combo}`}>🔥{combo}</span>
         <button onClick={() => setPaused(!paused)} aria-label={paused ? 'Resume' : 'Pause'} aria-pressed={paused}>{paused ? '▶' : '⏸'}</button>
         <button onClick={() => setMuted(!muted)} aria-label={muted ? 'Sound on' : 'Mute'}>{muted ? '🔇' : '🔊'}</button>

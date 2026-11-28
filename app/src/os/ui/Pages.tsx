@@ -4,6 +4,7 @@ import { LAB_NAV, ORG_NAV, Shell, SubNav } from '../../sp/Sp'
 import { AiPair } from './AiPair'
 import { CodeLab, DataLab } from './Labs'
 import { Demand, Exchange, Gps } from './Os'
+import { Recap } from './Recap'
 import '../../capable/capable.css'
 import './os.css'
 
@@ -12,6 +13,7 @@ const pages: Record<OsRoute, { tab: string; light?: boolean; nav?: [string, { ro
   codelab: { tab: 'learn', nav: ['Practical labs', LAB_NAV], Page: CodeLab },
   datalab: { tab: 'learn', nav: ['Practical labs', LAB_NAV], Page: DataLab },
   ailab: { tab: 'learn', nav: ['Practical labs', LAB_NAV], Page: AiPair },
+  'incident-reel': { tab: 'revise', Page: Recap },
   exchange: { tab: 'jobs', Page: Exchange },
   demand: { tab: '', light: true, nav: ['Organization', ORG_NAV], Page: Demand },
 }

@@ -7,6 +7,8 @@ import { evidenceFrom } from './evidence.ts'
 import { planPath, unlocks } from './path.ts'
 import { CODE_VERSION, PRACTICE_VARIANT, VARIANTS, VERIFIED_VARIANTS, runSuite, starterCode, testCases, verifiedVariant, type VariantId } from './codelab.ts'
 import { DATA_VARIANTS, gradeData, ledgerFor, solveData } from './datalab.ts'
+import { DAY } from '../flux/memory.ts'
+import { recall } from './recall.ts'
 
 const none = () => ({ state: 'not_started' as const })
 
@@ -28,6 +30,20 @@ test('compiler: the backend employers normalise to one shared foundation with em
   for (const id of ['programming', 'http-apis', 'api-debugging', 'incident-response', 'log-analysis']) assert.ok(b.shared.includes(id), `shared ${id}`)
   assert.deepEqual(b.branches.find((x) => x.req.orgId === 'kiranacart')?.ids, ['git'])
   assert.ok(b.branches.find((x) => x.req.orgId === 'metroledger')!.ids.includes('reconciliation'))
+  const one = SEED_REQUIREMENTS[0]
+  const sameEmployer = blueprint([one, { ...one, id: 'another-opening' }])
+  assert.equal(sameEmployer.demand['api-debugging'], 1)
+  assert.ok(!sameEmployer.shared.includes('api-debugging'))
+})
+
+test('incident recall extends a remembered rule and brings a missed rule back the next day', () => {
+  const first = recall(undefined, true, 0)
+  const next = recall(first, true, 2 * DAY)
+  const lapse = recall(next, false, next.dueAt)
+  assert.ok(next.stability > first.stability)
+  assert.ok(lapse.stability < next.stability)
+  assert.equal(lapse.dueAt - lapse.lastAt, DAY)
+  assert.ok(lapse.difficulty >= next.difficulty)
 })
 
 test('compiler: unknown tools are flagged for validation, never mapped by guesswork', () => {

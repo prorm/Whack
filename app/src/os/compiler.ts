@@ -76,8 +76,12 @@ export const fullText = (r: Requirement) => r.change ? `${r.text} ${r.change}` :
 
 export function blueprint(reqs: Requirement[]): Blueprint {
   const compiled = reqs.map((req) => ({ req, ids: compileRequirement(fullText(req)).matched.map((m) => m.id) }))
-  const demand: Record<string, number> = {}
-  compiled.forEach(({ ids }) => ids.forEach((id) => { demand[id] = (demand[id] ?? 0) + 1 }))
+  const orgsByCapability = new Map<string, Set<string>>()
+  compiled.forEach(({ req, ids }) => ids.forEach((id) => {
+    if (!orgsByCapability.has(id)) orgsByCapability.set(id, new Set())
+    orgsByCapability.get(id)!.add(req.orgId)
+  }))
+  const demand = Object.fromEntries([...orgsByCapability].map(([id, orgs]) => [id, orgs.size]))
   const direct = Object.keys(demand)
   const shared = reqs.length < 2 ? direct : direct.filter((id) => demand[id] >= 2)
   const branches = reqs.length < 2 ? [] : compiled.map(({ req, ids }) => ({ req, ids: ids.filter((id) => demand[id] === 1) }))

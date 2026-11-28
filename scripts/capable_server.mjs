@@ -9,6 +9,7 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import { makeTask } from '../app/src/flux/assess.ts'
 import { makeRecord } from '../app/src/flux/passport.ts'
 import { createGemini, makeBudget } from './capable_gemini.mjs'
+import { createNarration, NarrationError } from './capable_narration.mjs'
 import { capableUpgrade } from './capable_upgrade.mjs'
 import EV_BLUEPRINT from '../app/src/flux/blueprints/ev_charger.json' with { type: 'json' }
 
@@ -37,6 +38,7 @@ await mkdir(dirname(modelData), { recursive: true })
 const modelDb = new DatabaseSync(modelData)
 modelDb.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;')
 const upgrade = capableUpgrade(db, createGemini({ budget: makeBudget(modelDb, Number(process.env.CAPABLE_GEMINI_BUDGET_USD ?? process.env.MAX_TEST_BUDGET_USD ?? 4.75)) }))
+const narrate = createNarration(modelDb)
 
 const id = (value) => typeof value === 'string' && /^[a-z0-9:_-]{1,120}$/i.test(value)
 const tokenPattern = /^Bearer ([a-f0-9-]{36})$/i
@@ -89,6 +91,13 @@ async function api(request, response, pathname) {
   try { body = await readJson(request, mediaLimit) } catch { return json(response, 400, { error: 'Invalid or oversized request.' }) }
   if (!body || typeof body !== 'object') return json(response, 400, { error: 'Invalid request.' })
 
+  if (pathname === '/api/capable/narration') {
+    try { return json(response, 200, await narrate(body)) }
+    catch (error) {
+      if (error instanceof NarrationError) return json(response, error.status, { error: error.message })
+      throw error
+    }
+  }
   if (pathname.startsWith('/api/capable/')) {
     const [status, payload] = await upgrade.handle(pathname.slice('/api/capable/'.length), device, body)
     return json(response, status, payload)
@@ -172,7 +181,8 @@ async function file(request, response, pathname) {
 
 createServer(async (request, response) => {
   try {
-    const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname)
+    const url = new URL(request.url, 'http://localhost')
+    const pathname = decodeURIComponent(url.pathname)
     if (metrics && request.method !== 'HEAD') response.once('finish', () => console.log(JSON.stringify({
       path: pathname, status: response.statusCode, bytes: Number(response.getHeader('Content-Length')) || 0,
     })))
@@ -190,7 +200,7 @@ createServer(async (request, response) => {
       return json(response, 200, { record: JSON.parse(row.payload), regraded: true, at: row.at })
     }
     if (pathname.startsWith('/api/')) await api(request, response, pathname)
-    else await file(request, response, pathname)
+    else await file(request, response, pathname === '/verify' ? '/' : pathname)
   } catch (error) {
     console.error(error.message)
     if (!response.headersSent) json(response, 500, { error: 'The service could not finish the request.' })

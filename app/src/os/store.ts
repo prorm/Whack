@@ -54,6 +54,9 @@ export function setReceipts(items: ProofItem[]) {
 export function addReceipt(item: ProofItem) {
   if (!receipts.some((x) => x.receipt.record.id === item.receipt.record.id)) setReceipts([item, ...receipts])
 }
+export function setReceiptShare(id: string, token: string | null) {
+  setReceipts(receipts.map((entry) => entry.receipt.record.id === id ? { ...entry, token } : entry))
+}
 let synced = false
 export function useReceipts() {
   const items = useSyncExternalStore((f) => { rsubs.add(f); return () => { rsubs.delete(f) } }, () => receipts)

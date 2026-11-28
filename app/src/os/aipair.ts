@@ -131,6 +131,11 @@ const outcome = (code: string, events: WebhookEvent[], load?: Loader): Summary |
 }
 const sameSummary = (a: Summary | null, b: Summary | null) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b)
 
+export function replayPair(v: VariantId, id: ScenarioId, seed: number) {
+  const events = scenarioEvents(id, seed)
+  return { expected: outcome(referenceCode(), events), copilot: outcome(trapCode(v), events) }
+}
+
 /** True when the scenario makes the code behave differently from the reference handler. */
 export const exposes = (code: string, id: ScenarioId, seed: number, load?: Loader) =>
   !sameSummary(outcome(code, scenarioEvents(id, seed), load), outcome(referenceCode(), scenarioEvents(id, seed), load))
