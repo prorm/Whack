@@ -117,7 +117,7 @@ export function Passport2() {
     {demo && <div className="c2-actions"><a className="c2-secondary" href="#/demand?demo=pitch">Maya’s hiring console</a></div>}
     {message && <p className="c2-notice" role="status">{message}</p>}
     <div className="c2-records">
-      {!items.length && <section className="c2-review"><h2>Start a verified trial</h2><p>Finish a server-issued assessment to earn a receipt here. A preloaded trial can be completed offline, then verified when you reconnect.</p><div className="c2-actions"><a href="#/capable" className="c2-primary">Open Practical Arena</a><a href="#/capable-forge" className="c2-secondary">Open Solar Forge</a></div></section>}
+      {!items.length && <section className="c2-review cap-state"><h2>No signed receipts yet</h2><p>Finish a server-issued assessment to earn a receipt here. A preloaded trial can be completed offline, then verified when you reconnect.</p><div className="c2-actions"><a href="#/capable" className="c2-primary">Open Practical Arena</a><a href="#/capable-forge" className="c2-secondary">Open Solar Forge</a></div></section>}
       {items.map((item) => <section className="c2-review" key={item.receipt.record.id}><Record receipt={item.receipt} issuer={issuer} />
         {item.receipt.record.passed && <Share item={item} onShare={(token) => {
           setReceiptShare(item.receipt.record.id, token)

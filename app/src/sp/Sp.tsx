@@ -2,7 +2,7 @@
 // evidence, consent) → Teach (Field Scars + impact) → Employer demo (missions, shortlist, invite).
 // FLUX is the engine underneath. Every person, employer and listing here is DEMO and labelled so.
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { useDelivery } from '../Chrome'
+import { Chrome } from '../Chrome'
 import { request } from '../api'
 import { routeParam, type Route } from '../router'
 import { CONCEPT_NAMES } from '../flux/Episode'
@@ -21,40 +21,15 @@ import '../flux/flux.css'
 import './sp.css'
 
 const href = (r: Route, p?: Record<string, string>) => `#/${r}${p ? '?' + new URLSearchParams(p) : ''}`
-// one stroke family (24 grid, 1.75 stroke, round joins) for the whole tab set
-const ICONS: Record<string, ReactNode> = {
-  learn: <><path d="M3 5.5h5.5A3.5 3.5 0 0 1 12 9v10.5a2.8 2.8 0 0 0-2.8-2.8H3z" /><path d="M21 5.5h-5.5A3.5 3.5 0 0 0 12 9v10.5a2.8 2.8 0 0 1 2.8-2.8H21z" /></>,
-  revise: <><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4" /><path d="M3.5 3.5v4.9h4.9" /></>,
-  passport: <><path d="M12 3l7.5 2.8v5.7c0 4.4-3.2 8-7.5 9.2-4.3-1.2-7.5-4.8-7.5-9.2V5.8z" /><path d="M8.6 12.1l2.4 2.4 4.4-4.8" /></>,
-  jobs: <><rect x="3" y="7" width="18" height="13" rx="2.2" /><path d="M8.5 7V5.2A1.7 1.7 0 0 1 10.2 3.5h3.6a1.7 1.7 0 0 1 1.7 1.7V7" /><path d="M3 12.5h18" /></>,
-  teach: <><path d="M20.5 14.6a2 2 0 0 1-2 2H8l-4.5 4V5.4a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z" /><path d="M12 7v6.2M8.9 10.1h6.2" /></>,
-}
-const TABS: { id: string; label: string; route: Route }[] = [
-  { id: 'learn', label: 'Learn', route: 'home' },
-  { id: 'revise', label: 'Revise', route: 'flux-reels' },
-  { id: 'passport', label: 'Proof', route: 'sp-passport' },
-  { id: 'jobs', label: 'Jobs', route: 'exchange' },
-  { id: 'teach', label: 'Teach', route: 'sp-teach' },
-]
-const Icon = ({ id }: { id: string }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[id]}</svg>
 const fmt = (t: number) => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 /** Projects have many right designs: show the rule, not one 'key'. */
 const keyOf = (r: EvidenceRecord, id: string) => r.assessmentId === 'proj.rooftop' ? 'any design passing all checks' : String(r.key[id])
 const LEVEL_LABEL = Object.fromEntries(LEVELS.map((l) => [l.id, l.label])) as Record<Level, string>
 
-/** The one app frame. `bare` drops the tabs for pages a visitor opens from a shared link. */
-export function Shell({ tab, children, light, bare }: { tab: string; children: ReactNode; light?: boolean; bare?: boolean }) {
-  const { online } = useDelivery()
+/** The app frame. Existing feature callers can still pass tab while Chrome reads the route. */
+export function Shell({ children, light, bare }: { tab: string; children: ReactNode; light?: boolean; bare?: boolean }) {
   return <div className={`fx-root sp-root${light ? ' sp-light' : ''}${bare ? ' sp-bare' : ''}`} lang="en">
-    <a href="#sp-main" className="sp-skip" onClick={(e) => { e.preventDefault(); document.getElementById('sp-main')?.focus() }}>Skip to content</a>
-    <header className="sp-top"><div className="sp-top-inner">
-      <a href="#/home" className="sp-brand" aria-label="CAPABLE home"><span className="sp-mark" aria-hidden="true"><i /><i /><i /></span><b>CAPABLE</b></a>
-      {!online && <span className="sp-off" role="status">Offline · learning still works</span>}
-      {!bare && <a className="sp-seat" href={light ? '#/home' : '#/demand'}>{light ? 'Learner view' : 'For organizations'}</a>}
-      {!bare && <nav className="sp-tabs" aria-label="Main">
-        {TABS.map((t) => <a key={t.id} href={href(t.route)} aria-current={tab === t.id ? 'page' : undefined}><Icon id={t.id} /><span>{t.label}</span></a>)}
-      </nav>}
-    </div></header>
+    <Chrome bare={bare} />
     <main id="sp-main" tabIndex={-1} className="sp-main">{children}</main>
   </div>
 }
@@ -191,7 +166,7 @@ export function SpJob() {
   const [agree, setAgree] = useState(false)
   const invite = pp.s.invites.find((i) => i.jobId === job.id && i.candidateId === 'me')
   return <Shell tab="jobs">
-    <a className="sp-back" href={href('sp-jobs')}>← Jobs</a>
+    <a className="sp-back" href={href('sp-jobs')}>← Back to jobs</a>
     <p className="fx-kicker">{job.employer} · {job.city} <DemoTag /></p>
     <h1 className="sp-h1">{job.title}</h1>
     <p className="fx-sub">{job.summary}</p>
@@ -215,7 +190,7 @@ export function SpJob() {
     <section className="sp-panel" aria-labelledby="share-h">
       <h2 id="share-h">Show my evidence to {job.employer}</h2>
       <p className="sp-muted">Nothing is shared until you choose. You pick the records; you can revoke any time. This is a same-device preview: no message leaves this phone.</p>
-      {relevant.length === 0 ? <p className="sp-muted">No graded attempts for this job's skills yet.</p> : <>
+      {relevant.length === 0 ? <p className="cap-state">No graded attempts for this job's skills yet.</p> : <>
         <ul className="sp-picks">{relevant.map((r) => <li key={r.id}><label><input type="checkbox" checked={pick.includes(r.id)} onChange={() => setPick(pick.includes(r.id) ? pick.filter((x) => x !== r.id) : [...pick, r.id])} />
           <span><b>{r.taskLabel}</b> · {Object.entries(r.outcomes).map(([c, o]) => `${byId(c as CompetencyId).title} ${o?.pass ? '✓' : '✗'}`).join(' · ')}</span></label></li>)}</ul>
         <label className="sp-agree"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> I agree to show exactly these records, including my answers, to {job.employer}. I can revoke this.</label>
@@ -245,7 +220,7 @@ export function SpAssess() {
   const longLog = task.givens.length > 4
   const covered = Object.keys(rec?.outcomes ?? {}) as CompetencyId[]
   return <Shell tab="jobs">
-    {back ? <a className="sp-back" href={href('flux-reels', { goal: back })}>← Back to my feed</a> : <a className="sp-back" href={href('sp-passport')}>← Passport</a>}
+    {back ? <a className="sp-back" href={href('flux-reels', { goal: back })}>← Back to my feed</a> : <a className="sp-back" href={href('sp-passport')}>← Back to Proof Passport</a>}
     <p className="fx-kicker">Proof check · {a.label} · v{a.version}</p>
     <h1 className="sp-h1">{comp.title}</h1>
     <p className="fx-sub">{fixedVariant ? 'Fixed demo variant' : 'A fresh task'} generated from seed {seed}. The grader checks your answers against the rules of the task.</p>
@@ -310,7 +285,7 @@ export function SpPassport() {
       </ul>
     </section>
     {!open && <section className="sp-panel"><h2>Attempts</h2>
-      {recs.length === 0 ? <p className="sp-muted">No graded attempts yet. Pick a job on Learn, swipe the reels, then take a proof check.</p>
+      {recs.length === 0 ? <p className="cap-state">No graded attempts yet. Pick a job on Learn, swipe the reels, then take a proof check.</p>
         : <ul className="sp-attempts">{recs.map((r) => <li key={r.id}><a href={href('sp-passport', { r: r.id })}><b>{r.taskLabel}</b><span>{Object.entries(r.outcomes).map(([c, o]) => `${byId(c as CompetencyId).title} ${o?.pass ? '✓' : '✗'}`).join(' · ')}</span><small>{fmt(r.at)}{r.source === 'demo_seed' ? ' · DEMO SEED' : ''}</small></a></li>)}</ul>}
     </section>}
   </Shell>
@@ -343,7 +318,7 @@ function RecordView({ r, job }: { r: EvidenceRecord; job: string | null }) {
   }
   return <section className="sp-panel sp-record" aria-labelledby="rec-h">
     <div className="sp-record-nav">
-      <a className="sp-back" href={href('sp-passport')}>← All attempts</a>
+      <a className="sp-back" href={href('sp-passport')}>← Back to all attempts</a>
       {job && <a className="sp-link" href={href('sp-job', { id: job })}>See my job match →</a>}
     </div>
     <h2 id="rec-h">{r.taskLabel} <small>attempt {r.id}</small></h2>
@@ -401,7 +376,7 @@ export function SpView() {
   const r = state.data?.record
   return <div className="fx-root sp-root sp-light"><main className="sp-main" id="sp-main">
     <p className="fx-kicker">CAPABLE · shared evidence</p>
-    {state.status === 'loading' && <p>Loading…</p>}
+    {state.status === 'loading' && <p className="cap-state" role="status">Loading shared evidence…</p>}
     {state.status === 'revoked' && <><h1 className="sp-h1">The learner revoked this link.</h1><p className="sp-muted">The server no longer serves this record.</p></>}
     {state.status === 'missing' && <h1 className="sp-h1">No record at this link.</h1>}
     {state.status === 'offline' && <h1 className="sp-h1">The CAPABLE server is not reachable.</h1>}

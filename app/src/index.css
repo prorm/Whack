@@ -1,4 +1,41 @@
+@font-face {
+  font-family: Manrope;
+  src: url('../../pitch/assets/fonts/manrope.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+}
+
 :root {
+  --cap-forest: #182d23;
+  --cap-gold: #f9cc5d;
+  --cap-paper: #f7f6ef;
+  --cap-surface: #fffcf5;
+  --cap-ink: #20251c;
+  --cap-muted: #515649;
+  --cap-divider: #d2d1c2;
+  --cap-light-text: #fffbed;
+  --cap-accent-ink: #241d12;
+  --cap-font: Manrope, "Nirmala UI", system-ui, sans-serif;
+  --cap-display: clamp(2.4rem, 5.3vw, 4.55rem);
+  --cap-display-leading: 1.02;
+  --cap-page-title: clamp(1.9rem, 3.6vw, 2.8rem);
+  --cap-headline: clamp(1.45rem, 2.5vw, 2.15rem);
+  --cap-title: 1.12rem;
+  --cap-label: .76rem;
+  --cap-body-leading: 1.55;
+  --cap-control-radius: .62rem;
+  --cap-panel-radius: .9rem;
+  --cap-hero-radius: 1.1rem;
+  --cap-field-radius: .52rem;
+  --cap-filter-radius: 1.4rem;
+  --cap-row-inset: 1rem;
+  --cap-panel-inset: 1.2rem;
+  --cap-region-gap: 2.4rem;
+  --cap-target: 44px;
+  --cap-wide: 75rem;
+  --cap-focus-on-dark: var(--cap-gold);
+
   --ink: #0f0f0d;
   --ink-2: #1a1f27;
   --ink-3: #252b35;
@@ -19,6 +56,89 @@
   background: var(--ink);
   line-height: 1.45;
   -webkit-text-size-adjust: 100%;
+}
+
+/* Shared chrome uses its own palette on both learner and organization pages. */
+.sp-top {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--cap-forest);
+  color: var(--cap-light-text);
+  border-bottom: 1px solid #ffffff40;
+}
+.sp-top-inner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--cap-row-inset);
+  min-height: 3.6rem;
+  max-width: var(--cap-wide);
+  margin: 0 auto;
+  padding: 0 var(--cap-row-inset);
+}
+.sp-skip {
+  position: absolute;
+  top: .5rem;
+  left: .5rem;
+  z-index: 200;
+  padding: .55rem .8rem;
+  border-radius: var(--cap-control-radius);
+  background: var(--cap-gold);
+  color: var(--cap-accent-ink);
+  font-weight: 800;
+}
+.sp-skip:not(:focus) { clip-path: inset(50%); }
+.sp-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: var(--cap-target);
+  color: inherit;
+  text-decoration: none;
+  font-size: var(--cap-title);
+  letter-spacing: -.02em;
+}
+.sp-mark { display: inline-grid; grid-template-columns: repeat(3, 4px); gap: 2px; align-items: end; height: 18px; transform: skewY(-10deg); }
+.sp-mark i { display: block; width: 4px; background: var(--cap-gold); border-radius: 1px; }
+.sp-mark i:nth-child(1) { height: 9px; }
+.sp-mark i:nth-child(2) { height: 13px; }
+.sp-mark i:nth-child(3) { height: 18px; }
+.sp-off { font-size: var(--cap-label); font-weight: 750; color: var(--cap-gold); }
+.sp-tabs { display: flex; gap: .2rem; margin-left: auto; }
+.sp-tabs a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: var(--cap-target);
+  padding: 0 .75rem;
+  border-radius: var(--cap-control-radius);
+  color: inherit;
+  text-decoration: none;
+  font-size: .9rem;
+  font-weight: 750;
+}
+.sp-tabs a svg { width: 18px; height: 18px; flex: none; }
+.sp-tabs a:hover { background: #ffffff12; }
+.sp-tabs a[aria-current] { color: var(--cap-gold); text-decoration: underline; text-underline-offset: .35em; text-decoration-thickness: 2px; }
+.fx-root .sp-top :focus-visible { outline-color: var(--cap-focus-on-dark); outline-offset: -2px; }
+.fx-root .sp-skip:focus-visible { outline-color: var(--cap-forest); outline-offset: -4px; }
+.cap-state {
+  padding: var(--cap-panel-inset);
+  border: 1px solid var(--line);
+  border-radius: var(--cap-panel-radius);
+  background: var(--panel);
+  color: var(--muted);
+}
+
+@media (max-width: 49rem) {
+  :root { --cap-display: clamp(1.9rem, 6.4vw, 3.4rem); }
+  .sp-top-inner { padding: 0 .5rem; }
+  .sp-brand { padding-inline: .5rem; }
+  .sp-tabs { display: grid; grid-template-columns: repeat(5, minmax(var(--cap-target), 1fr)); width: 100%; margin: 0; }
+  .sp-tabs a { gap: .1rem; flex-direction: column; padding: .2rem 0 .4rem; font-size: var(--cap-label); }
+  .sp-tabs a[aria-current] { text-underline-offset: .18em; }
 }
 :lang(kn) { line-height: 1.6; }
 * { box-sizing: border-box; }

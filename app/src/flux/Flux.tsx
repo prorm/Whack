@@ -7,10 +7,15 @@ import EV from './blueprints/ev_charger.json'
 import { Queue } from './Queue'
 import { Reels } from './Reels'
 import { Studio } from './Studio'
+import { Chrome } from '../Chrome'
 import './flux.css'
 
 const VIEWS = { solar: SolarEpisode, pay: PayEpisode, reels: Reels, studio: Studio, queue: Queue, ev: () => <BlueprintEpisode bp={EV as unknown as Blueprint} /> }
 export function Flux({ view }: { view: keyof typeof VIEWS }) {
   const View = VIEWS[view]
+  if (view === 'reels') return <div className="fx-root fx-revise" lang="en">
+    <Chrome />
+    <main id="sp-main" className="fx-revise-main" tabIndex={-1}><View /></main>
+  </div>
   return <div className="fx-root"><View /><div className="fx-grain" aria-hidden="true" /></div>
 }

@@ -3,7 +3,7 @@
 
 .os { display: grid; gap: 1.25rem; }
 .os-intro { display: flex; flex-wrap: wrap; gap: 1rem 2rem; justify-content: space-between; align-items: end; }
-.os-intro h1 { font-size: clamp(1.9rem, 3.6vw, 2.8rem); letter-spacing: -.04em; line-height: 1.04; max-width: 28ch; }
+.os-intro h1 { font-size: var(--cap-page-title); letter-spacing: -.04em; line-height: var(--cap-display-leading); max-width: 28ch; }
 .os .os-intro p { margin-top: 1rem; color: var(--muted); font-size: clamp(.95rem, 1.4vw, 1.05rem); max-width: 64ch; }
 .os-mode { min-width: min(100%, 22rem); }
 .os-muted { color: var(--muted); font-size: .88rem; line-height: 1.45; }
@@ -11,11 +11,11 @@
 .os-fine a, .os-empty a { color: var(--volt); }
 .os-good { color: var(--ok); } .os-bad { color: var(--danger); }
 .os-link { background: none !important; border: 0 !important; padding: 0 !important; min-height: 0 !important; color: var(--volt) !important; font-weight: 750; font-size: .84rem; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
-.os-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 1rem; padding: clamp(1rem, 2vw, 1.4rem); display: grid; gap: .7rem; align-content: start; }
-.os-panel h2 { font-size: 1.25rem; margin: 0; }
+.os-panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--cap-panel-radius); padding: var(--cap-panel-inset); display: grid; gap: .7rem; align-content: start; }
+.os-panel h2 { font-size: var(--cap-title); margin: 0; }
 .os-panel h3, .os-compiler-out h3 { margin: .5rem 0 .1rem; font-size: .8rem; font-weight: 800; color: var(--muted); }
 .os-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-.os-empty { padding: 1rem; border: 1px dashed var(--line-strong); border-radius: .8rem; color: var(--muted); }
+.os-empty { padding: var(--cap-panel-inset); border: 1px solid var(--line); border-radius: var(--cap-panel-radius); background: var(--panel); color: var(--muted); }
 
 /* chips, badges, states */
 .os-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
