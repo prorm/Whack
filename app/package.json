@@ -14,7 +14,8 @@
     "demo": "npm run build && node ../scripts/capable_server.mjs --port 4173 --data .data/demo.sqlite",
     "test:capable": "node --test ../scripts/capable_upgrade.test.mjs",
     "test:passport": "node --test src/sp/passportPresentation.test.ts",
-    "test:all": "npm run test:flux && npm run test:os && npm run test:capable && npm run test:passport"
+    "test:arena-brief": "node --test src/capable/arenaWorkOrder.test.ts",
+    "test:all": "npm run test:flux && npm run test:os && npm run test:capable && npm run test:passport && npm run test:arena-brief"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

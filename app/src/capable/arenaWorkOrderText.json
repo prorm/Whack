@@ -1,0 +1,20 @@
+{
+  "arenaVersion": 1,
+  "languages": {
+    "en": {
+      "label": "English",
+      "model": "eleven_flash_v2_5",
+      "template": "Simulation only. The lamp is dark. The simulated supply is {voltage} volts AC. Open the breaker and use AC voltage mode to confirm zero volts between Fuse in and Neutral rail. Use resistance mode only after proving isolation, and only downstream of the breaker. Use the meter to diagnose the fault before repairing it. Close the cover before restoring power and running the load test. Real electrical work requires a supervised field check."
+    },
+    "hi": {
+      "label": "हिन्दी",
+      "model": "eleven_flash_v2_5",
+      "template": "यह केवल एक सिमुलेशन है। लैम्प नहीं जल रहा है। सिमुलेशन में सप्लाई {voltage} वोल्ट एसी है। ब्रेकर खोलें और एसी वोल्टेज मोड में फ़्यूज़ इन और न्यूट्रल रेल के बीच शून्य वोल्ट की पुष्टि करें। सर्किट के अलग होने की पुष्टि के बाद ही और केवल ब्रेकर के आगे प्रतिरोध मोड का उपयोग करें। मरम्मत से पहले मीटर से खराबी ढूँढें। बिजली वापस चालू करने और लोड टेस्ट चलाने से पहले कवर बंद करें। असली विद्युत कार्य के लिए पर्यवेक्षण में स्थल पर जाँच ज़रूरी है।"
+    },
+    "kn": {
+      "label": "ಕನ್ನಡ",
+      "model": "eleven_v3",
+      "template": "ಇದು ಕೇವಲ ಸಿಮ್ಯುಲೇಶನ್. ದೀಪ ಉರಿಯುತ್ತಿಲ್ಲ. ಸಿಮ್ಯುಲೇಶನ್‌ನಲ್ಲಿ ಪೂರೈಕೆ {voltage} ವೋಲ್ಟ್ ಎಸಿ ಇದೆ. ಬ್ರೇಕರ್ ತೆರೆಯಿರಿ ಮತ್ತು ಎಸಿ ವೋಲ್ಟೇಜ್ ಮೋಡ್‌ನಲ್ಲಿ ಫ್ಯೂಸ್ ಇನ್ ಮತ್ತು ನ್ಯೂಟ್ರಲ್ ರೈಲ್ ನಡುವೆ ಶೂನ್ಯ ವೋಲ್ಟ್ ಇರುವುದನ್ನು ದೃಢಪಡಿಸಿ. ವಿದ್ಯುತ್ ಸಂಪರ್ಕ ಕಡಿತಗೊಂಡಿದೆ ಎಂದು ಖಚಿತಪಡಿಸಿಕೊಂಡ ನಂತರ ಮಾತ್ರ, ಬ್ರೇಕರ್‌ನ ಮುಂದಿನ ಭಾಗದಲ್ಲಿ ಪ್ರತಿರೋಧ ಮೋಡ್ ಬಳಸಿ. ದುರಸ್ತಿ ಮಾಡುವ ಮೊದಲು ಮೀಟರ್ ಬಳಸಿ ದೋಷ ಪತ್ತೆ ಮಾಡಿ. ವಿದ್ಯುತ್ ಮತ್ತೆ ಚಾಲು ಮಾಡುವ ಮತ್ತು ಲೋಡ್ ಪರೀಕ್ಷೆ ನಡೆಸುವ ಮೊದಲು ಕವರ್ ಮುಚ್ಚಿರಿ. ನೈಜ ವಿದ್ಯುತ್ ಕೆಲಸಕ್ಕೆ ಮೇಲ್ವಿಚಾರಣೆಯಡಿ ಸ್ಥಳದಲ್ಲಿಯೇ ಪರಿಶೀಲನೆ ಅಗತ್ಯ."
+    }
+  }
+}

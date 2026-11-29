@@ -13,6 +13,9 @@
 .c2-intro { display: flex; gap: 1rem 2rem; justify-content: space-between; align-items: end; margin: .4rem 0 clamp(1.3rem, 3vw, 2rem); }
 .c2-intro p { margin-top: .7rem; color: var(--muted); font-size: clamp(.95rem, 1.5vw, 1.06rem); max-width: 60ch; }
 .c2-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.c2-arena-brief { display: grid; gap: .65rem; margin-bottom: var(--cap-panel-inset); color: var(--text); }
+.c2-arena-brief .c2-field { max-width: 16rem; }
+.c2-arena-brief audio { max-width: 32rem; }
 
 /* one button family, matching .fx-cta / .fx-btn */
 .c2 button, .c2 a.c2-primary, .c2 a.c2-secondary, .c2-file {

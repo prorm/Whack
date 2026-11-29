@@ -6,6 +6,7 @@ import { ARENA_VERSION, PARTS, PART_LABEL, TERMINALS, TERMINAL_LABEL, TRACE_LIMI
   applyAction, arenaPassed, faultFor, replayArena, solveArena, type Action, type Measurement, type Mode, type Terminal } from './arena'
 import { capableRequest, errorText, newSeed, rememberReceipt, useLocal } from './client'
 import type { Receipt, Ticket } from './proof'
+import { ArenaBrief } from './ArenaBrief'
 
 const Workbench = lazy(() => import('./Workbench'))
 type Trial = { ticket: Ticket; trace: Action[]; receipt?: Receipt; submitted?: boolean }
@@ -91,6 +92,7 @@ export function PracticalArena() {
       <div><h1>Practical Arena</h1><p>Find the fault in a dark lamp circuit. Diagnose it with the multimeter, prove isolation, and test your repair under load.</p></div>
       <div className="c2-actions"><button className="c2-secondary" disabled={busy} onClick={newPractice}>New practice case</button><button className="c2-primary" disabled={busy || !online} onClick={() => void verified()}>{busy && !trial.submitted ? 'Opening…' : 'Start verified trial'}</button></div>
     </div>
+    {trial.ticket.id && <ArenaBrief seed={seed} version={trial.ticket.version} trialId={trial.ticket.id} />}
     <div className="c2-work-grid">
       <section className="c2-work" aria-label="3D lamp circuit workbench">
         <div className="c2-viewport">
