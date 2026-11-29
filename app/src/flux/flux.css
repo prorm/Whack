@@ -77,15 +77,17 @@
   .fx-hero { padding-top: 1.5rem; }}
 
 /* ------------------------------------------------------------------ episode shell */
-.fx-shell { max-width: 540px; margin: 0 auto; min-height: 100dvh; position: relative; padding: 2.2rem 1rem 2rem; }
+.fx-shell { max-width: 540px; margin: 0 auto; min-height: 100dvh; position: relative; padding: calc(4.75rem + env(safe-area-inset-top)) var(--cap-row-inset) 2rem; }
 .fx-shell.bleed { padding: 0; max-width: none; }
-.fx-stories { position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: min(540px, 100%); z-index: 40; display: flex; gap: 4px; padding: .7rem 3.4rem 1.4rem 1rem; background: linear-gradient(180deg, rgba(6, 7, 12, .95) 40%, transparent); }
-.fx-shell.bleed .fx-stories { background: none; }
+.fx-episode-chrome { position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: min(540px, 100%); z-index: 40; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: calc(.45rem + env(safe-area-inset-top)) .65rem .45rem; background: var(--cap-forest); color: var(--cap-light-text); border-bottom: 1px solid #ffffff40; border-radius: 0 0 var(--cap-panel-radius) var(--cap-panel-radius); }
+.fx-stories { min-width: 0; display: grid; gap: .4rem; font-size: var(--cap-label); line-height: 1.3; font-weight: 750; }
+.fx-story-track { display: flex; gap: 4px; }
 .fx-stories i { flex: 1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .2); overflow: hidden; position: relative; }
 .fx-stories i.done { background: #fff; }
 .fx-stories i.now::after { content: ''; position: absolute; inset: 0; background: var(--volt); animation: fx-fill 1.2s ease-out forwards; transform-origin: left; }
 @keyframes fx-fill { from { transform: scaleX(0) } to { transform: scaleX(.5) } }
-.fx-x { position: fixed; top: .3rem; right: max(.6rem, calc(50% - 270px + .6rem)); z-index: 41; width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 1px solid var(--line); background: rgba(0, 0, 0, .5); backdrop-filter: blur(8px); }
+.fx-x { min-height: var(--cap-target); padding: .3rem .7rem; border-radius: var(--cap-control-radius); border: 1px solid #ffffff70; background: transparent; }
+.fx-x:hover { background: #ffffff12; }
 .fx-main { display: block; }
 
 /* plate: full-bleed video/still with text on top */

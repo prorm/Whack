@@ -16,11 +16,14 @@ const MAX = maxPanels(INV, P, SITE.tMin)
 export function Shell({ steps, step, onExit, children, tone = '' }: { steps: string[]; step: number; onExit: () => void; children: ReactNode; tone?: string }) {
   return (
     <div className={`fx-shell ${tone}`}>
-      <header>
+      <header className="fx-episode-chrome">
         <div className="fx-stories" role="group" aria-label={`Step ${step + 1} of ${steps.length}: ${steps[step]}`}>
-          {steps.map((s, i) => <i key={s} className={i < step ? 'done' : i === step ? 'now' : ''} />)}
+          <span aria-hidden="true">Step {step + 1} of {steps.length} · {steps[step]}</span>
+          <div className="fx-story-track" aria-hidden="true">
+            {steps.map((s, i) => <i key={s} className={i < step ? 'done' : i === step ? 'now' : ''} />)}
+          </div>
         </div>
-        <button className="fx-x" onClick={() => { stopVoice(); onExit() }} aria-label="Leave episode">✕</button>
+        <button className="fx-x" onClick={() => { stopVoice(); onExit() }}>Leave episode</button>
       </header>
       <main className="fx-main">{children}</main>
     </div>
