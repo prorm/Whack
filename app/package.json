@@ -13,7 +13,8 @@
     "test:os": "node --test \"src/os/*.test.ts\"",
     "demo": "npm run build && node ../scripts/capable_server.mjs --port 4173 --data .data/demo.sqlite",
     "test:capable": "node --test ../scripts/capable_upgrade.test.mjs",
-    "test:all": "npm run test:flux && npm run test:os && npm run test:capable"
+    "test:passport": "node --test src/sp/passportPresentation.test.ts",
+    "test:all": "npm run test:flux && npm run test:os && npm run test:capable && npm run test:passport"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

@@ -8,6 +8,9 @@ import { formatDuration } from '../os/viva'
 import { PART_LABEL, TERMINAL_LABEL, type Measurement } from './arena'
 import { capableRequest, errorText, RECORDS_KEY, useLocal, type ProofItem } from './client'
 import { verifySignature, type Receipt, type SharedProof } from './proof'
+import { confirmRevoke, confirmShare } from '../sp/passportPresentation'
+import type { ReactNode } from 'react'
+import './capable.css'
 
 type Issuer = { publicKey: string; keyId: string }
 const TOKEN = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
@@ -15,16 +18,14 @@ const titleOf = (record: Receipt['record']) => record.kind === 'aicode' ? `AI Pa
 const linkOf = (token: string) => `${location.origin}${location.pathname}#/capable-public?t=${token}`
 const measure = (m: Measurement) => m.result === 'blocked' ? 'Blocked' : m.value === null ? 'OL' : `${m.value} ${m.mode === 'ac' ? 'V AC' : 'Ω'}`
 
-function Record({ receipt, issuer }: { receipt: Receipt; issuer: Issuer | null }) {
-  const [valid, setValid] = useState<boolean | null>(null)
+function Record({ receipt, valid, nested }: { receipt: Receipt; valid: boolean | null; nested?: boolean }) {
   const { record } = receipt
-  useEffect(() => {
-    let active = true
-    if (issuer) void verifySignature(receipt, issuer.publicKey).then((value) => { if (active) setValid(value) })
-    return () => { active = false }
-  }, [issuer, receipt])
+  const Heading = nested ? 'h3' : 'h2'
+  const result = valid === true ? record.passed ? 'Passed' : 'Retake required' : 'Receipt unverified'
   return <>
-    <header className="c2-section-heading"><div><h2>{titleOf(record)}</h2><p className="c2-small">{new Date(record.at).toLocaleString()} · Case {record.seed.toString(16).toUpperCase()}</p></div><span className={`c2-result ${record.passed ? 'pass' : 'fail'}`}>{record.passed ? 'Passed' : 'Retake'}</span></header>
+    <header className="c2-section-heading"><div><Heading>{titleOf(record)}</Heading><p className="c2-small">{new Date(record.at).toLocaleString()} · Case {record.seed.toString(16).toUpperCase()}</p></div><span className={`sp-proof-state ${valid === true ? record.passed ? 'verified' : 'retake' : 'pending'}`}>{result}</span></header>
+    {record.kind === 'aicode' && record.demoCase && <p className="c2-small">DEMO · Fixed refund case</p>}
+    {(record.kind === 'arena' || record.kind === 'solar' || record.kind === 'aitrade') && <p className="c2-small">Simulation · Supervised outcome only</p>}
     {record.kind === 'arena' ? <>
       <dl className="c2-specs"><div><dt>Injected fault</dt><dd>{PART_LABEL[record.fault]}</dd></div><div><dt>Safety gate</dt><dd>{record.violations ? `${record.violations} violations` : record.isolationProven ? 'Passed' : 'Incomplete'}</dd></div><div><dt>Unverified part changes</dt><dd>{record.guesses}</dd></div><div><dt>Load test</dt><dd>{record.tested ? 'Passed' : 'Incomplete'}</dd></div></dl>
       <details><summary>Server-replayed trace · {record.trace.length} actions · {record.readings.length} measurements</summary>
@@ -59,74 +60,114 @@ function Record({ receipt, issuer }: { receipt: Receipt; issuer: Issuer | null }
         <div><dt>AI in grading</dt><dd>None</dd></div></dl>}
       {record.viva && <VivaSummary viva={record.viva} />}
     </>}
-    <p className="c2-small">{valid === true ? 'Ed25519 signature verified' : valid === false ? 'Signature verification unavailable or invalid' : 'Server-issued receipt'} · Digest {record.digest.slice(0, 16)}</p>
+    <p className="c2-small">{valid === true ? 'Ed25519 signature verified' : valid === false ? 'Signature verification unavailable or invalid' : 'Signature verification pending'} · Digest {record.digest.slice(0, 16)}</p>
   </>
 }
 
-function Share({ item, onShare }: { item: ProofItem; onShare: (token: string | null) => void }) {
+function Share({ item, online, canShare, onShare }: { item: ProofItem; online: boolean; canShare: boolean; onShare: (token: string | null) => void }) {
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  const [qr, setQr] = useState('')
+  const [message, setMessage] = useState<{ text: string; failed?: boolean }>({ text: '' })
+  const [revoked, setRevoked] = useState(false)
+  const [qr, setQr] = useState<{ url: string; data: string }>()
   const input = useRef<HTMLInputElement>(null)
   const url = item.token ? linkOf(item.token) : ''
   useEffect(() => {
     if (!url) return
     let active = true
-    void import('qrcode').then((module) => module.toDataURL(url, { width: 480, margin: 2 })).then((data) => { if (active) setQr(data) }, () => {})
+    void import('qrcode').then((module) => module.toDataURL(url, { width: 480, margin: 2 })).then((data) => { if (active) setQr({ url, data }) }, () => {})
     return () => { active = false }
   }, [url])
   async function change(revoke: boolean) {
-    setBusy(true); setMessage('')
+    if (busy || !online || (!revoke && !canShare)) return
+    setBusy(true); setMessage({ text: '' })
     try {
-      const result = await capableRequest<{ token?: string }>(revoke ? 'revoke' : 'share', { id: item.receipt.record.id })
-      onShare(revoke ? null : result.token ?? null)
-      if (revoke) { setQr(''); setMessage('The link has been revoked.') }
-    } catch (error) { setMessage(errorText(error)) }
+      const body = { id: item.receipt.record.id }
+      if (revoke) {
+        await confirmRevoke(() => capableRequest('revoke', body))
+        onShare(null)
+        setRevoked(true)
+        setMessage({ text: 'The link has been revoked.' })
+      } else {
+        onShare(await confirmShare(() => capableRequest('share', body)))
+        setRevoked(false)
+        setMessage({ text: 'Share link created.' })
+      }
+    } catch (error) { setMessage({ text: errorText(error), failed: true }) }
     finally { setBusy(false) }
   }
   async function copy() {
-    try { await navigator.clipboard.writeText(url); setMessage('Link copied.') }
-    catch { input.current?.select(); setMessage('Select and copy the link from the field.') }
+    try { await navigator.clipboard.writeText(url); setMessage({ text: 'Link copied.' }) }
+    catch { input.current?.select(); setMessage({ text: 'Select and copy the link from the field.' }) }
   }
   return <div className="c2-share">
     {url ? <>
       <label className="c2-field"><span>Verification link</span><input ref={input} readOnly value={url} /></label>
-      {qr && <figure className="c2-qr"><img src={qr} width="240" height="240" alt="QR code for the verification link" /><figcaption>Scan to verify on your own phone</figcaption></figure>}
-      <div className="c2-actions"><button className="c2-secondary" onClick={() => void copy()}>Copy link</button><a className="c2-secondary" href={url} target="_blank" rel="noreferrer">Open verifier</a><button className="c2-secondary" disabled={busy} onClick={() => void change(true)}>Revoke link</button></div>
-    </> : <button className="c2-secondary" disabled={busy} onClick={() => void change(false)}>Create share link</button>}
-    {message && <p className="c2-small" role="status">{message}</p>}
+      <div className="c2-actions"><button className="c2-primary" onClick={() => void copy()}>Copy link</button><a className="c2-secondary" href={url} target="_blank" rel="noreferrer">Open verifier</a><button className="c2-secondary c2-revoke" disabled={busy || !online} onClick={() => void change(true)}>Revoke link</button></div>
+      {qr?.url === url && <figure className="c2-qr"><img src={qr.data} width="240" height="240" alt="QR code for the verification link" /><figcaption>Scan to verify on your own phone</figcaption></figure>}
+    </> : <div className="c2-actions">{revoked && <span className="sp-proof-state revoked">Link revoked</span>}<button className="c2-primary" disabled={busy || !online || !canShare} onClick={() => void change(false)}>Create share link</button></div>}
+    {!online && <p className="c2-small">Reconnect to create or revoke a link.</p>}
+    {!url && online && !canShare && <p className="c2-small">Sharing requires a verified receipt signature.</p>}
+    <p className="c2-small" role="status">{busy ? 'Contacting the server…' : message.failed ? '' : message.text}</p>
+    {message.failed && <p className="fx-mis" role="alert">{message.text}</p>}
   </div>
 }
 
-export function Passport2() {
+export function Passport2({ evidence }: { evidence?: (receipts: Receipt[]) => ReactNode } = {}) {
   const [items, setItems] = useLocal<ProofItem[]>(RECORDS_KEY, [])
   const [issuer, setIssuer] = useLocal<Issuer | null>('capable:v2:issuer', null)
   const [message, setMessage] = useState('')
+  const [recordsLoaded, setRecordsLoaded] = useState(false)
+  const [keyUnavailable, setKeyUnavailable] = useState(false)
+  const [checked, setChecked] = useState<{ key: string; results: Map<Receipt, boolean> }>()
+  const sharingRevision = useRef(0)
   const { online } = useDelivery()
   const demo = routeParam('demo') === 'pitch'
   useEffect(() => {
     if (!online) return
     let active = true
-    void capableRequest<{ records: ProofItem[] }>('records', {}).then((result) => { if (active) { setItems(result.records); setReceipts(result.records); setMessage('') } }, (error) => { if (active) setMessage(errorText(error)) })
-    void fetch('/api/capable/key').then((response) => response.ok ? response.json() : null).then((key) => { if (active && key?.publicKey) setIssuer(key) }, () => {})
+    const revision = sharingRevision.current
+    void capableRequest<{ records: ProofItem[] }>('records', {}).then((result) => {
+      if (!Array.isArray(result?.records)) throw new Error('The server did not return a receipt list.')
+      if (active && revision === sharingRevision.current) { setItems(result.records); setReceipts(result.records); setMessage('') }
+    }).catch((error) => { if (active) setMessage(errorText(error)) }).finally(() => { if (active) setRecordsLoaded(true) })
+    void fetch('/api/capable/key').then((response) => response.ok ? response.json() : null).then((key) => {
+      if (!active) return
+      if (typeof key?.publicKey === 'string' && typeof key?.keyId === 'string') { setIssuer(key); setKeyUnavailable(false) }
+      else setKeyUnavailable(true)
+    }, () => { if (active) setKeyUnavailable(true) })
     return () => { active = false }
   }, [online, setItems, setIssuer])
-  const passedSolar = items.some(({ receipt: { record } }) => record.kind === 'solar' && record.passed)
+  useEffect(() => {
+    if (!issuer) return
+    let active = true
+    void Promise.all(items.map(async ({ receipt }) => [receipt, await verifySignature(receipt, issuer.publicKey).catch(() => false)] as const)).then((results) => {
+      if (active) setChecked({ key: issuer.publicKey, results: new Map(results) })
+    })
+    return () => { active = false }
+  }, [items, issuer])
+  const signatures = checked?.key === issuer?.publicKey ? checked?.results : undefined
+  const verified = items.map(({ receipt }) => receipt).filter((receipt) => signatures?.get(receipt) === true)
+  const passedSolar = verified.some(({ record }) => record.kind === 'solar' && record.passed)
   return <>
-    <div className="c2-intro"><div><h1>Signed lab receipts</h1><p>Inspect your signed work samples and decide which ones to share.</p></div></div>
-    {demo && <div className="c2-actions"><a className="c2-secondary" href="#/demand?demo=pitch">Maya’s hiring console</a></div>}
-    {message && <p className="c2-notice" role="status">{message}</p>}
-    <div className="c2-records">
-      {!items.length && <section className="c2-review cap-state"><h2>No signed receipts yet</h2><p>Finish a server-issued assessment to earn a receipt here. A preloaded trial can be completed offline, then verified when you reconnect.</p><div className="c2-actions"><a href="#/capable" className="c2-primary">Open Practical Arena</a><a href="#/capable-forge" className="c2-secondary">Open Solar Forge</a></div></section>}
-      {items.map((item) => <section className="c2-review" key={item.receipt.record.id}><Record receipt={item.receipt} issuer={issuer} />
-        {item.receipt.record.passed && <Share item={item} onShare={(token) => {
-          setReceiptShare(item.receipt.record.id, token)
-          setItems((current) => current.map((entry) => entry.receipt.record.id === item.receipt.record.id ? { ...entry, token } : entry))
-        }} />}</section>)}
-    </div>
-    <section className="c2-opportunity"><div className="c2-section-heading"><h2>Solar installation apprentice</h2><span className="c2-small">Demo opportunity</span></div>
-      <dl className="c2-specs"><div><dt>Cold-morning string sizing</dt><dd>{passedSolar ? 'Demonstrated in simulation' : 'Evidence pending'}</dd></div><div><dt>Remaining role requirements</dt><dd>See the role’s competency checklist</dd></div><div><dt>Site electrical safety</dt><dd>Supervisor check in person</dd></div></dl>
-      <a className="c2-secondary" href="#/sp-job?id=job-solar-apprentice">Explore role requirements</a>
+    {evidence?.(verified)}
+    <section className="c2" aria-labelledby="signed-receipts">
+      {evidence ? <h2 id="signed-receipts">Signed lab receipts</h2> : <div className="c2-intro"><div><h1 id="signed-receipts">Signed lab receipts</h1><p>Inspect your signed work samples and decide which ones to share.</p></div></div>}
+      {demo && !evidence && <div className="c2-actions"><a className="c2-secondary" href="#/demand?demo=pitch">Maya’s hiring console</a></div>}
+      {message && <p className="c2-notice" role="status">Receipt refresh unavailable. {message}</p>}
+      {!online && <p className="c2-small">Offline · Showing receipts available on this device.</p>}
+      <div className="c2-records">
+        {!items.length && (online && !recordsLoaded ? <p className="cap-state" role="status">Loading signed receipts…</p> : <div className="c2-review cap-state"><p>{message || !online ? 'No signed receipts available on this device.' : 'No signed receipts yet.'}</p><p>Finish a server-issued assessment to earn a receipt here.</p><div className="c2-actions"><a href="#/capable" className="c2-primary">Open Practical Arena</a><a href="#/capable-forge" className="c2-secondary">Open Solar Forge</a></div></div>)}
+        {items.map((item) => <section className="c2-review" key={item.receipt.record.id}><Record receipt={item.receipt} nested={Boolean(evidence)} valid={signatures?.get(item.receipt) ?? (!issuer && (keyUnavailable || !online) ? false : null)} />
+          {(item.receipt.record.passed || item.token) && <Share item={item} online={online} canShare={item.receipt.record.passed && signatures?.get(item.receipt) === true} onShare={(token) => {
+            sharingRevision.current += 1
+            setReceiptShare(item.receipt.record.id, token)
+            setItems((current) => current.map((entry) => entry.receipt.record.id === item.receipt.record.id ? { ...entry, token } : entry))
+          }} />}</section>)}
+      </div>
+      {!evidence && <section className="c2-opportunity"><div className="c2-section-heading"><h2>Solar installation apprentice</h2><span className="c2-small">DEMO opportunity</span></div>
+        <dl className="c2-specs"><div><dt>Cold-morning string sizing</dt><dd>{passedSolar ? 'Demonstrated in simulation' : 'Evidence pending'}</dd></div><div><dt>Remaining role requirements</dt><dd>See the role’s competency checklist</dd></div><div><dt>Site electrical safety</dt><dd>Supervisor check in person</dd></div></dl>
+        <a className="c2-secondary" href="#/sp-job?id=job-solar-apprentice">Explore role requirements</a>
+      </section>}
     </section>
   </>
 }
@@ -140,7 +181,6 @@ export function PublicProof2() {
   const [input, setInput] = useState(token)
   const [inputError, setInputError] = useState('')
   const [shared, setShared] = useState<SharedProof | null>(null)
-  const [issuer, setIssuer] = useState<Issuer | null>(null)
   const validToken = TOKEN.test(token)
   const [phase, setPhase] = useState<Phase>(validToken ? 'checking' : token ? 'invalid' : 'idle')
   const [done, setDone] = useState(0)
@@ -168,7 +208,7 @@ export function PublicProof2() {
         if (!valid) { setPhase('invalid'); setMessage('The signature does not match this receipt. It was changed after signing, or signed by someone else.'); return }
         setDone(3); await pause(350)
         if (!active) return
-        setDone(4); setShared(result); setIssuer(signingKey); setPhase('verified'); setCheckedAt(Date.now())
+        setDone(4); setShared(result); setPhase('verified'); setCheckedAt(Date.now())
       } catch (error) { if (active) { setPhase('error'); setMessage(errorText(error)) } }
     })()
     return () => { active = false }
@@ -215,7 +255,7 @@ export function PublicProof2() {
       <p>The learner withdrew this proof. The link is dead (HTTP 410), and nothing from the receipt is shown any more.</p>
     </section>}
     {phase === 'missing' && <section className="vf-revoked missing" role="alert"><b>Not found</b><p>No proof exists for this link.</p></section>}
-    {shared && phase === 'verified' && <section className="c2-review c2-public-proof"><Record receipt={shared.receipt} issuer={issuer} />
+    {shared && phase === 'verified' && <section className="c2-review c2-public-proof"><Record receipt={shared.receipt} valid />
       {['arena', 'solar', 'aitrade'].includes(shared.receipt.record.kind) && <p>Real-world electrical work requires an in-person supervised assessment.</p>}
       <p className="c2-small">A signature proves this assessment record, not who sat it. Identity is not verified.</p>
     </section>}

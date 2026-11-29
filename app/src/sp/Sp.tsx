@@ -2,7 +2,7 @@
 // evidence, consent) → Teach (Field Scars + impact) → Employer demo (missions, shortlist, invite).
 // FLUX is the engine underneath. Every person, employer and listing here is DEMO and labelled so.
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { Chrome } from '../Chrome'
+import { Chrome, useDelivery } from '../Chrome'
 import { request } from '../api'
 import { routeParam, type Route } from '../router'
 import { CONCEPT_NAMES } from '../flux/Episode'
@@ -15,7 +15,11 @@ import { CourseMap } from '../flux/learn/Learn'
 import { Home } from '../flux/learn/Home'
 import { resetCourse } from '../flux/learn/courseStore'
 import { DEMO_CANDIDATES } from './demoCandidates'
-import { CapabilitySummary } from '../os/ui/Os'
+import { Passport2 } from '../capable/Passport'
+import type { Receipt } from '../capable/proof'
+import { evidenceFrom } from '../os/evidence'
+import { CAPABILITIES, DOMAIN_LABEL } from '../os/taxonomy'
+import { confirmRevoke, confirmShare, PASSPORT_IDENTITY, passportEvidence } from './passportPresentation'
 import '../os/ui/os.css'
 import '../flux/flux.css'
 import './sp.css'
@@ -263,32 +267,48 @@ export function SpPassport() {
   const recs = [...pp.s.records].sort((a, b) => b.at - a.at)
   const open = recs.find((r) => r.id === sel)
   const job = routeParam('job')
-  const inApp = COMPETENCIES.filter((c) => c.assessment)
   return <Shell tab="passport">
-    <SubNav label="Proof Passport" items={PROOF_NAV} />
-    <h1 className="sp-h1">Your evidence</h1>
-    <p className="fx-sub">What you can do, with the exact task, answers and grading behind each claim. You control who sees it.</p>
-    <CapabilitySummary />
-    {open && <RecordView r={open} job={job} />}
-    <ol className="sp-levels">{LEVELS.map((l) => <li key={l.id} className={l.id}><b>{l.label}</b><span>{l.meaning}</span></li>)}</ol>
-    <section className="sp-panel">
-      <h2>Skills</h2>
-      <ul className="sp-skills">{inApp.map((c) => {
-        const st = statusOf(pp.s.records, c.id)
-        return <li key={c.id} className={st.state}>
-          <div><b>{c.title}</b><small>{st.note ?? c.can}</small></div>
-          <div className="sp-req-side">{st.state === 'evidenced' ? <span className={`sp-state ok ${st.level}`}>{LEVEL_LABEL[st.level!]}</span> : st.state === 'failed' ? <span className="sp-state bad">Retake</span> : <span className="sp-state none">—</span>}
-            {st.recordId ? <a className="sp-link" href={href('sp-passport', { r: st.recordId })}>inspect</a> : <a className="sp-link" href={href('sp-assess', { c: c.id })}>prove</a>}</div>
-        </li>
-      })}
-        <li className="in_person"><div><b>{byId('site.safety').title}</b><small>{byId('site.safety').inPerson}</small></div><span className="sp-state inperson">In person</span></li>
-      </ul>
-    </section>
-    {!open && <section className="sp-panel"><h2>Attempts</h2>
-      {recs.length === 0 ? <p className="cap-state">No graded attempts yet. Pick a job on Learn, swipe the reels, then take a proof check.</p>
-        : <ul className="sp-attempts">{recs.map((r) => <li key={r.id}><a href={href('sp-passport', { r: r.id })}><b>{r.taskLabel}</b><span>{Object.entries(r.outcomes).map(([c, o]) => `${byId(c as CompetencyId).title} ${o?.pass ? '✓' : '✗'}`).join(' · ')}</span><small>{fmt(r.at)}{r.source === 'demo_seed' ? ' · DEMO SEED' : ''}</small></a></li>)}</ul>}
-    </section>}
+    <header className="sp-proof-intro">
+      <h1 className="sp-h1">Proof Passport</h1>
+      <p className="fx-sub">Inspect the work behind each claim and manage who can see it.</p>
+      <p><strong>{PASSPORT_IDENTITY}.</strong> Grades, signatures and trainer reviews describe the work. They do not establish who performed it.</p>
+    </header>
+    {open ? <RecordView r={open} job={job} /> : <>
+      {sel && <p className="cap-state">This attempt is unavailable on this device.</p>}
+      <Passport2 evidence={(receipts) => <PassportMap records={recs} receipts={receipts} />} />
+      <section className="sp-panel" aria-labelledby="passport-attempts"><h2 id="passport-attempts">FLUX attempts</h2>
+        {recs.length === 0 ? <p className="cap-state">No FLUX attempts yet. Take an unseen proof check to add one.</p>
+          : <ul className="sp-attempts">{recs.map((r) => <li key={r.id}><a href={href('sp-passport', { r: r.id })}><b>{r.taskLabel}</b><small>{fmt(r.at)}{r.source === 'demo_seed' ? ' · DEMO SEED' : ''}</small></a></li>)}</ul>}
+      </section>
+    </>}
   </Shell>
+}
+
+function PassportMap({ records, receipts }: { records: EvidenceRecord[]; receipts: Receipt[] }) {
+  const fluxStatus = (id: CompetencyId) => byId(id).assessment?.unseen ? statusOf(records, id) : { state: 'not_started' as const }
+  const evidence = evidenceFrom(fluxStatus, receipts.map(({ record }) => record).filter((record) => record.kind !== 'aicode' || !record.demoCase))
+  const rows = CAPABILITIES.map((capability) => {
+    const { id, title, domain, proof, hazardous } = capability
+    const attempt = proof.flux ? latestFor(records, proof.flux) : undefined
+    const practice = Boolean(proof.flux && byId(proof.flux).assessment?.unseen === false)
+    const state = passportEvidence(proof.kind, evidence[id], practice)
+    const fromFlux = evidence[id]?.source === 'FLUX unseen check'
+    const detail = [DOMAIN_LABEL[domain], evidence[id]?.source ?? proof.label, fromFlux && attempt?.source === 'demo_seed' && 'DEMO SEED', hazardous && proof.kind !== 'in_person' && 'Supervised outcome only'].filter(Boolean).join(' · ')
+    return { id, title, state, detail, attempt }
+  })
+  const graded = rows.filter(({ state }) => state.tone === 'verified' || state.tone === 'retake')
+  const other = rows.filter(({ state }) => state.tone !== 'verified' && state.tone !== 'retake')
+  const row = ({ id, title, state, detail, attempt }: typeof rows[number]) => <li key={id}>
+    <div><b>{title}</b><small>{detail}</small></div>
+    <div className="sp-proof-row-actions"><span className={`sp-proof-state ${state.tone}`}>{state.label}</span>
+      {attempt && <a className="sp-link" href={href('sp-passport', { r: attempt.id })}>Inspect<span className="sp-visually-hidden"> {title} attempt</span></a>}</div>
+  </li>
+  return <section className="sp-panel sp-evidence-map" aria-labelledby="passport-map">
+    <h2 id="passport-map">Evidence map</h2>
+    <p className="sp-muted">Only graded unseen work counts. A revoked link removes public access to that work.</p>
+    {graded.length ? <ul className="sp-skills">{graded.map(row)}</ul> : <p className="cap-state">No graded unseen evidence to show yet.</p>}
+    <details><summary>Practice, pending and in-person assessments ({other.length})</summary><ul className="sp-skills">{other.map(row)}</ul></details>
+  </section>
 }
 
 function RecordView({ r, job }: { r: EvidenceRecord; job: string | null }) {
@@ -296,25 +316,13 @@ function RecordView({ r, job }: { r: EvidenceRecord; job: string | null }) {
   const ok = intact(r)
   const covers = Object.keys(r.outcomes) as CompetencyId[]
   const current = covers.every((c) => latestFor(pp.s.records, c)?.id === r.id)
+  const canShare = covers.some((c) => byId(c).assessment?.unseen && statusOf(pp.s.records, c).state === 'evidenced' && latestFor(pp.s.records, c)?.id === r.id)
   const [checks, setChecks] = useState<Record<CheckId, boolean>>({ version: false, response: false, working: false, conditions: false })
   const [reason, setReason] = useState('')
   const [err, setErr] = useState('')
-  const [link, setLink] = useState<{ url?: string; token?: string; err?: string }>({})
-  const myShares = pp.s.shares.filter((x) => x.recordIds.includes(r.id))
   const allPass = Object.values(r.outcomes).every((o) => o?.pass)
   const doReview = (decision: 'approved' | 'needs_another_attempt') => {
     try { setErr(''); pp.review(r.id, { reviewer: 'Demo trainer', demo: true, checklist: checks, decision, reason: decision === 'approved' ? undefined : reason, at: Date.now() }) } catch (e) { setErr((e as Error).message) }
-  }
-  const makeLink = async () => {
-    try {
-      const res = await request<{ token: string; regraded: boolean }>('/api/proof/share', { record: r })
-      const url = `${location.origin}${location.pathname}#/sp-view?t=${res.token}`
-      setLink({ url, token: res.token }); pp.share('public-link', [r.id], res.token)
-    } catch (e) { setLink({ err: (e as Error).message.includes('fetch') || (e as Error).message.includes('server') ? 'Share links need the CAPABLE server (npm start). Same-device sharing on the Jobs page still works.' : (e as Error).message }) }
-  }
-  const revokeLink = async (shareId: string, token?: string) => {
-    if (token) { try { await request('/api/proof/revoke', { token }) } catch { /* local revoke still applies */ } }
-    pp.unshare(shareId); setLink({})
   }
   return <section className="sp-panel sp-record" aria-labelledby="rec-h">
     <div className="sp-record-nav">
@@ -323,6 +331,7 @@ function RecordView({ r, job }: { r: EvidenceRecord; job: string | null }) {
     </div>
     <h2 id="rec-h">{r.taskLabel} <small>attempt {r.id}</small></h2>
     {r.source === 'demo_seed' && <DemoTag>DEMO SEED · graded by the real grader from scripted answers</DemoTag>}
+    <AttemptSharing record={r} canShare={canShare} />
     <h3>Submitted vs key</h3>
     <table className="sp-table"><thead><tr><th>Ask</th><th>Answer</th><th>Key</th><th>Result</th></tr></thead><tbody>
       {r.asks.map((a) => <tr key={a.id}><td>{a.label}</td><td><code>{r.response[a.id]}</code></td><td>{keyOf(r, a.id)} {r.assessmentId === 'proj.rooftop' ? '' : a.unit}</td><td>{r.perAsk[a.id] ? 'Pass' : 'Miss'}</td></tr>)}</tbody></table>
@@ -338,7 +347,7 @@ function RecordView({ r, job }: { r: EvidenceRecord; job: string | null }) {
     <h3>Rubric</h3><ul>{r.rubric.map((x) => <li key={x}>{x}</li>)}</ul>
     {r.note && <><h3>Learner’s explanation (for trainer review, not graded)</h3><blockquote className="sp-note-q">{r.note}</blockquote></>}
     <h3>Outcome</h3>
-    {covers.map((c) => { const o = r.outcomes[c]!; return <div key={c} className={`sp-oc ${o.pass ? 'ok' : 'bad'}`}><b>{byId(c).title}: {o.pass ? LEVEL_LABEL[levelOf(r, c)] : 'not proven'}</b>
+    {covers.map((c) => { const o = r.outcomes[c]!; const unseen = byId(c).assessment?.unseen; return <div key={c} className={`sp-oc ${o.pass && unseen && ok ? 'ok' : 'bad'}`}><b>{byId(c).title}: {!unseen ? 'Practice only' : o.pass && ok ? LEVEL_LABEL[levelOf(r, c)] : 'not proven'}</b>
       {o.misconceptions.map((x) => <p key={x} className="fx-mis">{misconception(x).title}. {misconception(x).repair}</p>)}</div> })}
     <details><summary>Worked solution</summary>{r.working.map((w) => <p key={w}>{w}</p>)}</details>
 
@@ -353,12 +362,64 @@ function RecordView({ r, job }: { r: EvidenceRecord; job: string | null }) {
         {!allPass && <p className="fx-fine">Only an attempt that passed every part can be approved.</p>}
       </div>}
 
-    <h3>Who can see this</h3>
-    {myShares.length === 0 ? <p className="sp-muted">Only you.</p> : <ul className="sp-shares">{myShares.map((x) => <li key={x.id}><span>{x.employerId === 'public-link' ? 'Anyone with the link' : SEED_JOBS.find((j) => j.employerId === x.employerId)?.employer ?? x.employerId} · {x.revokedAt ? `revoked ${fmt(x.revokedAt)}` : `since ${fmt(x.at)}`}</span>
-      {!x.revokedAt && <button className="fx-btn hot" onClick={() => revokeLink(x.id, x.token)}>Revoke</button>}</li>)}</ul>}
-    <div className="fx-row"><button className="fx-btn" onClick={makeLink}>Create share link</button></div>
-    {link.url && <p className="sp-linkbox"><code>{link.url}</code><button className="fx-btn ghost" onClick={() => navigator.clipboard?.writeText(link.url!)}>Copy</button></p>}
-    {link.err && <p className="fx-mis" role="alert">{link.err}</p>}
+  </section>
+}
+
+function AttemptSharing({ record, canShare }: { record: EvidenceRecord; canShare: boolean }) {
+  const pp = usePassport()
+  const { online } = useDelivery()
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState('')
+  const [error, setError] = useState('')
+  const shares = pp.s.shares.filter((share) => share.recordIds.includes(record.id))
+  const activePublic = shares.some((share) => share.employerId === 'public-link' && !share.revokedAt && share.token)
+
+  async function change(action: () => Promise<string>) {
+    if (busy) return
+    setBusy(true); setError(''); setStatus('')
+    try { setStatus(await action()) }
+    catch (failure) { setError(failure instanceof Error ? failure.message : 'The sharing action could not finish.') }
+    finally { setBusy(false) }
+  }
+
+  return <section className="cap-state sp-proof-sharing" aria-labelledby="attempt-sharing">
+    <h3 id="attempt-sharing">Who can see this attempt</h3>
+    {!shares.some((share) => !share.revokedAt) && <p>No active shares recorded on this device.</p>}
+    {shares.length > 0 && <ul className="sp-shares">{shares.map((share) => {
+      const isPublic = share.employerId === 'public-link'
+      const audience = isPublic ? 'Anyone with the link' : SEED_JOBS.find((j) => j.employerId === share.employerId)?.employer ?? share.employerId
+      const url = isPublic && share.token ? `${location.origin}${location.pathname}${href('sp-view', { t: share.token })}` : ''
+      return <li key={share.id}>
+        <div><b>{audience}</b>{share.revokedAt ? <p><span className="sp-proof-state revoked">Access revoked</span> <small>{fmt(share.revokedAt)}</small></p>
+          : <p>{isPublic ? url ? 'Public link created' : 'Link details unavailable on this device' : 'Same-device access'}</p>}</div>
+        {!share.revokedAt && <div className="sp-proof-row-actions">
+          {url && <button className="fx-btn ghost" disabled={busy} onClick={() => void change(async () => {
+            try { await navigator.clipboard.writeText(url) }
+            catch { throw new Error('Could not copy the link. Open it to copy the address from your browser.') }
+            return 'Share link copied.'
+          })}>Copy link</button>}
+          {url && <a className="fx-btn ghost" href={url} target="_blank" rel="noreferrer">Open link</a>}
+          <button className="fx-btn hot" disabled={busy || (isPublic && (!online || !share.token))} onClick={() => void change(async () => {
+            if (isPublic) {
+              if (!online || !share.token) throw new Error('Revocation is unavailable on this device.')
+              await confirmRevoke(() => request('/api/proof/revoke', { token: share.token }))
+            }
+            pp.unshare(share.id)
+            return isPublic ? 'Share link revoked.' : 'Same-device access revoked.'
+          })}>{isPublic ? 'Revoke link' : 'Revoke access'}</button>
+        </div>}
+      </li>
+    })}</ul>}
+    {!activePublic && <button className="fx-cta in" disabled={busy || !online || !canShare} onClick={() => void change(async () => {
+      if (!online || !canShare) throw new Error('Sharing is unavailable for this attempt.')
+      const token = await confirmShare(() => request('/api/proof/share', { record }), true)
+      pp.share('public-link', [record.id], token)
+      return 'Share link created.'
+    })}>Create share link</button>}
+    {!online && <p>Reconnect to create or revoke a public link.</p>}
+    {online && !activePublic && !canShare && <p>A public link requires a current, passing unseen assessment.</p>}
+    <p role="status">{status}</p>
+    {error && <p className="fx-mis" role="alert">{error}</p>}
   </section>
 }
 

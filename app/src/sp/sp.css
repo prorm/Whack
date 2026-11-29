@@ -150,3 +150,26 @@
 .sp-main:has(> .hm) { max-width: var(--cap-wide); padding-top: 0; } .sp-main:has(> .ln-map:not(.hm)) { max-width: 940px; }
 /* page headings take focus on route change for screen readers; they are not controls */
 .sp-root h1[tabindex='-1']:focus { outline: none; }
+.sp-proof-intro { margin-block: .4rem var(--cap-region-gap); }
+.sp-proof-intro > p:last-child { color: var(--muted); max-width: 62ch; }
+.sp-proof-intro strong { color: var(--text); }
+.sp-evidence-map summary { display: flex; align-items: center; gap: .5rem; font-weight: 750; }
+.sp-evidence-map summary::before { content: '▸'; }
+.sp-evidence-map details[open] summary::before { content: '▾'; }
+.sp-proof-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.sp-proof-row-actions .sp-link { display: inline-flex; align-items: center; min-height: var(--cap-target); }
+.sp-proof-state { display: inline-block; max-width: 100%; padding: .2rem .55rem; border: 1px solid currentColor; border-radius: var(--cap-control-radius); font-size: .78rem; font-weight: 750; }
+.sp-proof-state.verified { color: var(--ok); }
+.sp-proof-state.pending { color: var(--volt); }
+.sp-proof-state.practice { color: var(--muted); }
+.sp-proof-state.revoked, .sp-proof-state.retake { color: var(--danger); }
+.sp-proof-sharing { display: grid; gap: .6rem; margin-block: 1rem; }
+.sp-proof-sharing > button { justify-self: start; }
+.sp-proof-sharing .sp-shares li { flex-wrap: wrap; }
+.sp-proof-sharing [role='status']:empty { margin: 0; }
+.sp-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 35rem) {
+  .sp-evidence-map .sp-skills li { display: grid; gap: .35rem; }
+  .sp-proof-sharing .sp-shares li > div { min-width: 0; }
+  .sp-record .sp-table { table-layout: fixed; }
+}

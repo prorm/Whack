@@ -138,6 +138,9 @@
 .c2-specs dd { margin: 0; text-align: right; font-weight: 800; font-size: .86rem; }
 .c2-measure-list { padding: 0; font-size: .86rem; }
 .c2-records { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.c2 > h2 + .c2-records { margin-top: .65rem; }
+.c2 .c2-revoke { color: var(--danger); border-color: currentColor; }
+.c2-share [role='status']:empty { margin: 0; }
 .c2-result { border-radius: 999px; padding: .22rem .62rem; font-size: .74rem; font-weight: 800; background: rgba(111, 217, 154, .12); color: var(--ok); border: 1px solid rgba(111, 217, 154, .4); }
 .c2-result.fail { background: rgba(255, 111, 97, .1); color: var(--danger); border-color: rgba(255, 111, 97, .4); }
 .c2-share { display: grid; gap: .55rem; justify-items: start; }
