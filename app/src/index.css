@@ -298,4 +298,6 @@ h3 { margin: 10px 0 4px; font-size: 1.0625rem; }
 audio { min-height: 44px; width: 100%; }
 [tabindex="-1"]:focus { outline: none; }
 @media (max-width: 24rem) {
+  .ln-player .ln-top { flex-wrap: wrap; }
+  .ln-player .ln-tools { flex-wrap: wrap; }
   .checks { grid-template-columns: minmax(0, 1fr); }}

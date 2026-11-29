@@ -15,7 +15,7 @@ const tabs: { label: string; route: Route; related?: Route[]; icon: ReactNode }[
 ]
 
 export function Chrome({ bare }: { bare?: boolean }) {
-  const { online } = useDelivery()
+  const { online, status } = useDelivery()
   const route = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'home') as Route
   return <>
     <a href="#sp-main" className="sp-skip" onClick={(event) => {
@@ -24,8 +24,8 @@ export function Chrome({ bare }: { bare?: boolean }) {
     }}>Skip to content</a>
     <header className="sp-top"><div className="sp-top-inner">
       <a href="#/home" className="sp-brand" aria-label="CAPABLE home"><span className="sp-mark" aria-hidden="true"><i /><i /><i /></span><b>CAPABLE</b></a>
-      {!online && <span className="sp-off" role="status">Offline · learning still works</span>}
-      {!bare && <nav className="sp-tabs" aria-label="Primary">
+      {!online && <span className="sp-off" role="status">{status === 'ready' ? 'Offline · learning pack ready' : 'Offline · download incomplete'}</span>}
+      {!bare && <nav className="sp-tabs" aria-label="Main">
         {tabs.map(({ label, route: target, related, icon }) => <a key={target} href={`#/${target}`} aria-current={route === target ? 'page' : related?.includes(route) ? 'true' : undefined}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icon}</svg>
           <span>{label}</span>

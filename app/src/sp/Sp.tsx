@@ -126,7 +126,7 @@ function DemoControls() {
 function JobCard({ job, m, onAim }: { job: Job; m: Match; onAim?: () => void }) {
   return <article className="sp-job">
     <header><span className="sp-muted">{job.employer} · {job.city}</span>{needsSupervision(job) && <span className="sp-sup">Supervised</span>}</header>
-    <h3><a href={href('sp-job', { id: job.id })}>{job.title}</a></h3>
+    <h2><a href={href('sp-job', { id: job.id })}>{job.title}</a></h2>
     <p className="sp-muted">{job.pay}</p>
     <Meter m={m} />
     <p className="sp-chips">{m.rows.map((r) => <span key={r.id} className={`sp-chip ${r.state}`}>{byId(r.id).title}</span>)}</p>

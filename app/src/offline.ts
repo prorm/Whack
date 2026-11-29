@@ -31,45 +31,52 @@ export function useOffline() {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator) || location.protocol === 'chrome-extension:') return
     let stopped = false
     const workers = navigator.serviceWorker
-    // A page already controlled by an older worker was served the old build. When the new worker takes over, reload
-    // once so a fresh deploy shows immediately (trial and lesson progress live in localStorage, so nothing is lost).
-    const upgrading = Boolean(workers.controller)
-    const settle = setTimeout(() => sessionStorage.removeItem('capable:sw-reloaded'), 10_000)
+    let controller = workers.controller
+    let reloading = false
+    let registration: ServiceWorkerRegistration | undefined
+    let installing: ServiceWorker | null = null
     const update = () => {
       if (!stopped && workers.controller) setStatus('ready')
     }
     const changed = () => {
-      if (!stopped && upgrading && !sessionStorage.getItem('capable:sw-reloaded')) {
-        sessionStorage.setItem('capable:sw-reloaded', '1')
+      const next = workers.controller
+      if (stopped || !next || next === controller) return
+      // Initial install claims the current page. Only changes between builds need a reload.
+      if (controller && !reloading) {
+        reloading = true
         location.reload()
         return
       }
+      controller = next
       update()
     }
+    const check = () => {
+      if (stopped) return
+      if (!workers.controller && installing?.state === 'redundant') setStatus('unsupported')
+      else update()
+    }
+    const watch = () => {
+      installing?.removeEventListener('statechange', check)
+      installing = registration?.installing ?? null
+      installing?.addEventListener('statechange', check)
+      if (!workers.controller && installing) setStatus('caching')
+      check()
+    }
+    const reconnect = () => { void registration?.update().catch(() => {}) }
     workers.addEventListener('controllerchange', changed)
-    void workers.register('/sw.js').then((registration) => {
-      const check = () => {
-        if (stopped) return
-        if (!workers.controller && registration.installing?.state === 'redundant') setStatus('unsupported')
-        else update()
-      }
-      const watch = () => {
-        const installing = registration.installing
-        installing?.addEventListener('statechange', () => {
-          if (!stopped && !workers.controller && installing.state === 'redundant') setStatus('unsupported')
-          else check()
-        })
-      }
-      if (!stopped) {
-        registration.addEventListener('updatefound', watch, { once: true })
-        watch()
-        check()
-      }
+    addEventListener('online', reconnect)
+    void workers.register('/sw.js', { updateViaCache: 'none' }).then((registered) => {
+      if (stopped) return
+      registration = registered
+      registration.addEventListener('updatefound', watch)
+      watch()
     }).catch(() => { if (!stopped && !workers.controller) setStatus('unsupported') })
     return () => {
       stopped = true
-      clearTimeout(settle)
       workers.removeEventListener('controllerchange', changed)
+      removeEventListener('online', reconnect)
+      registration?.removeEventListener('updatefound', watch)
+      installing?.removeEventListener('statechange', check)
     }
   }, [])
 

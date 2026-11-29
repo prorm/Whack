@@ -60,8 +60,8 @@
 .sp-job { padding: var(--cap-panel-inset); border-radius: var(--cap-panel-radius); background: var(--panel); border: 1px solid var(--line); transition: border-color .15s; }
 .sp-job:hover { border-color: var(--line-strong); }
 .sp-job header { display: flex; justify-content: space-between; gap: .5rem; font-size: .82rem; }
-.sp-job h3 { margin: .35rem 0 .1rem; font-size: 1.2rem; letter-spacing: -.03em; }
-.sp-job h3 a { text-decoration: none; }
+.sp-job h2 { margin: .35rem 0 .1rem; font-size: 1.2rem; letter-spacing: -.03em; }
+.sp-job h2 a { text-decoration: none; }
 .sp-sup { font-size: .66rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--sun); }
 .sp-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0 .8rem; }
 .sp-chip { font-size: .74rem; font-weight: 750; padding: .25rem .55rem; border-radius: 999px; background: #ffffff0d; border: 1px solid var(--line); }
@@ -138,6 +138,7 @@
 .sp-light .fx-btn.hot { color: #b3122f !important; }
 .sp-light .sp-meter i { background: #20251c1a; } .sp-light .sp-meter i.on { background: #1d7a46; box-shadow: none; }
 .sp-light .sp-state.ok.trainer_reviewed { color: #fff; }
+.sp-light .sp-state.bad { color: var(--danger); }
 .sp-light .sp-demo { color: #7a3a00; background: #f9cc5d55; border-color: #c98a00; }
 .sp-light .sp-req, .sp-light .sp-oc, .sp-light .sp-skills li { background: #20251c08; }
 .sp-light .fx-mis { color: #b3122f; }

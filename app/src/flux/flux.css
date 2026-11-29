@@ -267,7 +267,7 @@
 .fx-chotu-pic { position: relative; border-radius: 1.3rem; overflow: hidden; aspect-ratio: 4 / 3.4; margin-bottom: 1rem; background: #000; }
 .fx-chotu-pic img, .fx-chotu-pic video { width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; display: block; }
 .fx-demo { position: absolute; top: .6rem; right: .6rem; font-size: .66rem; font-weight: 800; letter-spacing: .1em; padding: .25rem .5rem; border-radius: .4rem; background: #000c; border: 1px solid #fff5; text-transform: uppercase; }
-.fx-demotag { display: inline-block; margin-left: .5rem; font-size: .6rem; font-weight: 800; letter-spacing: .1em; padding: .12rem .4rem; border-radius: .35rem; background: #0003; border: 1px solid currentColor; opacity: .75; vertical-align: middle; }
+.fx-demotag { display: inline-block; margin-left: .5rem; font-size: .6rem; font-weight: 800; letter-spacing: .1em; padding: .12rem .4rem; border-radius: .35rem; background: var(--cap-forest); color: var(--cap-light-text); border: 1px solid currentColor; vertical-align: middle; }
 .fx-bubble { position: absolute; left: .7rem; right: .7rem; bottom: .7rem; margin: 0; padding: .7rem .9rem; border-radius: 1rem 1rem 1rem .2rem; background: #fff; color: #111; font-weight: 750; line-height: 1.35; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); }
 .fx-notebook { list-style: none; counter-reset: l; padding: 1rem 1rem 1rem 2.4rem; margin: 0 0 1rem; border-radius: 1rem; background: linear-gradient(90deg, transparent 1.9rem, rgba(232, 163, 163, .8) 1.9rem calc(1.9rem + 1px), transparent calc(1.9rem + 1px)), repeating-linear-gradient(180deg, #fbf8ec 0 2.15rem, #c8d6f0 2.15rem calc(2.15rem + 1px)); color: #1c2340; transform: rotate(-.6deg); }
 .fx-notebook li { counter-increment: l; }
@@ -372,6 +372,7 @@
 /* ------------------------------------------------------------------ reels */
 .fx-revise { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
 .fx-revise-main { min-width: 0; min-height: 0; position: relative; container-type: size; }
+.fx-revise-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .fx-feed-wrap { position: absolute; inset: 0; background: #000; }
 .fx-hud { position: absolute; z-index: 30; top: 0; left: 50%; transform: translateX(-50%); width: min(100%, max(22.5rem, 56.25cqh)); display: flex; align-items: center; gap: .5rem; padding: .7rem .8rem; background: linear-gradient(180deg, rgba(0, 0, 0, .7), transparent); }
 .fx-hud > button { width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 1px solid #fff3; background: #0008; backdrop-filter: blur(8px); flex: none; }

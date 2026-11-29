@@ -15,7 +15,10 @@ export function Flux({ view }: { view: keyof typeof VIEWS }) {
   const View = VIEWS[view]
   if (view === 'reels') return <div className="fx-root fx-revise" lang="en">
     <Chrome />
-    <main id="sp-main" className="fx-revise-main" tabIndex={-1}><View /></main>
+    <main id="sp-main" className="fx-revise-main" tabIndex={-1}>
+      <h1 className="fx-revise-title">Revise</h1>
+      <View />
+    </main>
   </div>
   return <div className="fx-root"><View /><div className="fx-grain" aria-hidden="true" /></div>
 }
