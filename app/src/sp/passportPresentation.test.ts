@@ -1,6 +1,42 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { confirmRevoke, confirmShare, PASSPORT_IDENTITY, passportEvidence } from './passportPresentation.ts'
+import { makeTask } from '../flux/assess.ts'
+import { attachReview, makeRecord } from '../flux/passport.ts'
+import { confirmRevoke, confirmShare, demoTrainerReviewLabel, PASSPORT_IDENTITY, passportAttemptDetails, passportEvidence, passportFluxStatus } from './passportPresentation.ts'
+
+function seriesAttempt(obsolete = false) {
+  const task = makeTask('quick.series', 514)
+  const answers = Object.fromEntries(task.asks.map(({ id }) => [id, String(task.key[id])]))
+  return makeRecord(obsolete ? { ...task, version: task.version - 1 } : task, answers, 1, 'series-attempt')
+}
+
+const demoReview = {
+  demo: true, reviewer: 'Demo trainer', at: 2,
+  checklist: { version: true, response: true, working: true, conditions: true },
+}
+
+test('obsolete passing assessments require a retake and keep the historical result without current proof', () => {
+  const record = attachReview(seriesAttempt(true), { ...demoReview, decision: 'approved' })
+  const details = passportAttemptDetails(record, [record])
+  assert.equal(passportFluxStatus([record], 'solar.series').state, 'failed')
+  assert.equal(details.status, 'Obsolete assessment. Retake the current version.')
+  assert.equal(details.canShare, false)
+  assert.equal(details.outcomes[0]?.currentProof, false)
+  assert.equal(details.outcomes[0]?.level, undefined)
+  assert.equal(record.outcomes['solar.series']?.pass, true)
+})
+
+test('DEMO trainer labels preserve both decisions independently of eligibility', () => {
+  const current = seriesAttempt()
+  const approved = attachReview(current, { ...demoReview, decision: 'approved' })
+  const rejected = attachReview(current, { ...demoReview, decision: 'needs_another_attempt', reason: 'Check the working again.' })
+  assert.equal(demoTrainerReviewLabel(current), undefined)
+  assert.equal(demoTrainerReviewLabel(approved), 'DEMO trainer review: approved')
+  assert.equal(demoTrainerReviewLabel(rejected), 'DEMO trainer review: needs another attempt')
+  assert.equal(passportFluxStatus([approved], 'solar.series').state, 'evidenced')
+  assert.equal(passportFluxStatus([rejected], 'solar.series').state, 'evidenced')
+  assert.equal(demoTrainerReviewLabel({ ...approved, review: { ...approved.review!, attemptId: 'other' } }), undefined)
+})
 
 test('Passport labels distinguish assessed evidence, practice, and pending work', () => {
   const assessed = { state: 'evidenced', level: 'System-assessed' } as const

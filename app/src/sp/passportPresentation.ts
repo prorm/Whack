@@ -1,8 +1,35 @@
+import { intact, stale, statusOf, type EvidenceRecord } from '../flux/passport.ts'
+import { byId, type CompetencyId } from '../flux/skills.ts'
 import type { Ev } from '../os/evidence.ts'
 import type { Capability } from '../os/taxonomy.ts'
 
 // Assessment integrity, trainer review and account identity are separate claims.
 export const PASSPORT_IDENTITY = 'Identity not verified'
+
+export const passportFluxStatus = (records: EvidenceRecord[], id: CompetencyId): ReturnType<typeof statusOf> =>
+  byId(id).assessment?.unseen ? statusOf(records, id) : { state: 'not_started' }
+
+export function passportAttemptDetails(record: EvidenceRecord, records: EvidenceRecord[]) {
+  const ids = Object.keys(record.outcomes) as CompetencyId[]
+  const obsolete = ids.some((id) => stale(record, id))
+  const outcomes = ids.map((id) => {
+    const attempt = passportFluxStatus(records, id)
+    const latest = attempt.recordId === record.id
+    const currentProof = !obsolete && latest && attempt.state === 'evidenced'
+    return { id, latest, currentProof, level: currentProof ? attempt.level : undefined, practice: byId(id).assessment?.unseen === false }
+  })
+  const status = obsolete ? 'Obsolete assessment. Retake the current version.'
+    : !intact(record) ? 'Record was edited after grading. Retake the assessment.'
+    : outcomes.every(({ practice }) => practice) ? 'Practice only'
+    : outcomes.every(({ latest }) => latest) ? 'Current attempt for its skills' : 'Superseded by a newer attempt: no longer counts for matching'
+  return { status, obsolete, outcomes, canShare: outcomes.some(({ currentProof }) => currentProof) }
+}
+
+export function demoTrainerReviewLabel(attempt: EvidenceRecord | undefined) {
+  const review = attempt?.review
+  if (!attempt || !review?.demo || review.attemptId !== attempt.id || review.fingerprint !== attempt.fingerprint || !intact(attempt)) return undefined
+  return review.decision === 'approved' ? 'DEMO trainer review: approved' : 'DEMO trainer review: needs another attempt'
+}
 
 export function passportEvidence(proof: Capability['proof']['kind'], evidence?: Ev, practiceOnly = false) {
   if (proof === 'pending') return { tone: 'pending', label: 'Pending assessment' }

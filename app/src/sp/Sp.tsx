@@ -19,7 +19,7 @@ import { Passport2 } from '../capable/Passport'
 import type { Receipt } from '../capable/proof'
 import { evidenceFrom } from '../os/evidence'
 import { CAPABILITIES, DOMAIN_LABEL } from '../os/taxonomy'
-import { confirmRevoke, confirmShare, PASSPORT_IDENTITY, passportEvidence } from './passportPresentation'
+import { confirmRevoke, confirmShare, demoTrainerReviewLabel, PASSPORT_IDENTITY, passportAttemptDetails, passportEvidence, passportFluxStatus } from './passportPresentation'
 import '../os/ui/os.css'
 import '../flux/flux.css'
 import './sp.css'
@@ -285,15 +285,14 @@ export function SpPassport() {
 }
 
 function PassportMap({ records, receipts }: { records: EvidenceRecord[]; receipts: Receipt[] }) {
-  const fluxStatus = (id: CompetencyId) => byId(id).assessment?.unseen ? statusOf(records, id) : { state: 'not_started' as const }
-  const evidence = evidenceFrom(fluxStatus, receipts.map(({ record }) => record).filter((record) => record.kind !== 'aicode' || !record.demoCase))
+  const evidence = evidenceFrom((id) => passportFluxStatus(records, id), receipts.map(({ record }) => record).filter((record) => record.kind !== 'aicode' || !record.demoCase))
   const rows = CAPABILITIES.map((capability) => {
     const { id, title, domain, proof, hazardous } = capability
     const attempt = proof.flux ? latestFor(records, proof.flux) : undefined
     const practice = Boolean(proof.flux && byId(proof.flux).assessment?.unseen === false)
     const state = passportEvidence(proof.kind, evidence[id], practice)
     const fromFlux = evidence[id]?.source === 'FLUX unseen check'
-    const detail = [DOMAIN_LABEL[domain], evidence[id]?.source ?? proof.label, fromFlux && attempt?.source === 'demo_seed' && 'DEMO SEED', hazardous && proof.kind !== 'in_person' && 'Supervised outcome only'].filter(Boolean).join(' · ')
+    const detail = [DOMAIN_LABEL[domain], evidence[id]?.source ?? proof.label, fromFlux && attempt?.source === 'demo_seed' && 'DEMO SEED', fromFlux && demoTrainerReviewLabel(attempt), hazardous && proof.kind !== 'in_person' && 'Supervised outcome only'].filter(Boolean).join(' · ')
     return { id, title, state, detail, attempt }
   })
   const graded = rows.filter(({ state }) => state.tone === 'verified' || state.tone === 'retake')
@@ -314,9 +313,7 @@ function PassportMap({ records, receipts }: { records: EvidenceRecord[]; receipt
 function RecordView({ r, job }: { r: EvidenceRecord; job: string | null }) {
   const pp = usePassport()
   const ok = intact(r)
-  const covers = Object.keys(r.outcomes) as CompetencyId[]
-  const current = covers.every((c) => latestFor(pp.s.records, c)?.id === r.id)
-  const canShare = covers.some((c) => byId(c).assessment?.unseen && statusOf(pp.s.records, c).state === 'evidenced' && latestFor(pp.s.records, c)?.id === r.id)
+  const { status, obsolete, outcomes, canShare } = passportAttemptDetails(r, pp.s.records)
   const [checks, setChecks] = useState<Record<CheckId, boolean>>({ version: false, response: false, working: false, conditions: false })
   const [reason, setReason] = useState('')
   const [err, setErr] = useState('')
@@ -340,15 +337,21 @@ function RecordView({ r, job }: { r: EvidenceRecord; job: string | null }) {
       <dt>Assessed</dt><dd>{fmt(r.at)}</dd>
       <dt>Graded by</dt><dd>Deterministic code on this device (no AI). The server re-grades from seed + answers before any share link.</dd>
       <dt>Fingerprint</dt><dd><code>{r.fingerprint}</code> {ok ? '· intact' : '· EDITED AFTER GRADING: not valid'}<br /><small>Detects edits to this record. It does not prove who took the task or rule out help.</small></dd>
-      <dt>Status</dt><dd>{current ? 'Current attempt for its skills' : 'Superseded by a newer attempt: no longer counts for matching'}</dd>
+      <dt>Status</dt><dd>{status}</dd>
     </dl>
     <h3>Task</h3><p>{r.story}</p>
     <ul className="sp-givens">{r.givens.map((g) => <li key={g.label}><b>{g.label}</b> {g.value}</li>)}</ul>
     <h3>Rubric</h3><ul>{r.rubric.map((x) => <li key={x}>{x}</li>)}</ul>
     {r.note && <><h3>Learner’s explanation (for trainer review, not graded)</h3><blockquote className="sp-note-q">{r.note}</blockquote></>}
     <h3>Outcome</h3>
-    {covers.map((c) => { const o = r.outcomes[c]!; const unseen = byId(c).assessment?.unseen; return <div key={c} className={`sp-oc ${o.pass && unseen && ok ? 'ok' : 'bad'}`}><b>{byId(c).title}: {!unseen ? 'Practice only' : o.pass && ok ? LEVEL_LABEL[levelOf(r, c)] : 'not proven'}</b>
-      {o.misconceptions.map((x) => <p key={x} className="fx-mis">{misconception(x).title}. {misconception(x).repair}</p>)}</div> })}
+    {outcomes.map(({ id, currentProof, level, practice }) => {
+      const outcome = r.outcomes[id]!
+      return <div key={id} className={`sp-oc ${currentProof ? 'ok' : 'bad'}`}>
+        <b>{byId(id).title}: {currentProof && level ? LEVEL_LABEL[level] : practice && !obsolete ? 'Practice only' : 'No current proof'}</b>
+        {!currentProof && <p>{ok ? 'Historical result' : 'Recorded result'}: {outcome.pass ? 'passed' : 'did not pass'}.</p>}
+        {outcome.misconceptions.map((x) => <p key={x} className="fx-mis">{misconception(x).title}. {misconception(x).repair}</p>)}
+      </div>
+    })}
     <details><summary>Worked solution</summary>{r.working.map((w) => <p key={w}>{w}</p>)}</details>
 
     <h3>Trainer review</h3>
