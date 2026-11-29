@@ -132,13 +132,13 @@ function SolarLab({ profile }: { profile: Profile }) {
   return <>
     <div className="c2-lab-grid">
       <section className="c2-lab" aria-label="Solar simulator">
-        <div className="c2-section-heading"><h2>String voltage</h2><span className="c2-small">Limit {ceiling} V</span></div>
-        <div className="c2-pv-array" aria-label={`${count} solar modules`}>{Array.from({ length: count }, (_, i) => <span key={i} aria-hidden="true" />)}</div>
-        <div className="c2-voltage"><strong>{current.toFixed(1)} <small>V</small></strong><span className={exceeds ? 'c2-exceeded' : ''}>{exceeds ? 'Above limit' : 'Within limit'}</span></div>
+        <div className="c2-section-heading"><h2>Open-circuit string voltage</h2><span className="c2-small">Inverter input limit {ceiling} V</span></div>
+        <div className="c2-pv-array" aria-hidden="true">{Array.from({ length: count }, (_, i) => <span key={i} />)}</div>
+        <div className="c2-voltage"><strong>{current.toFixed(1)} <small>V</small></strong><span className={exceeds ? 'c2-exceeded' : ''}>{exceeds ? 'Above voltage limit' : 'Within voltage limit'}</span></div>
         <div className="c2-scale" aria-hidden="true"><span style={{ width: `${Math.min(100, current / ceiling * 80)}%` }} /><i /></div>
         <div className="c2-sliders">
-          <label>Cell temperature <output>{temp}°C</output><input type="range" min="-25" max="65" value={temp} onChange={(event) => setTemp(Number(event.target.value))} /></label>
-          <label>Module count <output>{count}</output><input type="range" min="1" max="20" value={count} onChange={(event) => setCount(Number(event.target.value))} /></label>
+          <label><span id="forge-temperature-label">Cell temperature</span><output aria-hidden="true">{temp}°C</output><input type="range" min="-25" max="65" value={temp} aria-labelledby="forge-temperature-label" aria-valuetext={`${temp} degrees Celsius`} onChange={(event) => setTemp(Number(event.target.value))} /></label>
+          <label><span id="forge-module-label">Modules in series</span><output aria-hidden="true">{count}</output><input type="range" min="1" max="20" value={count} aria-labelledby="forge-module-label" onChange={(event) => setCount(Number(event.target.value))} /></label>
         </div>
       </section>
       <section className="c2-review" aria-label="FLUX prediction">

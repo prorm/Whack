@@ -80,6 +80,7 @@
 .c2-tool-tray b { color: var(--volt); font-size: .72rem; }
 
 .c2-meter { padding: .7rem; border-radius: .8rem; background: var(--bg); border: 1px solid var(--line); }
+.c2 .c2-meter-note { margin-top: .45rem; }
 .c2-meter-screen { display: flex; align-items: end; justify-content: space-between; padding: .7rem .8rem; border-radius: .4rem; background: #cfd8b0; color: #1c2216; font: 700 .82rem ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
 .c2-meter-screen strong { font-size: clamp(1.8rem, 3vw, 2.75rem); line-height: 1; }
 .c2-terminal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }

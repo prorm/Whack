@@ -119,7 +119,12 @@ export function PracticalArena() {
           <button disabled={locked} aria-pressed={tool === 'repair'} onClick={() => { setTool('repair'); setSelected(null) }}>Repair</button>
         </div>
         {tool === 'meter' ? <>
-          <div className="c2-meter"><span className="c2-meter-screen"><strong>{mediaValue(last)}</strong><span>{last?.result === 'blocked' ? 'BLOCKED' : meterUnit(last?.mode ?? mode)}</span></span></div>
+          <div className="c2-meter">
+            <span className="c2-meter-screen"><strong>{mediaValue(last)}</strong><span>{last?.result === 'blocked' ? 'BLOCKED' : meterUnit(last?.mode ?? mode)}</span></span>
+            <p className="c2-small c2-meter-note" role="status">
+              {!last ? 'No reading yet.' : last.result === 'open' ? 'OL means an open path between the probes.' : last.result === 'blocked' ? 'Measurement blocked. Check the workbench status.' : `Last reading: ${mediaValue(last)} ${meterUnit(last.mode)}.`}
+            </p>
+          </div>
           <div className="c2-segment" aria-label="Meter mode">{(['ac', 'ohm'] as const).map((value) => <button key={value} disabled={locked} aria-pressed={mode === value} onClick={() => setMeter(value)}>{value === 'ac' ? 'AC volts' : 'Resistance Ω'}</button>)}</div>
           <p className="c2-small">{!state.cover ? 'Remove the cover to reach the test points.' : selected ? `Red probe at ${TERMINAL_LABEL[selected]}. Select the black probe point.` : 'Place the red probe on a test point, then place the black probe.'}</p>
           <div className="c2-terminal-grid">{TERMINALS.map((terminal) => <button key={terminal} aria-pressed={selected === terminal} disabled={locked || !state.cover} onClick={() => tap(terminal)}>{TERMINAL_LABEL[terminal]}</button>)}</div>
