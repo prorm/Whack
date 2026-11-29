@@ -1,6 +1,16 @@
 /* Learner shell and organization seat. */
 .sp-main { max-width: 760px; margin: 0 auto; padding: 1.4rem var(--cap-row-inset) var(--cap-region-gap); outline: none; }
 .sp-main a { color: inherit; }
+.sp-shared-header { padding: var(--cap-panel-inset); background: var(--cap-forest); border-radius: var(--cap-panel-radius); color: var(--cap-light-text); margin-bottom: var(--cap-row-inset); }
+.sp-shared-header .fx-kicker { color: inherit; }
+.sp-shared-header h1 { margin-bottom: 0; }
+.sp-shared-record { display: grid; gap: var(--cap-row-inset); }
+.sp-shared-meta { display: flex; flex-wrap: wrap; gap: .65rem var(--cap-panel-inset); margin: 0; }
+.sp-shared-meta dt { color: var(--cap-muted); }
+.sp-shared-meta dd { font-size: .9rem; }
+.sp-shared-record .sp-table { table-layout: fixed; overflow-wrap: anywhere; }
+.sp-shared-record .sp-table caption { text-align: left; font-weight: 800; padding-bottom: .35rem; }
+.sp-shared-record .sp-table tbody th { text-transform: none; letter-spacing: normal; font-size: inherit; color: inherit; }
 .sp-record-nav { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; }
 
 /* second-level links inside a tab */

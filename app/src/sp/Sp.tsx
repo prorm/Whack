@@ -435,20 +435,33 @@ export function SpView() {
     }).catch(() => setState({ status: 'offline' }))
   }, [t])
   const r = state.data?.record
-  return <div className="fx-root sp-root sp-light"><main className="sp-main" id="sp-main">
-    <p className="fx-kicker">CAPABLE · shared evidence</p>
+  return <div className="fx-root sp-root sp-light"><main className="sp-main sp-shared" id="sp-main">
+    <header className="sp-shared-header">
+      <p className="fx-kicker">CAPABLE · Proof Passport</p>
+      <h1 className="sp-h1">Shared evidence</h1>
+    </header>
     {state.status === 'loading' && <p className="cap-state" role="status">Loading shared evidence…</p>}
-    {state.status === 'revoked' && <><h1 className="sp-h1">The learner revoked this link.</h1><p className="sp-muted">The server no longer serves this record.</p></>}
-    {state.status === 'missing' && <h1 className="sp-h1">No record at this link.</h1>}
-    {state.status === 'offline' && <h1 className="sp-h1">The CAPABLE server is not reachable.</h1>}
-    {r && <section className="sp-panel">
-      <h1 className="sp-h1">{r.taskLabel}</h1>
-      {r.source === 'demo_seed' && <DemoTag>DEMO SEED</DemoTag>}
-      <p>{state.data!.regraded ? 'Re-graded by the server from the seed and the raw answers.' : 'Stored as submitted.'} Shared {fmt(state.data!.at)}.</p>
+    {state.status === 'revoked' && <div className="cap-state"><h2>The learner revoked this link.</h2><p>The server no longer serves this record.</p></div>}
+    {state.status === 'missing' && <div className="cap-state"><h2>No record at this link.</h2></div>}
+    {state.status === 'offline' && <div className="cap-state"><h2>The CAPABLE server is not reachable.</h2></div>}
+    {r && <section className="sp-panel sp-shared-record" aria-labelledby="shared-task">
+      <header>
+        <h2 id="shared-task">{r.taskLabel}</h2>
+        {r.source === 'demo_seed' && <DemoTag>DEMO SEED</DemoTag>}
+      </header>
+      <dl className="sp-shared-meta">
+        <div><dt>Shared</dt><dd>{fmt(state.data!.at)}</dd></div>
+        <div><dt>Assessment record</dt><dd>{state.data!.regraded ? 'Re-graded by the server from the seed and the raw answers.' : 'Stored as submitted.'}</dd></div>
+      </dl>
+      <p className="cap-state"><strong>{PASSPORT_IDENTITY}.</strong> A pass on a safety-critical skill qualifies for supervised assessment only.</p>
       <ul className="sp-givens">{r.givens.map((g) => <li key={g.label}><b>{g.label}</b> {g.value}</li>)}</ul>
-      <table className="sp-table"><tbody>{r.asks.map((a) => <tr key={a.id}><td>{a.label}</td><td><code>{r.response[a.id]}</code></td><td>{keyOf(r, a.id)}</td><td>{r.perAsk[a.id] ? '✓' : '✗'}</td></tr>)}</tbody></table>
-      {Object.entries(r.outcomes).map(([c, o]) => <p key={c}><b>{byId(c as CompetencyId).title}</b>: {o?.pass ? 'passed (system-assessed)' : 'not passed'}</p>)}
-      <p className="fx-fine">Identity is not verified. A pass on a safety-critical skill qualifies for supervised assessment only.</p>
+      <table className="sp-table">
+        <caption>Assessment answers</caption>
+        <thead><tr><th scope="col">Question</th><th scope="col">Answer</th><th scope="col">Key</th><th scope="col">Result</th></tr></thead>
+        <tbody>{r.asks.map((a) => <tr key={a.id}><th scope="row">{a.label}</th><td><code>{r.response[a.id]}</code></td><td>{keyOf(r, a.id)}</td><td>{r.perAsk[a.id] ? 'Pass' : 'Miss'}</td></tr>)}</tbody>
+      </table>
+      <h3>Skill outcomes</h3>
+      <ul className="sp-skills">{Object.entries(r.outcomes).map(([c, o]) => <li key={c}><b>{byId(c as CompetencyId).title}</b><span>{o?.pass ? 'Passed (system-assessed)' : 'Did not pass'}</span></li>)}</ul>
     </section>}
   </main></div>
 }
