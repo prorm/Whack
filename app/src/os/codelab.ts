@@ -12,7 +12,8 @@ export const verifiedVariant = (seed: number): VariantId => VERIFIED_VARIANTS[se
 
 export interface WebhookEvent { id: string; type: 'payment.captured' | 'payment.failed' | 'refund.requested'; orderId: string; amount: string }
 export interface Summary { statuses: number[]; ledgerCount: number; ledgerPaise: number; refundedPaise: number }
-export interface TestCase { name: string; hidden: boolean; events: WebhookEvent[]; expect: Summary }
+/** `capabilities`: what this check really tests. Only hidden checks award, and only when enough of them agree (see awards.ts). */
+export interface TestCase { name: string; hidden: boolean; events: WebhookEvent[]; expect: Summary; capabilities: string[] }
 export interface TestResult { name: string; hidden: boolean; pass: boolean; got?: Summary; expect?: Summary; error?: string }
 type Db = { ledger: { orderId: string; paise: number }[]; processed: Set<string>; refunds: { orderId: string; paise: number }[] }
 type Handler = (event: WebhookEvent, db: Db) => { status: number; body?: string } | undefined
@@ -82,10 +83,14 @@ function events(seed: number) {
   return { pick, evt, order, clean: () => pick(CLEAN), awkward: () => pick(AWKWARD) }
 }
 
+/** Every hidden check runs the learner's handler as real code and compares HTTP status codes and the ledger. */
+const FIX_CHECKS = ['programming', 'http-apis', 'api-debugging']
+
 /** Visible tests reproduce the incident; hidden tests check the whole contract with fresh values. */
 export function testCases(v: VariantId, seed: number, load: Loader = loadDefault): TestCase[] {
   const g = events(seed)
-  const tc = (name: string, hidden: boolean, evs: WebhookEvent[]): TestCase => ({ name, hidden, events: evs, expect: expectFor(evs, load) })
+  const tc = (name: string, hidden: boolean, evs: WebhookEvent[], extra: string[] = []): TestCase =>
+    ({ name, hidden, events: evs, expect: expectFor(evs, load), capabilities: hidden ? [...FIX_CHECKS, ...extra] : [] })
   const o1 = g.order(), o2 = g.order(), o3 = g.order(), o4 = g.order()
   const capture = g.evt('payment.captured', o1, g.clean())
   const awk = g.evt('payment.captured', o2, g.awkward())
@@ -103,7 +108,7 @@ export function testCases(v: VariantId, seed: number, load: Loader = loadDefault
   const h3 = g.evt('payment.captured', g.order(), '640.00')
   const hidden = [
     tc('Regression: three different orders are each credited', true, [g.evt('payment.captured', g.order(), g.clean()), g.evt('payment.captured', g.order(), g.awkward()), g.evt('payment.captured', g.order(), g.clean())]),
-    tc('Contract: a delivery retried three times is credited once', true, [h1, { ...h1 }, { ...h1 }]),
+    tc('Contract: a delivery retried three times is credited once', true, [h1, { ...h1 }, { ...h1 }], ['payments-idempotency']),
     tc('Contract: awkward amounts stay whole paise', true, [h2, g.evt('payment.captured', g.order(), g.awkward())]),
     tc('Contract: declined and failed payments never credit', true, [g.evt('payment.failed', g.order(), g.clean()), g.evt('payment.captured', g.order(), g.clean())]),
     tc('Contract: a partial refund is accepted, the rest is protected', true, [h3, g.evt('refund.requested', h3.orderId, '200.00'), g.evt('refund.requested', h3.orderId, '500.00')]),

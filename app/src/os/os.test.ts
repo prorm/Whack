@@ -16,6 +16,9 @@ import { stallRadar } from './path.ts'
 import { recordDecision, verifyAudit } from './audit.ts'
 
 const none = () => ({ state: 'not_started' as const })
+/** A CodeLab receipt as the server signs it: every check with the capabilities it tests. */
+const codeReceipt = (passed: boolean, at: number, extra: { report?: string } = {}) => ({ kind: 'code', passed, at, ...extra,
+  tests: testCases(verifiedVariant(7), 7).map((c) => ({ name: c.name, hidden: c.hidden, pass: passed, capabilities: c.capabilities })) })
 
 test('graph: every prerequisite exists, there are no cycles, every capability has proof or says it has none', () => {
   for (const c of CAPABILITIES) {
@@ -75,21 +78,21 @@ test('simulation registry: CodeLab hosts the backend path; uncovered capabilitie
 
 test('evidence: only graded work counts; a passed CodeLab receipt covers its capabilities, a report waits for a human', () => {
   assert.deepEqual(evidenceFrom(none, []), {})
-  const ev = evidenceFrom(none, [{ kind: 'code', passed: true, at: 2, report: 'Root cause: missing rounding.' }])
+  const ev = evidenceFrom(none, [codeReceipt(true, 2, { report: 'Root cause: missing rounding.' })])
   assert.equal(ev['api-debugging'].state, 'evidenced')
   assert.equal(ev['incident-report'].state, 'review')
-  const failed = evidenceFrom(none, [{ kind: 'code', passed: false, at: 1 }])
+  const failed = evidenceFrom(none, [codeReceipt(false, 1)])
   assert.equal(failed['api-debugging'].state, 'failed')
-  const later = evidenceFrom(none, [{ kind: 'code', passed: false, at: 1 }, { kind: 'code', passed: true, at: 3 }])
+  const later = evidenceFrom(none, [codeReceipt(false, 1), codeReceipt(true, 3)])
   assert.equal(later['api-debugging'].state, 'evidenced')
-  const arena = evidenceFrom(none, [{ kind: 'arena', passed: true, at: 1 }])
+  const arena = evidenceFrom(none, [{ kind: 'arena', passed: true, at: 1, isolationProven: true }])
   assert.match(arena['fault-diagnosis'].level!, /simulation/)
   const flux = evidenceFrom((id) => id === 'pay.idempotency' ? { state: 'evidenced', level: 'system_assessed' } : { state: 'not_started' }, [])
   assert.equal(flux['payments-idempotency'].state, 'evidenced')
 })
 
 test('career GPS: evidence skips steps, a declared skill goes straight to proof, missing proof is honest', () => {
-  const ev = evidenceFrom(none, [{ kind: 'code', passed: true, at: 1 }])
+  const ev = evidenceFrom(none, [codeReceipt(true, 1)])
   const plan = planPath(['incident-report', 'git', 'sql'], ev, new Set(['sql']))
   const st = Object.fromEntries(plan.steps.map((s) => [s.id, s.state]))
   assert.equal(st['api-debugging'], 'proven')
@@ -111,7 +114,7 @@ test('exchange: coverage is a count of evidenced requirements, never a score; si
   assert.equal(cov.total, cov.rows.length - 1)
   const cohort = opps.find((o) => o.commitment === 'sponsored-cohort')!
   assert.ok(cohort.requires.includes('virtualization') && cohort.requires.includes('containers'))
-  const ev = evidenceFrom(none, [{ kind: 'code', passed: true, at: 1 }])
+  const ev = evidenceFrom(none, [codeReceipt(true, 1)])
   const top = unlocks(opps, ev)
   assert.ok(top.length > 0 && top.every((u) => ev[u.id]?.state !== 'evidenced'))
 })

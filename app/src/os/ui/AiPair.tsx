@@ -34,7 +34,7 @@ const briefCheck = (cards: Ctx[], b: Pick<BriefGrade, 'missing' | 'leaked' | 'no
 const describe = (s: Summary | null | undefined) => !s ? 'does not run'
   : `${s.ledgerCount} credit${s.ledgerCount === 1 ? '' : 's'}, ${s.ledgerPaise} paise${s.refundedPaise ? `, ${s.refundedPaise} refunded` : ''}, replies ${s.statuses.join('/')}`
 const behaviour = (code: string, id: ScenarioId, seed: number) =>
-  runSuite(code, [{ name: id, hidden: false, events: scenarioEvents(id, seed), expect: { statuses: [], ledgerCount: -1, ledgerPaise: -1, refundedPaise: -1 } }])[0]?.got
+  runSuite(code, [{ name: id, hidden: false, events: scenarioEvents(id, seed), expect: { statuses: [], ledgerCount: -1, ledgerPaise: -1, refundedPaise: -1 }, capabilities: [] }])[0]?.got
 
 function Brief({ cards, chosen, onToggle, locked }: { cards: Ctx[]; chosen: string[]; onToggle: (id: string) => void; locked: boolean }) {
   return <div className="ai-ctx" role="group" aria-label="Context to give the assistant">{cards.map((c) =>

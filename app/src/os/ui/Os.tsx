@@ -9,7 +9,8 @@ import { newId } from '../../api'
 import { capableRequest, errorText, useLocal, type ProofItem } from '../../capable/client'
 import { routeParam } from '../../router'
 import { blueprint, compileRequirement, diffBlueprint, fullText, simulationMatch, type Requirement } from '../compiler'
-import { RECEIPT_COVERS, evidenceFrom, stateOf, type EvidenceMap } from '../evidence'
+import { evidenceFrom, stateOf, type EvidenceMap } from '../evidence'
+import { awardsFor } from '../awards'
 import { CHANGE_PRESET, CLUSTERS, COMMITMENT, coverage, opportunitiesFrom, type CoverState, type Opportunity } from '../market'
 import { INTENTS, planPath, stallRadar, unlocks, type Intent, type StepState } from '../path'
 import { CAP, DOMAIN_LABEL, LABS, closure } from '../taxonomy'
@@ -353,8 +354,7 @@ function MayaProof({ ids, items }: { ids: string[]; items: ProofItem[] }) {
     <h2 id="maya-heading">Aarav’s shared proof · DEMO</h2>
     {items.length === 0 && <p className="os-fine">Create a share link from <a href="#/capable-proof">Signed receipts</a> to show a verified work sample here.</p>}
     <ul className="os-rows">{ids.map((id) => {
-      const match = items.find(({ receipt }) => RECEIPT_COVERS[receipt.record.kind]?.includes(id) ||
-        (id === 'payments-idempotency' && receipt.record.kind === 'code' && receipt.record.variant === 'duplicate'))
+      const match = items.find(({ receipt }) => receipt.record.passed && (receipt.record.awards ?? awardsFor(receipt.record)).includes(id))
       return <li key={id}><b>{name(id)}</b>{match ? <a className="os-link" href={`/verify?t=${match.token}`} target="_blank" rel="noreferrer">Inspect signed evidence</a>
         : <span className={`os-state ${CAP[id].proof.kind === 'pending' ? 'wait' : 'todo'}`}>{CAP[id].proof.kind === 'pending' ? 'Awaiting validation' : 'No shared receipt'}</span>}</li>
     })}</ul>

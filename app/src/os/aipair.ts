@@ -126,7 +126,7 @@ export function scenarioEvents(id: ScenarioId, seed: number): WebhookEvent[] {
 
 const outcome = (code: string, events: WebhookEvent[], load?: Loader): Summary | null => {
   const blank: Summary = { statuses: [], ledgerCount: -1, ledgerPaise: -1, refundedPaise: -1 }
-  const [res] = runSuite(code, [{ name: 'probe', hidden: false, events, expect: blank }], load)
+  const [res] = runSuite(code, [{ name: 'probe', hidden: false, events, expect: blank, capabilities: [] }], load)
   return res?.got ?? null
 }
 const sameSummary = (a: Summary | null, b: Summary | null) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b)

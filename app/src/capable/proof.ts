@@ -6,11 +6,12 @@ import type { VivaRecord } from '../os/viva.ts'
 export type TrialKind = 'solar' | 'arena' | 'code' | 'data' | 'aicode' | 'aitrade'
 export type Ticket = { id: string | null; seed: number; version: number }
 export type SolarTicket = Ticket & { profile: Profile }
-type Base = { id: string; seed: number; version: number; at: number; passed: boolean; digest: string }
+/** `awards`: the capabilities the server's graders say this receipt demonstrates (signed). Absent on older receipts. */
+type Base = { id: string; seed: number; version: number; at: number; passed: boolean; digest: string; awards?: string[] }
 export type ArenaRecord = Base & { kind: 'arena'; fault: Part; readings: Measurement[]; isolationProven: boolean; violations: number; guesses: number; tested: boolean; trace: Action[] }
 export type SolarRecord = Base & { kind: 'solar'; profile: Profile; answer: SolarAnswer; panelCount: boolean; decision: boolean }
 type Timed = { time?: { usedMs: number; limitMs: number }; overtime?: boolean; viva?: VivaRecord }
-export type CodeRecord = Base & Timed & { kind: 'code'; changed?: string[]; rootCause?: { line: string | null; found: boolean }; variant: string; title: string; tests: { name: string; hidden: boolean; pass: boolean }[]; code: string; report: string;
+export type CodeRecord = Base & Timed & { kind: 'code'; changed?: string[]; rootCause?: { line: string | null; found: boolean }; variant: string; title: string; tests: { name: string; hidden: boolean; pass: boolean; capabilities?: string[] }[]; code: string; report: string;
   contract: { visible: number; hidden: number; timeLimitMs: number; network: string } }
 export type DataRecord = Base & { kind: 'data'; variant: string; answer: { flagged: Record<string, string> }; missed: number; wrong: number; misreason: number; payable: number }
 type Brief = { passed: boolean; missing: string[]; leaked: string[]; noise: string[] }

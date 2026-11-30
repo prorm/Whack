@@ -9,6 +9,7 @@ import { CODE_VERSION, VARIANTS, bundleService, changedFiles, pinnedRootCause, s
 import { DATA_VERIFIED, DATA_VERSION, gradeData, ledgerFor, validDataAnswer } from '../app/src/os/datalab.ts'
 import { AI_VERSION, aiCodeTicket, aiTradeTicket, gradeAiCode, gradeAiTrade, replayPair, validAiCodeAnswer, validAiTradeAnswer } from '../app/src/os/aipair.ts'
 import { CAP } from '../app/src/os/taxonomy.ts'
+import { awardsFor } from '../app/src/os/awards.ts'
 import { VIVA_ATTEMPTS, VIVA_VERSION, gradeViva, validVivaText, vivaKeyterms } from '../app/src/os/viva.ts'
 
 const SANDBOX = resolve(import.meta.dirname, 'codelab_sandbox.mjs')
@@ -215,8 +216,9 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
         const results = await runSandboxed(code, variant, row.seed)
         if (!Array.isArray(results)) return [422, { error: 'The submission did not finish inside the sandbox (time or memory limit). Nothing was recorded; try again.' }]
         const report = typeof body.report === 'string' ? body.report.slice(0, 2000) : ''
+        const tags = new Map(testCases(variant, row.seed).map((c) => [c.name, c.capabilities]))
         record = { ...base, kind: 'code', variant, title: VARIANTS[variant].title, passed: results.length === testCases(variant, row.seed).length && results.every((r) => r.pass),
-          tests: results.map((r) => ({ name: r.name, hidden: r.hidden, pass: r.pass })), digest: digest({ files: body.files, report }), code, report,
+          tests: results.map((r) => ({ name: r.name, hidden: r.hidden, pass: r.pass, capabilities: tags.get(r.name) ?? [] })), digest: digest({ files: body.files, report }), code, report,
           changed: changedFiles(variant, body.files),
           ...(Number.isInteger(body.pinned) ? { rootCause: { line: serviceLog(variant, row.seed)[body.pinned] ?? null, found: pinnedRootCause(variant, row.seed, body.pinned) } } : {}),
           contract: { visible: results.filter((r) => !r.hidden).length, hidden: results.filter((r) => r.hidden).length, timeLimitMs: 4000, network: 'not provided to learner code' } }
@@ -248,6 +250,8 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
         record.time = { usedMs: timeUsedMs, limitMs: TRIAL_LIMIT_MS }
         if (timeUsedMs > TRIAL_LIMIT_MS) { record.passed = false; record.overtime = true }
       }
+      // Only what the graded checks tested is awarded, and the list is signed with the record (GP-1).
+      record.awards = awardsFor(record)
       const viva = VIVA_MODE[row.kind] ? readViva.get(row.id) : null
       if (viva) {
         record.viva = { version: VIVA_VERSION, source: viva.source, model: viva.model, language: viva.language, transcript: viva.transcript,
