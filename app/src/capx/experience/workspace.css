@@ -115,6 +115,8 @@
 .cx-resource :is(iframe, video) { display: block; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; height: auto; border: 0; margin-block: 8px; background: var(--cx-bg); }
 .cx-present { font-size: 1.14rem; }
 .cx-present .cx-content { width: min(100%, 1420px); }
+.cx-revision-feed { max-height: 70dvh; overflow-y: auto; scroll-snap-type: y proximity; border-radius: var(--cx-radius); }
+.cx-revision-card { scroll-snap-align: start; min-height: min(420px, 66dvh); }
 
 @media (max-width: 800px) {
   .cx-frame, .cx-workspace { grid-template-columns: minmax(0, 1fr); }

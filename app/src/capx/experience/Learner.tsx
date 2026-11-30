@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Api, CapabilityDTO, CourseDTO, EvidenceSummaryDTO, RequirementDTO, RoleDTO } from '../platform/contract'
-import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, paylane, paymentsTest, useAction, useRemote } from './shared'
+import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, paylane, paymentsTest, stamp, useAction, useRemote } from './shared'
+import { StudyTools } from './StudyTools'
 
 interface Dashboard {
   evidence: EvidenceSummaryDTO
@@ -18,6 +19,26 @@ interface Consent {
   revokedAt: string | null
 }
 
+function CompareRoles({ roles }: { roles: RoleDTO[] }) {
+  const [picked, setPicked] = useState<string[]>([])
+  const selected = roles.filter(({ id }) => picked.includes(id))
+  const shared = selected[0]?.capabilityIds.filter((id) => selected.every((role) => role.capabilityIds.includes(id))) ?? []
+  if (roles.length < 2) return null
+  return <Panel title="Compare employer requirements">
+    <fieldset className="cx-fieldset"><legend>Select up to three roles</legend>
+      {roles.map((role) => <label className="cx-check" key={role.id}><input type="checkbox" checked={picked.includes(role.id)}
+        disabled={picked.length === 3 && !picked.includes(role.id)} onChange={(e) => setPicked(e.target.checked
+          ? [...picked, role.id] : picked.filter((id) => id !== role.id))} /><span>{role.companyName} · {role.title}</span></label>)}
+    </fieldset>
+    {selected.length > 1 && <div className="cx-stack">
+      <div className="cx-tags"><strong>Shared requirements</strong>{shared.map((id) => <Badge key={id}>{id}</Badge>)}</div>
+      {selected.map((role) => <div className="cx-tags" key={role.id}><strong>{role.companyName}</strong>
+        {role.capabilityIds.filter((id) => !shared.includes(id)).map((id) => <Badge key={id} tone="info">{id}</Badge>)}
+        {role.awaitingValidation.map((item) => <Badge key={item.label} tone="warn">{item.label} · Awaiting validation</Badge>)}</div>)}
+    </div>}
+  </Panel>
+}
+
 function Roles({ roles }: { roles: RoleDTO[] }) {
   if (!roles.length) return <Panel title="No published roles available"><p>Published roles will appear here when the Intelligence module is ready.</p>
     <ActionLink href="#/home" secondary>Open FLUX practice</ActionLink></Panel>
@@ -30,6 +51,7 @@ function Roles({ roles }: { roles: RoleDTO[] }) {
 
 export function Learner({ api }: { api: Api }) {
   const status = useRemote<Dashboard>(api, '/learner/dashboard')
+  const invitations = useRemote<{ items: { id: string; companyName: string; proposedAt: string; message: string }[] }>(api, '/learner/invitations')
   const [deliveries, setDeliveries] = useState(2)
   const data = status.data
   const work = data?.workplace.find((item) => item.roleId === paylane)
@@ -58,6 +80,11 @@ export function Learner({ api }: { api: Api }) {
                 : <><p>Practise with the existing FLUX lessons.</p><ActionLink href="#/home">Open Learn</ActionLink></>}
         </Panel>
       </div>
+      {(invitations.data?.items.length ?? 0) > 0 && <Panel title="Interview invitations">
+        <ul className="cx-list">{invitations.data?.items.map((invite) => <li key={invite.id}>
+          <span>{invite.companyName}<small>{stamp(invite.proposedAt)} · {invite.message}</small></span><Badge>Invitation</Badge>
+        </li>)}</ul>
+      </Panel>}
       <h2>Published roles</h2><Roles roles={data.roles} />
     </>}
   </>
@@ -102,7 +129,8 @@ export function Career({ api, roleId }: { api: Api; roleId?: string }) {
   const catalog = useRemote<CapabilityDTO[]>(api, roleId ? '/capabilities' : null)
   const data = gap.data
   if (!roleId) return <><PageHeading title="Career GPS">Choose a published role to see where your current evidence applies.</PageHeading>
-    {roles.data ? <Roles roles={roles.data.items} /> : <LoadState error={roles.error} retry={roles.reload} label="Loading roles…" />}</>
+    {roles.data ? <><CompareRoles roles={roles.data.items} /><Roles roles={roles.data.items} /></>
+      : <LoadState error={roles.error} retry={roles.reload} label="Loading roles…" />}</>
   if (!data) return <><PageHeading title="Career GPS" /><LoadState error={gap.error} retry={gap.reload} label="Calculating role requirements…" /></>
   const names = new Map(catalog.data?.map((item) => [item.id, item.title]))
   return <>
@@ -118,9 +146,24 @@ export function Career({ api, roleId }: { api: Api; roleId?: string }) {
   </>
 }
 
+type StudyProgress = {
+  items: { unitId: string; lane: string; openedResourceIds: string[] }[]
+  checkpoints: { unitId: string; result: { correct: number; total: number } }[]
+}
+const approvedUrl = (value: string | undefined) => value && (/^(https?:\/\/|#\/)/i.test(value)
+  || (/^\/(?:media|assets)\//.test(value) && !value.includes('..'))) ? value : undefined
+
 export function Courses({ api, id }: { api: Api; id?: string }) {
   const detail = useRemote<CourseDTO>(api, id ? `/courses/${id}` : null)
   const list = useRemote<{ items: CourseDTO[] }>(api, id ? null : '/courses')
+  const enrollment = useRemote<{ items: { courseId: string; version: number }[] }>(api, id ? '/learner/enrollments' : null)
+  const pinned = enrollment.data?.items.find((item) => item.courseId === id)?.version
+  const changed = pinned !== undefined && detail.data !== undefined && detail.data.version !== pinned
+  const pinnedCourse = useRemote<CourseDTO>(api, changed ? `/courses/${id}?version=${pinned}` : null)
+  const course = changed ? pinnedCourse.data : detail.data
+  const enrolled = course?.version !== undefined && pinned === course.version
+  const progress = useRemote<StudyProgress>(api, enrolled ? `/learner/progress?courseId=${id}&version=${pinned}` : null)
+  const action = useAction()
   const [lanes, setLanes] = useState<Record<string, string>>({})
   if (!id) return <><PageHeading title="Published courses" />
     {!list.data ? <LoadState error={list.error} retry={list.reload} label="Loading courses…" /> : list.data.items.length ?
@@ -129,39 +172,70 @@ export function Courses({ api, id }: { api: Api; id?: string }) {
         <ActionLink href={`#/courses/${course.id}`}>Open course</ActionLink>
       </Panel>)}</div> : <Message>No course is published yet.</Message>}
     <ActionLink href="#/home" secondary>Open FLUX Learn</ActionLink></>
-  if (!detail.data) return <><PageHeading title="Course" /><LoadState error={detail.error} retry={detail.reload} label="Loading published course…" /></>
-  const { title, version, modules, demo, provenance } = detail.data
+  if (!course) return <><PageHeading title="Course" /><LoadState error={detail.error ?? pinnedCourse.error}
+    retry={changed ? pinnedCourse.reload : detail.reload} label="Loading published course…" />
+    {changed && detail.data && pinnedCourse.error && <button className="cx-button cx-primary" onClick={enroll}>Move to the current edition</button>}
+    {action.error && <Message error>{action.error}</Message>}</>
+  const { title, version, modules, demo, provenance } = course
+  function enroll() {
+    if (!detail.data) return
+    void action.run(async () => {
+      await api('/learner/enrollments', { method: 'POST', body: { courseId: id, version: detail.data!.version, expectedVersion: pinned } })
+      setLanes({})
+      enrollment.reload()
+    })
+  }
+  function saveLane(unitId: string, lane: string, resourceId?: string) {
+    setLanes((state) => ({ ...state, [unitId]: lane }))
+    if (!enrolled) return
+    void action.run(async () => {
+      await api('/learner/progress', { method: 'POST', body: { courseId: id, version, unitId, lane, resourceId } })
+      progress.reload()
+    })
+  }
   return <>
     <PageHeading section={`Course · Version ${version}${demo ? ' · DEMO' : ''}`} title={title}>{provenance}</PageHeading>
+    {action.error && <Message error>{action.error}</Message>}
+    {enrollment.error && <Message error>{enrollment.error}</Message>}
+    {progress.error && <Message error>{progress.error}</Message>}
+    {enrolled ? <Badge tone="good">Enrolled in version {version}</Badge>
+      : <button className="cx-button cx-primary" disabled={action.busy || enrollment.pending || !!enrollment.error} onClick={enroll}>Enroll in this course</button>}
+    {changed && <Panel title="A new edition is published"><p>Your current edition is pinned. Moving to version {detail.data?.version} keeps compatible lane preferences.</p>
+      <button className="cx-button cx-secondary" onClick={enroll} disabled={action.busy}>Move to the new edition</button></Panel>}
     {modules.map((module) => <Panel key={module.id} title={module.title}>
       <Badge>{module.level}</Badge>
       <div className="cx-stack">{module.units.map((unit) => {
         const usable = unit.resources.filter((resource) => resource.status === 'published')
-        const lane = lanes[unit.id] ?? usable[0]?.lane ?? 'practice'
+        const saved = progress.data?.items.find((item) => item.unitId === unit.id)
+        const firstAttempt = progress.data?.checkpoints.find((item) => item.unitId === unit.id)
+        const lane = lanes[unit.id] ?? saved?.lane ?? usable[0]?.lane ?? 'practice'
         const resources = usable.filter((resource) => resource.lane === lane)
         return <article key={unit.id} className="cx-unit">
           <h3>{unit.title}</h3>
           <p>{unit.effortMinutes} min · {unit.validation.replaceAll('_', ' ')}</p>
+          {firstAttempt && <Badge>First checkpoint: {firstAttempt.result.correct}/{firstAttempt.result.total}</Badge>}
           <ul>{unit.objectives.map((objective) => <li key={objective}>{objective}</li>)}</ul>
           <div className="cx-actions" role="group" aria-label={`Learning lane for ${unit.title}`}>
             {['watch', 'read', 'explain', 'practice'].map((choice) => <button key={choice} aria-pressed={lane === choice} className="cx-button cx-secondary cx-small"
-              onClick={() => setLanes({ ...lanes, [unit.id]: choice })}>{choice}</button>)}
+              disabled={action.busy} onClick={() => saveLane(unit.id, choice)}>{choice}</button>)}
           </div>
           {resources.length ? resources.map((resource) => <div key={resource.id} className="cx-resource">
             <h4>{resource.title}</h4><p>{resource.creatorName} · {resource.language} · {resource.minutes} min</p>
             {resource.notes && <p>{resource.notes.summary}</p>}
             {resource.media?.kind === 'youtube' && /^[\w-]{11}$/.test(resource.media.videoId ?? '') && <iframe
               title={resource.title} src={`https://www.youtube-nocookie.com/embed/${resource.media.videoId}`} loading="lazy" allowFullScreen />}
-            {resource.media?.kind === 'mp4' && resource.media.url && <video controls preload="metadata" src={resource.media.url}>
-              {resource.media.captionsUrl && <track kind="captions" src={resource.media.captionsUrl} srcLang={resource.language} default />}
+            {resource.media?.kind === 'mp4' && approvedUrl(resource.media.url) && <video controls preload="metadata" src={approvedUrl(resource.media.url)}>
+              {approvedUrl(resource.media.captionsUrl) && <track kind="captions" src={approvedUrl(resource.media.captionsUrl)} srcLang={resource.language} default />}
             </video>}
             {resource.media?.transcript && <details><summary>Transcript</summary><p>{resource.media.transcript}</p></details>}
-            {resource.canonicalUrl && <a href={resource.canonicalUrl}>Open source</a>}
+            {approvedUrl(resource.canonicalUrl) && <a href={approvedUrl(resource.canonicalUrl)} onClick={() => saveLane(unit.id, lane, resource.id)}>
+              {saved?.openedResourceIds.includes(resource.id) ? 'Reopen source' : 'Open source'}</a>}
           </div>) : <p>There are no published resources in this lane.</p>}
           <div className="cx-actions">
-            {unit.practiceRoute && <ActionLink href={unit.practiceRoute} secondary>Open practice</ActionLink>}
+            {approvedUrl(unit.practiceRoute ?? undefined) && <ActionLink href={unit.practiceRoute!} secondary>Open practice</ActionLink>}
             {unit.assessmentBlueprintIds.map((id) => <ActionLink key={id} href={`#/test/${id}`}>Assessment</ActionLink>)}
           </div>
+          {enrolled && <StudyTools api={api} unit={unit} placement={{ courseId: id, version, unitId: unit.id }} onProgress={progress.reload} />}
         </article>
       })}</div>
     </Panel>)}

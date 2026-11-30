@@ -33,7 +33,8 @@ const roles = [
 function unit(id, title, objectives, capabilityIds, effortMinutes, practiceRoute, prerequisiteIds = []) {
   const route = practiceRoute
   return {
-    id, title, objectives, effortMinutes, capabilityIds, prerequisiteIds, misconceptionIds: [], checkpointId: null,
+    id, title, objectives, effortMinutes, capabilityIds, prerequisiteIds, misconceptionIds: [],
+    checkpointId: checkpoints[id]?.id ?? null,
     assessmentBlueprintIds: id === 'unit-pay-ticket' ? ['test.pay-101'] : [], practiceRoute, validation: 'validated',
     resources: [
       { id: id + '-note', lane: 'read', source: 'CAPABLE', title: title + ' notes', creatorName: 'CAPABLE DEMO', creatorUrl: '#/learner',
@@ -43,6 +44,19 @@ function unit(id, title, objectives, capabilityIds, effortMinutes, practiceRoute
         canonicalUrl: route, language: 'en', minutes: effortMinutes, licence: null, status: 'published', media: { kind: 'interactive', url: route }, provenance: 'Existing CAPABLE practice' },
     ],
   }
+}
+
+const checkpoints = {
+  'unit-pay-idempotency': { id: 'checkpoint-pay-idempotency', items: [{
+    id: 'retry-id', question: 'The provider retries the same delivery. Which value tells you that it was already handled?',
+    options: [{ id: 'order', label: 'The order ID' }, { id: 'event', label: 'The event ID' }, { id: 'amount', label: 'The amount' }],
+    correctOptionId: 'event', feedback: 'Different events can affect one order. A repeated delivery carries the same event ID.', misconceptionId: 'quick.idempotency',
+  }] },
+  'unit-pay-retries': { id: 'checkpoint-pay-retries', items: [{
+    id: 'retry-limit', question: 'The delay doubles from 2 seconds and is capped at 7. What is the third delay?',
+    options: [{ id: '8', label: '8 seconds' }, { id: '4', label: '4 seconds' }, { id: '7', label: '7 seconds' }],
+    correctOptionId: '7', feedback: 'The uncapped delay is 8 seconds. Apply the cap to get 7.', misconceptionId: 'quick.backoff',
+  }] },
 }
 
 const course = {
@@ -69,7 +83,7 @@ export function registerFixture({ route }) {
   return {
     getRole, getPublishedCourse, listRoles: () => roles, listPublishedCourses, getPendingGates: () => [],
     decideGate: () => { throw unavailable('MODULE_NOT_INSTALLED', 'Install the Intelligence module to decide gates.') },
-    getUnitCheckpoint: () => null,
+    getUnitCheckpoint: (unit, version) => version === course.version ? checkpoints[unit] ?? null : null,
   }
 }
 

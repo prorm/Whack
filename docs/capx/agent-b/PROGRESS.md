@@ -36,3 +36,11 @@
 - The production build and lint passed. The existing large Workbench chunk warning remains.
 - The Chrome smoke traversed the full fixture journey at 1440px and verified the original signature, mentor attestation, modified copy rejection, and revocation at 360px. Screenshots are in ignored `outputs/capx-qa/`.
 - Remaining priorities. Persist published course study progress, add real FSRS scheduling, complete safe reset and administration tools, and verify what can run without the Intelligence module.
+
+## 2026-12-01 Course Progress and Revision
+
+- `platform/004_learning.sql` adds version-pinned enrollments, lane activity, recall checkpoint attempts, notes, FSRS review state and internal interview invitations.
+- A learner can enroll in a published edition, switch lanes, see their first checkpoint result, and keep a private Markdown-exportable note. Checkpoint attempts and ratings never award capabilities.
+- FSRS-6 runs via pinned MIT-licensed `ts-fsrs@5.4.2`, including retention and daily workload settings. Failed supported exams, refund practice and checkpoints queue revision cards with deduped source events.
+- Platform administrators can inspect the audit view and perform versioned role changes. The seeded demo reset archives signed history, revokes links and scopes changes to the four named fixture identities and demo organizations.
+- Seven `capx:check` tests pass on PostgreSQL. Chrome ran the full baseline journey twice after reset, including enrollment, saving a note, a checkpoint, mentor attestation, public verification and revocation. The Vite build passes.

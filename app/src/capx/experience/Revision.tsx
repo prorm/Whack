@@ -1,0 +1,73 @@
+import { useState } from 'react'
+import { newId } from '../../api'
+import type { Api } from '../platform/contract'
+import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, stamp, useAction, useRemote } from './shared'
+
+interface Card { id: string; title: string; question: string; options: string[]; expectedVersion: number; dueAt: string }
+interface Settings { desiredRetention: number; dailyLimit: number }
+interface Queue { items: Card[]; settings: Settings; reviewedToday: number; workload: { date: string; count: number }[]; algorithm: string }
+interface Feedback { correct: boolean; dueAt: string; explanation: string }
+const ratings = ['Again', 'Hard', 'Good', 'Easy']
+
+function ReviewCard({ card, api, next }: { card: Card; api: Api; next: () => void }) {
+  const [answer, setAnswer] = useState<number>()
+  const [rated, setRated] = useState<Feedback>()
+  const [eventId] = useState(newId)
+  const action = useAction()
+  function rate(rating: string) {
+    void action.run(async () => {
+      setRated(await api<Feedback>(`/learner/reviews/${card.id}/rate`, { method: 'POST', body: {
+        eventId, rating, option: answer, expectedVersion: card.expectedVersion,
+      } }))
+    })
+  }
+  return <Panel title={card.title} className="cx-revision-card">
+    <Badge tone="info">Due {stamp(card.dueAt)}</Badge>
+    <fieldset className="cx-fieldset" disabled={action.busy || !!rated}><legend>{card.question}</legend>
+      {card.options.map((option, index) => <label className="cx-check" key={option}>
+        <input type="radio" name={card.id} checked={answer === index} onChange={() => setAnswer(index)} /><span>{option}</span></label>)}
+    </fieldset>
+    {action.error && <Message error>{action.error}</Message>}
+    {rated ? <><Message error={!rated.correct}>{rated.correct ? 'Correct. ' : 'Review this again. '}{rated.explanation}</Message>
+      <p>Next review {stamp(rated.dueAt)}.</p><button className="cx-button cx-primary" onClick={next}>Continue revising</button></>
+      : <><p>After you choose an answer, rate how hard it was to recall.</p>
+        <div className="cx-actions">{ratings.map((rating) => <button className="cx-button cx-secondary" key={rating}
+          disabled={answer === undefined || action.busy} onClick={() => rate(rating)}>{rating}</button>)}</div></>}
+  </Panel>
+}
+
+function Preferences({ api, current, saved }: { api: Api; current: Settings; saved: () => void }) {
+  const [retention, setRetention] = useState(current.desiredRetention)
+  const [limit, setLimit] = useState(current.dailyLimit)
+  const action = useAction()
+  return <form className="cx-form" onSubmit={(e) => { e.preventDefault(); void action.run(async () => {
+    await api('/learner/reviews/settings', { method: 'POST', body: { desiredRetention: retention, dailyLimit: limit } })
+    saved()
+  }) }}>
+    <label>Desired retention<input type="number" min=".8" max=".95" step=".01" value={retention} onChange={(e) => setRetention(Number(e.target.value))} /></label>
+    <label>Daily review limit<input type="number" min="10" max="15" step="1" value={limit} onChange={(e) => setLimit(Number(e.target.value))} /></label>
+    {action.error && <Message error>{action.error}</Message>}
+    <button className="cx-button cx-secondary" disabled={action.busy}>Save revision preferences</button>
+  </form>
+}
+
+export function Revision({ api }: { api: Api }) {
+  const queue = useRemote<Queue>(api, '/learner/reviews')
+  const data = queue.data
+  return <>
+    <PageHeading title="Revise what you missed">Short questions revisit the concepts you missed in practice or assessment.</PageHeading>
+    {!data ? <LoadState error={queue.error} retry={queue.reload} label="Loading scheduled reviews…" /> : <>
+      <Panel title="Revision schedule">
+        <div className="cx-tags"><Badge>{data.algorithm}</Badge><Badge>{data.reviewedToday}/{data.settings.dailyLimit} reviewed today</Badge></div>
+        <p>The retention setting guides the scheduler. The workload shows cards currently due on each day.</p>
+        <details><summary>Review preferences and upcoming workload</summary>
+          <Preferences key={JSON.stringify(data.settings)} api={api} current={data.settings} saved={queue.reload} />
+          {data.workload.length > 0 && <dl className="cx-data">{data.workload.map(({ date, count }) => <div key={date}><dt>{date}</dt><dd>{count} cards</dd></div>)}</dl>}
+        </details>
+      </Panel>
+      {data.items.length > 0 ? <div className="cx-revision-feed" tabIndex={0} aria-label="Scrollable revision cards">
+        {data.items.map((card) => <ReviewCard api={api} card={card} key={`${card.id}:${card.expectedVersion}`} next={queue.reload} />)}
+      </div> : <Panel title="No cards currently due"><ActionLink href="#/flux-reels" secondary>Open FLUX revision reels</ActionLink></Panel>}
+    </>}
+  </>
+}

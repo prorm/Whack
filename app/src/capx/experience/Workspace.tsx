@@ -4,9 +4,11 @@ import type { Api, FeatureProps, Role, Session } from '../platform/contract'
 import { loadIntelligence } from '../platform/intelligence'
 import type { WorkspaceRoute } from '../platform/routes'
 import { Assessment } from './Assessment'
+import { PlatformAdmin } from './Admin'
 import { Career, Courses, Learner } from './Learner'
 import { Mentor } from './Mentor'
 import { Passport, PublicProof } from './Proof'
+import { Revision } from './Revision'
 import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, errorText, paylane, paymentsTest, useAction } from './shared'
 import { Workplace } from './Workplace'
 import './workspace.css'
@@ -20,7 +22,7 @@ interface Health {
 const labels: Record<Role, string> = { learner: 'Learner', employer: 'Employer', mentor: 'Mentor', admin: 'Administrator' }
 const heading: Record<WorkspaceRoute['page'], string> = {
   learner: 'Workspace', mentor: 'Review queue', employer: 'Employer workspace', admin: 'Administration',
-  courses: 'Courses', gps: 'Career GPS', workplace: 'Workplace', test: 'Unseen assessment', passport: 'Proof Passport', exchange: 'Opportunities', proof: 'Verify proof',
+  courses: 'Courses', gps: 'Career GPS', workplace: 'Workplace', test: 'Unseen assessment', passport: 'Proof Passport', exchange: 'Opportunities', proof: 'Verify proof', reels: 'Revise',
 }
 const learnerNav = [['learner', 'Overview'], ['courses', 'Courses'], ['gps', 'Career GPS'], ['exchange', 'Opportunities'], ['passport', 'Proof Passport']]
 const navigate = (hash: string) => { if (hash.startsWith('#/')) location.hash = hash }
@@ -76,12 +78,14 @@ function Content({ route, api, session }: { route: WorkspaceRoute; api: Api; ses
   switch (page) {
     case 'learner': return <Learner api={api} />
     case 'mentor': return <Mentor api={api} />
-    case 'employer': case 'admin': return <Intelligence page={page} session={session} api={api} routeParams={id ? { id } : undefined} />
+    case 'employer': return <Intelligence page={page} session={session} api={api} routeParams={id ? { id } : undefined} />
+    case 'admin': return <PlatformAdmin api={api} session={session}><Intelligence page={page} session={session} api={api} /></PlatformAdmin>
     case 'courses': return <Courses api={api} id={id} />
     case 'exchange': case 'gps': return <Career api={api} roleId={id} />
     case 'workplace': return <Workplace api={api} roleId={id ?? paylane} />
     case 'test': return <Assessment api={api} id={id ?? paymentsTest} />
     case 'passport': return <Passport api={api} />
+    case 'reels': return <Revision api={api} />
     default: return <Message error>This page is unavailable.</Message>
   }
 }
@@ -105,7 +109,7 @@ function Shell({ route, session, setSession, health }: { route: WorkspaceRoute; 
         <nav id="cx-nav" className={menu ? 'cx-nav is-open' : 'cx-nav'} aria-label="Workspace navigation">
           {links.map(([page, label]) => <a key={page} href={`#/${page}`} aria-current={route.page === page ? 'page' : undefined}>{label}</a>)}
           <a href="#/home">FLUX Learn</a>
-          <a href="#/flux-reels">Revise</a>
+          <a href={session.role === 'learner' ? '#/reels' : '#/flux-reels'}>Revise</a>
         </nav>
       </aside>
       <main className="cx-content" id="cx-main" tabIndex={-1}>

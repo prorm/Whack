@@ -4,16 +4,17 @@ import { asReceiptDTO, storeReceipt } from '../platform/evidence.mjs'
 import { ApiError, invalid, notFound, requireRole, uuid } from '../platform/errors.mjs'
 import { blueprint, publicBlueprint } from '../platform/registry.mjs'
 import { digest, openReceipt } from '../platform/signing.mjs'
+import { queueMistake } from './reviews.mjs'
 
 const activeQuery = `SELECT * FROM capx_core.trials WHERE blueprint_id = $1 AND learner_id = $2 AND session_hash = $3
-  AND submitted_at IS NULL AND expires_at > $4 ORDER BY issued_at DESC LIMIT 1`
+  AND submitted_at IS NULL AND archived_at IS NULL AND expires_at > $4 ORDER BY issued_at DESC LIMIT 1`
 const appeal = (message) => new ApiError(409, 'TRIAL_CONFLICT', message)
 
 async function owned(tx, id, current, lock = false) {
   const principal = requireRole(current?.principal, ['learner'])
   if (!uuid(id)) throw notFound()
   const { rows: [row] } = await tx.query(`SELECT * FROM capx_core.trials
-    WHERE id = $1 AND learner_id = $2 AND session_hash = $3${lock ? ' FOR UPDATE' : ''}`, [id, principal.userId, current.sessionKey])
+    WHERE id = $1 AND learner_id = $2 AND session_hash = $3 AND archived_at IS NULL${lock ? ' FOR UPDATE' : ''}`, [id, principal.userId, current.sessionKey])
   if (!row) throw notFound()
   return { ...row, demo: principal.demo }
 }
@@ -75,6 +76,7 @@ export function registerTrials({ route, db, auth, audit, getIssuer, now = () => 
     if (typeof key !== 'string' || !/^[\w-]{12,100}$/.test(key)) throw invalid('Provide a submission idempotency key.')
     await auth.rateLimit(`trial-submit:${principal.userId}`, 25, 900)
     return db.transaction(async (tx) => {
+      await tx.query('SELECT id FROM capx_core.users WHERE id = $1 FOR UPDATE', [principal.userId])
       const row = await owned(tx, params.id, current, true)
       const submittedAt = row.submitted_at ?? now()
       const graded = assess(row, body.answers, submittedAt)
@@ -86,6 +88,9 @@ export function registerTrials({ route, db, auth, audit, getIssuer, now = () => 
       await tx.query('UPDATE capx_core.trials SET answers = $1, submitted_at = $2, submit_key = $3 WHERE id = $4',
         [JSON.stringify(graded.answers), submittedAt, key, row.id])
       await storeReceipt(tx, await getIssuer(), graded.record, submittedAt)
+      for (const item of graded.record.items) {
+        if (!item.passed) await queueMistake(tx, principal.userId, item.id, row.id, submittedAt)
+      }
       const { roleId } = blueprint(row.blueprint_id)
       if (graded.record.passed && roleId) {
         const { rows: [workspace] } = await tx.query('SELECT activity FROM capx_core.workplace_progress WHERE learner_id = $1 AND role_id = $2', [principal.userId, roleId])

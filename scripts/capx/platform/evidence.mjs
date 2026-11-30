@@ -40,7 +40,7 @@ export function createEvidence({ db, config, roleFor, audit }) {
   }
 
   async function rowsFor(learnerId) {
-    const { rows } = await db.query(receiptSelect + ' WHERE t.learner_id = $1 ORDER BY t.issued_at DESC, r.issued_at DESC, r.id DESC', [learnerId])
+    const { rows } = await db.query(receiptSelect + ' WHERE t.learner_id = $1 AND t.archived_at IS NULL ORDER BY t.issued_at DESC, r.issued_at DESC, r.id DESC', [learnerId])
     return rows
   }
 
@@ -149,7 +149,7 @@ export function createEvidence({ db, config, roleFor, audit }) {
         t.private_items, t.answers, t.submitted_at, t.issued_at AS trial_issued_at, t.expires_at, t.viva_digest, u.demo
         FROM capx_core.receipts r JOIN capx_core.trials t ON t.id = r.id
         JOIN capx_core.issuer_keys k ON k.id = r.key_id JOIN capx_core.users u ON u.id = t.learner_id
-        WHERE r.id = $1 AND t.learner_id = $2 FOR UPDATE OF t`, [id, principal.userId])
+        WHERE r.id = $1 AND t.learner_id = $2 AND t.archived_at IS NULL FOR UPDATE OF t`, [id, principal.userId])
       const record = row && openReceipt(row)
       if (!record) throw notFound()
       if (!currentAwards(record).length) throw conflict('This receipt does not contain current passing evidence.')

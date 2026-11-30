@@ -104,7 +104,7 @@ export function Assessment({ api, id }: { api: Api; id: string }) {
         <p>{result.receipt.reviewStatus === 'pending' ? 'Your report and evidence are queued for your assigned mentor.' : 'Your system-assessed receipt is ready.'}</p>
         <ActionLink href="#/passport">Open Proof Passport</ActionLink></> : <>
         <p>Review the concepts, then request a fresh attempt.</p>
-        <div className="cx-actions"><ActionLink href="#/flux-reels" secondary>Review concepts</ActionLink>
+        <div className="cx-actions"><ActionLink href="#/reels" secondary>Review concepts</ActionLink>
           <button className="cx-button cx-primary" onClick={() => { setResult(undefined); setIssued(undefined); setConfirmed(false); active.reload() }}>Try again</button></div>
       </>}
     </Panel> : live && !active.pending ? <Exam api={api} trial={live} onResult={setResult} /> : <Panel title="Before you start">

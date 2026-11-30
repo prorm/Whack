@@ -30,12 +30,37 @@ async function move(role, title) {
 }
 
 try {
+  await go('#/admin')
+  await learner.getByLabel('Email', { exact: true }).fill('demo-admin@capable.test')
+  await learner.getByLabel('Password', { exact: true }).fill(process.env.CAPX_DEMO_PASSWORD)
+  await button('Sign in').click()
+  await button('Platform administration').click()
+  await learner.getByLabel('Type reset demo', { exact: true }).fill('reset demo')
+  await button('Reset demo').click()
+  await learner.getByText('Demo reset complete.', { exact: true }).waitFor()
+  await button('Sign out').click()
+  await learner.getByRole('heading', { name: 'Sign in to your workspace' }).waitFor()
+
   await go('#/learner')
   await learner.getByLabel('Email', { exact: true }).fill('demo-ananya@capable.test')
   await learner.getByLabel('Password', { exact: true }).fill(process.env.CAPX_DEMO_PASSWORD)
   await button('Sign in').click()
   await learner.getByRole('heading', { name: 'Your next action' }).waitFor()
   await shot('01-learner.png')
+
+  await go('#/courses/course-pay-101')
+  await button('Enroll in this course').click()
+  await learner.getByText('Enrolled in version 1', { exact: true }).waitFor()
+  const unit = learner.locator('article').filter({ has: learner.getByRole('heading', { name: 'Charged twice', exact: true }) })
+  await unit.getByRole('button', { name: 'Study notes' }).click()
+  await unit.getByLabel('Private study note').fill('Use the event identifier to detect a repeated delivery.')
+  await unit.getByRole('button', { name: 'Save note' }).click()
+  await unit.getByText('Note saved.', { exact: true }).waitFor()
+  await unit.getByRole('button', { name: 'Recall checkpoint' }).click()
+  await unit.getByRole('radio', { name: 'The order ID' }).check()
+  await unit.getByRole('combobox').selectOption('sure')
+  await unit.getByRole('button', { name: 'Check recall' }).click()
+  await unit.getByText('0/1 correct', { exact: true }).waitFor()
 
   await go('#/workplace/role-paylane-backend')
   await button('Accept ticket').click()

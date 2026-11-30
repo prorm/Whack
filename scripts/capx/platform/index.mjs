@@ -12,6 +12,9 @@ import { registerLearner } from '../experience/learner.mjs'
 import { registerMentor } from '../experience/mentor.mjs'
 import { registerTrials } from '../experience/trials.mjs'
 import { registerWorkplace } from '../experience/workplace.mjs'
+import { registerCourses } from '../experience/courses.mjs'
+import { registerOperations } from '../experience/operations.mjs'
+import { registerReviews } from '../experience/reviews.mjs'
 
 const absent = () => unavailable('MODULE_NOT_INSTALLED', 'The intelligence module is not installed in this build.')
 export const platformPath = (path) => path === '/health' || path === prefix || path.startsWith(prefix + '/')
@@ -80,15 +83,18 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
     data: { items: await evidence.getCandidateCoverage({ principal, roleId: params.id }), nextCursor: null },
   }))
   route('POST', '/evidence/:id/share', async ({ principal, params }) => ({ status: 201, data: await evidence.share(principal, params.id) }))
+  route('GET', '/evidence/:id/shares', async ({ principal, params }) => ({ data: { items: await evidence.shares(principal, params.id), nextCursor: null } }))
   route('POST', '/evidence/shares/:id/revoke', async ({ principal, params }) => ({ data: await evidence.revoke(principal, params.id) }))
   route('GET', '/public/receipts/:token', async ({ params }) => ({ data: await evidence.publicReceipt(params.token) }), 'public')
   route('GET', '/admin/analytics', async ({ principal }) => ({ data: await services.getAnalytics({ principal }) }))
-  route('GET', '/evidence/:id/shares', async ({ principal, params }) => ({ data: { items: await evidence.shares(principal, params.id), nextCursor: null } }))
   const context = { route, db, evidence, audit, auth, getIssuer, now }
   registerLearner({ ...context, optionalIntelligence: () => intelligence })
   registerWorkplace(context)
   registerTrials(context)
   registerMentor({ ...context, intelligenceFor })
+  registerCourses({ ...context, intelligenceFor })
+  registerReviews(context)
+  registerOperations({ ...context, config, optionalIntelligence: () => intelligence })
 
   async function health(request, response) {
     if (request.method !== 'GET') return send(response, 405, { ok: false, error: { code: 'METHOD', message: 'Use GET.' } })

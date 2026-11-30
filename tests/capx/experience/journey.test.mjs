@@ -91,6 +91,30 @@ test('Paylane practice, unseen exam, mentor attestation and public proof use rea
   await other.login(users.other.email)
   await mentor.login(users.mentor.email)
   await employer.login(users.employer.email)
+  const courseLocation = { courseId: 'course-pay-101', version: 1, unitId: 'unit-pay-idempotency' }
+  const studyQuery = new URLSearchParams({ ...courseLocation, version: '1' })
+  assert.equal((await learner.request('/learner/progress', { ...courseLocation, lane: 'read' })).status, 409)
+  await learner.get('/learner/enrollments', { courseId: courseLocation.courseId, version: 1 })
+  await learner.get('/learner/progress', { ...courseLocation, lane: 'read', resourceId: 'unit-pay-idempotency-note' })
+  assert.deepEqual((await learner.get('/learner/progress?' + studyQuery)).items[0].openedResourceIds, ['unit-pay-idempotency-note'])
+  await learner.get('/learner/notes', { ...courseLocation, note: 'Identify a repeated event before touching the ledger.', expectedVersion: 0 })
+  assert.match((await learner.get('/learner/notes?' + studyQuery)).note, /repeated event/)
+  assert.equal((await other.get('/learner/notes?' + studyQuery)).note, '')
+  const checkpoint = await learner.get('/learner/checkpoints/checkpoint-pay-idempotency?' + studyQuery)
+  assert.doesNotMatch(JSON.stringify(checkpoint), /correctOptionId|misconceptionId/)
+  const answerKey = randomUUID()
+  const attempt = { ...courseLocation, idempotencyKey: answerKey, answers: { 'retry-id': { optionId: 'order', confidence: 'sure' } } }
+  for (let count = 0; count < 2; count++) {
+    assert.equal((await learner.get('/learner/checkpoints/checkpoint-pay-idempotency/attempts', attempt)).passed, false)
+  }
+  await db.query("UPDATE capx_core.review_cards SET due_at = now() - interval '1 second' WHERE learner_id = $1", [users.learner.id])
+  const [card] = (await learner.get('/learner/reviews')).items
+  assert.equal(card.title, 'Duplicate deliveries')
+  const choice = card.options.findIndex((value) => /event id/i.test(value))
+  assert.equal((await learner.get(`/learner/reviews/${card.id}/rate`, { eventId: randomUUID(), rating: 'Good',
+    option: choice, expectedVersion: card.expectedVersion })).correct, true)
+  assert.deepEqual((await learner.get('/learner/evidence')).provenCapabilityIds, [])
+
   const start = { blueprintId, confirmed: true }
   assert.equal((await learner.request('/trials/start', start)).status, 409)
   assert.equal((await learner.request('/trials/start', { blueprintId })).status, 400)
@@ -159,6 +183,9 @@ test('Paylane practice, unseen exam, mentor attestation and public proof use rea
   const candidate = (await employer.get(`/employer/roles/${roleId}/candidates`)).items.find((item) => item.learnerId === users.learner.id)
   assert.equal(candidate.learnerId, users.learner.id)
   assert.equal(candidate.readiness, 'simulation_complete')
+  const invitation = await employer.get(`/employer/roles/${roleId}/invitations`, { learnerId: users.learner.id,
+    proposedAt: new Date(Date.now() + 86_400_000).toISOString(), message: 'DEMO invitation to discuss the work sample.' })
+  assert.equal((await learner.get('/learner/invitations')).items[0].id, invitation.id)
   const share = await learner.get(`/evidence/${third.id}/share`, {})
   const publicPath = '/public/receipts/' + share.publicShareUrl.split('/').at(-1)
   const bundle = await viewer.get(publicPath)

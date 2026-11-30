@@ -2,6 +2,7 @@ import { CODE_CONTEXT, gradeBrief, trapCode } from '../../../app/src/os/aipair.t
 import { referenceCode } from '../../../app/src/os/codelab.ts'
 import { process as replay } from '../../../app/src/flux/payments.ts'
 import { ApiError, invalid, notFound, requireRole } from '../platform/errors.mjs'
+import { queueMistake } from './reviews.mjs'
 
 export const paylane = 'role-paylane-backend'
 const logs = [
@@ -110,6 +111,7 @@ export function registerWorkplace({ route, db, evidence, audit, auth }) {
       } else if (stage === 'test') {
         activity.test = testInput(body)
         if (activity.test.exposes) next = 'fix'
+        else await queueMistake(tx, principal.userId, 'refund', `${role.id}:${version}`)
       } else if (stage === 'fix') {
         if (!['captured', 'balance'].includes(body.guard)) throw invalid('Select the refund guard.')
         activity.guard = body.guard
@@ -117,6 +119,7 @@ export function registerWorkplace({ route, db, evidence, audit, auth }) {
         const selected = body.guard === 'balance' ? result.correct : result.copilot
         activity.regressionPassed = selected.at(-1) === activity.test.expectedStatus
         if (activity.regressionPassed) next = 'review'
+        else await queueMistake(tx, principal.userId, 'refund', `${role.id}:${version}`)
       } else if (stage === 'review') {
         const report = guardedText(body.report, 1200)
         if (report.length < 40) throw invalid('Explain the root cause, regression test and fix in your report.')

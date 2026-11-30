@@ -15,7 +15,7 @@ const joins = `FROM capx_core.mentor_reviews m
   JOIN capx_core.users u ON u.id = t.learner_id
   JOIN capx_core.mentor_assignments a ON a.learner_id = t.learner_id
   LEFT JOIN capx_core.trial_vivas v ON v.trial_id = t.id`
-const latest = `NOT EXISTS (SELECT 1 FROM capx_core.trials n WHERE n.learner_id = t.learner_id AND n.blueprint_id = t.blueprint_id
+const latest = `t.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM capx_core.trials n WHERE n.learner_id = t.learner_id AND n.blueprint_id = t.blueprint_id AND n.archived_at IS NULL
   AND (n.issued_at, n.id) > (t.issued_at, t.id))`
 
 export function registerMentor({ route, db, audit, getIssuer, intelligenceFor }) {

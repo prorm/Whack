@@ -43,3 +43,16 @@ PostgreSQL account mode writes new receipts through the canonical registry. It d
 create new SQLite awards. The older browser lessons and practice remain available.
 CodeLab's private-vault runner remains a trusted loopback demo feature until an
 independently verified isolation runtime is available.
+
+## Published course learning
+
+The enrollment pins a published course version. Moving to another edition requires
+the current version and copies lane preferences for stable unit IDs. Notes remain
+private to their learner. One practice checkpoint adapter accepts a server-only object
+with `id` and an `items` array. Each item has `id`, `question`, `options` containing
+`{id,label}`, `correctOptionId`, and optional `feedback` and `misconceptionId`.
+The content-rendering DTO omits keys. Validate this adapter against the actual
+Intelligence implementation when it is available.
+
+The account queue runs FSRS-6 with `ts-fsrs` 5.4.2. Historical FLUX recall remains
+available as a device-local fixed-ladder feed. A reset never deletes the issuer key.
