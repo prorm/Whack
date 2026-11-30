@@ -38,3 +38,8 @@ Do not map old bearer-token device IDs to an account from browser storage. The e
 SQLite files and Ed25519 key remain in place. Public verification for previously shared
 legacy receipts uses the original endpoint and key. Existing anonymous receipts are historical
 until an independently trusted account mapping exists.
+
+PostgreSQL account mode writes new receipts through the canonical registry. It does not
+create new SQLite awards. The older browser lessons and practice remain available.
+CodeLab's private-vault runner remains a trusted loopback demo feature until an
+independently verified isolation runtime is available.

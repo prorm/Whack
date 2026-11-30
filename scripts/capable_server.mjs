@@ -44,7 +44,8 @@ const legacyProviderEnv = platform ? { ...process.env, CAPABLE_ELEVENLABS_ENABLE
 const gemini = platform
   ? { status: () => ({ enabled: false }), lens: providerOffline, decision: providerOffline, mentor: providerOffline }
   : createGemini({ budget: makeBudget(modelDb, Number(process.env.CAPABLE_GEMINI_BUDGET_USD ?? process.env.MAX_TEST_BUDGET_USD ?? 4.75)) })
-const upgrade = capableUpgrade(db, gemini, createVoice(modelDb, { env: legacyProviderEnv }), { vault })
+const localCodeDemo = !platform && ['127.0.0.1', 'localhost', '::1'].includes(host)
+const upgrade = capableUpgrade(db, gemini, createVoice(modelDb, { env: legacyProviderEnv }), { vault, allowCodeRun: localCodeDemo })
 const narrate = createNarration(modelDb, { env: legacyProviderEnv })
 const quick = quickChecks(db)
 
@@ -87,6 +88,9 @@ async function api(request, response, pathname) {
   const mediaLimit = /^\/api\/capable\/(viva|transcribe)$/.test(pathname) ? 1_700_000 : /^\/api\/capable\/(lens|mentor)$/.test(pathname) ? 700_000 : 128_000
   try { body = await readJson(request, mediaLimit) } catch { return json(response, 400, { error: 'Invalid or oversized request.' }) }
   if (!body || typeof body !== 'object') return json(response, 400, { error: 'Invalid request.' })
+  if (platform && (/^\/api\/proof\//.test(pathname) || /^\/api\/capable\/(start|arena-step|grade|viva|share|revoke)$/.test(pathname))) {
+    return json(response, 409, { error: 'Legacy proof is historical in CAPABLE X. Open an assessment in the new workspace to create account evidence.' })
+  }
 
   if (pathname === '/api/capable/narration') {
     try { return json(response, 200, await narrate(body)) }

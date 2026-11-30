@@ -1,25 +1,11 @@
-import { CAPABILITIES } from '../../../app/src/os/taxonomy.ts'
-import { COMPETENCIES } from '../../../app/src/flux/skills.ts'
 import { createAuth } from './auth.mjs'
 import { settings } from './config.mjs'
 import { openDatabase } from './db.mjs'
 import { ApiError, requireOrg, requireRole, unavailable, unauthorized } from './errors.mjs'
 import { discoverIntelligence, installIntelligence, intelligenceRoutes } from './intelligence.mjs'
+import { createEvidence } from './evidence.mjs'
+import { getAssessmentCatalog, getCapabilities, publicBlueprint } from './registry.mjs'
 import { createRouter, prefix, send } from './router.mjs'
-
-export function getCapabilities() {
-  return CAPABILITIES.map((capability) => {
-    const { proof } = capability
-    const flux = proof.flux && COMPETENCIES.find((item) => item.id === proof.flux)
-    const validation = capability.hazardous || proof.kind === 'in_person' || (flux && flux.hazardous)
-      ? 'supervised' : proof.kind === 'pending' || proof.kind === 'human' || (flux && !flux.assessment?.unseen)
-        ? 'awaiting_validation' : 'validated'
-    return {
-      id: capability.id, title: capability.title, description: proof.label, prerequisiteIds: capability.prereqs,
-      proofKind: proof.kind, registryVersion: 1, validation,
-    }
-  })
-}
 
 const absent = () => unavailable('MODULE_NOT_INSTALLED', 'The intelligence module is not installed in this build.')
 export const platformPath = (path) => path === '/health' || path === prefix || path.startsWith(prefix + '/')
@@ -31,17 +17,19 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
   const auth = createAuth(db, config)
   const router = createRouter(auth, log)
   const { route, handle } = router
+  let intelligence = null
+  const audit = ({ principal, action, subjectId, details }, tx = db) =>
+    tx.query('INSERT INTO capx_core.audit_events (actor_id, action, subject_id, details) VALUES ($1, $2, $3, $4)',
+      [principal?.userId ?? null, action, subjectId ?? null, JSON.stringify(details ?? {})])
+  const roleFor = (id) => {
+    if (!intelligence) throw absent()
+    return intelligence.getRole(id)
+  }
+  const evidence = createEvidence({ db, config, roleFor, audit })
   const services = {
-    requireRole, requireOrg, getCapabilities,
-    getAssessmentCatalog: () => [],
-    getLearnerEvidence: async ({ principal }) => {
-      requireRole(principal, ['learner', 'mentor', 'employer'])
-      throw unavailable('EVIDENCE_UNAVAILABLE', 'Canonical evidence is not available yet.')
-    },
-    getCandidateCoverage: async ({ principal }) => {
-      requireRole(principal, ['employer'])
-      throw unavailable('EVIDENCE_UNAVAILABLE', 'Candidate evidence is not available yet.')
-    },
+    requireRole, requireOrg, getCapabilities, getAssessmentCatalog, audit,
+    getLearnerEvidence: evidence.getLearnerEvidence,
+    getCandidateCoverage: evidence.getCandidateCoverage,
     async getMentorAssignments(principal) {
       requireRole(principal, ['mentor'])
       const { rows } = await db.query('SELECT learner_id AS "learnerId" FROM capx_core.mentor_assignments WHERE mentor_id = $1 ORDER BY learner_id', [principal.userId])
@@ -52,12 +40,9 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
       const { rows: [counts] } = await db.query('SELECT count(*)::int AS users FROM capx_core.users WHERE disabled_at IS NULL')
       return counts
     },
-    async audit({ principal, action, subjectId, details }) {
-      await db.query('INSERT INTO capx_core.audit_events (actor_id, action, subject_id, details) VALUES ($1, $2, $3, $4)', [principal?.userId ?? null, action, subjectId ?? null, JSON.stringify(details ?? {})])
-    },
   }
   const registration = register ?? await discoverIntelligence()
-  const intelligence = registration
+  intelligence = registration
     ? await installIntelligence(registration, { route: (method, path, handler) => route(method, path, ({ params, query, body, principal, requestId, headers }) => handler({ params, query, body, principal, requestId, headers })), db, services, env, log })
     : null
   if (!intelligence) for (const [method, path] of intelligenceRoutes) route(method, path, () => { throw absent() })
@@ -71,6 +56,16 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
   }))
   route('GET', '/capabilities', () => ({ data: services.getCapabilities() }))
   route('GET', '/assessments/catalog', () => ({ data: services.getAssessmentCatalog() }))
+  route('GET', '/assessments/blueprints/:id', ({ params }) => ({ data: publicBlueprint(params.id) }))
+  route('GET', '/learner/evidence', async ({ principal }) => ({ data: await evidence.getLearnerEvidence({ principal, learnerId: principal.userId }) }))
+  route('GET', '/learner/consents', async ({ principal }) => ({ data: await evidence.grants(principal) }))
+  route('POST', '/learner/consents', async ({ principal, body }) => ({ data: await evidence.changeConsent(principal, body) }))
+  route('GET', '/employer/roles/:id/candidates', async ({ principal, params }) => ({
+    data: { items: await evidence.getCandidateCoverage({ principal, roleId: params.id }), nextCursor: null },
+  }))
+  route('POST', '/evidence/:id/share', async ({ principal, params }) => ({ status: 201, data: await evidence.share(principal, params.id) }))
+  route('POST', '/evidence/shares/:id/revoke', async ({ principal, params }) => ({ data: await evidence.revoke(principal, params.id) }))
+  route('GET', '/public/receipts/:token', async ({ params }) => ({ data: await evidence.publicReceipt(params.token) }), 'public')
   route('GET', '/admin/analytics', async ({ principal }) => ({ data: await services.getAnalytics({ principal }) }))
 
   async function health(request, response) {

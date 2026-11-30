@@ -11,3 +11,11 @@
 - `npm run check --prefix app` passed the 127 legacy tests, lint, and the Vite build. Existing lint and chunk-size warnings remain.
 - Platform files, migrations, static contract types, and HTTP adapters are in this checkpoint. Intelligence is still external and canonical evidence is the next milestone.
 - Paid API budget used by this work is USD 0.
+
+## 2026-12-01 Canonical Evidence
+
+- `platform/002_evidence.sql` adds immutable signed receipt bytes, trial records, review bindings, consent, and expiring shares in PostgreSQL.
+- Versioned registry reuses human-authored numeric checks for idempotency, retries, solar string sizing, series/parallel, and EV loading. The Backend and Payments blueprint requires both numeric items. It awards only idempotency and retries.
+- The platform returns one verified projection for the learner, assigned mentor, and consented employer. Public shares regrade from stored inputs. Historic SQLite byte sequences and URLs keep their original verification paths. Account mode blocks new legacy awards.
+- `capx:check` passed five tests against the independent PostgreSQL test database. The evidence checks include wrong and overtime answers, scoped consent, signed-byte tampering, regrade, and revocation.
+- The local legacy CodeLab runner continues only on a loopback development listener. CAPABLE X has no public arbitrary-code execution.
