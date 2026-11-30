@@ -10,7 +10,10 @@ import { TRIAL_LIMIT_MS, capableUpgrade, runSandboxed } from './capable_upgrade.
 import { VoiceError, createVoice } from './capable_voice.mjs'
 import { VIVA_ATTEMPTS } from '../app/src/os/viva.ts'
 import { createNarration } from './capable_narration.mjs'
-import { SERVICE_FILES, referenceCode, serviceReference } from '../app/src/os/codelab.ts'
+import { bundle, instantiate, loadVault, provable } from './codelab_exams.mjs'
+
+// The public, fake example vault: the pipeline is tested with it; the real exams live in the private vault.
+const EXAMPLE = provable(loadVault(new URL('../vault.example', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), { allowExample: true })
 import { CODE_CONTEXT, SCENARIOS, TRADE_CONTEXT, exposes, trapCode } from '../app/src/os/aipair.ts'
 
 test('server issues AI Pair trials without their seed and signs only what it re-graded', async () => {
@@ -47,7 +50,7 @@ test('server issues AI Pair trials without their seed and signs only what it re-
   db.close()
 })
 
-test('the fixed refund demo is labeled and the isolated CodeLab runner still checks six private cases', async () => {
+test('the fixed refund demo is labeled and the isolated CodeLab runner checks a vault family\'s hidden cases', async () => {
   const db = new DatabaseSync(':memory:')
   const api = capableUpgrade(db, {})
   const [, trial] = await api.handle('start', 'learner', { kind: 'aicode', demo: 'refund' })
@@ -62,8 +65,11 @@ test('the fixed refund demo is labeled and the isolated CodeLab runner still che
   assert.equal(receipt.record.demoCase, true)
   assert.equal(receipt.record.passed, true)
   assert.equal(receipt.record.replay.expected.statuses.at(-1), 422)
-  const checks = await runSandboxed(referenceCode(), 'refund', 1234)
-  assert.equal(checks?.filter((check) => check.hidden).length, 6)
+  const family = EXAMPLE[0]
+  const inst = instantiate(family, Object.keys(family.variants)[0], 1234)
+  const reference = bundle(family, family.reference)
+  const checks = await runSandboxed({ code: reference, reference, cases: [...inst.visible, ...inst.hidden] })
+  assert.equal(checks?.filter((check) => check.hidden).length, family.hidden.length)
   assert.ok(checks.every((check) => check.pass))
   db.close()
 })
@@ -177,7 +183,7 @@ test('server binds a trial to its device and signs only what it replayed', async
 
 test('no trial is issued with its seed: hidden state stays on the server for every lab', async () => {
   const db = new DatabaseSync(':memory:')
-  const api = capableUpgrade(db, {})
+  const api = capableUpgrade(db, {}, null, { vault: EXAMPLE })
   for (const kind of ['arena', 'code', 'data', 'aicode', 'aitrade']) {
     const [status, ticket] = await api.handle('start', 'learner', { kind })
     assert.equal(status, 201)
@@ -355,21 +361,30 @@ test('voice: clips are size-checked, transcribed with keyterms, never sent for p
   db.close()
 })
 
-test('CodeLab unseen incident: a six-file service, re-run in the sandbox, with the edited files on the receipt', async () => {
+test('CodeLab unseen incident: a vault service, re-run in the sandbox, with the edited files on the receipt', async () => {
   const db = new DatabaseSync(':memory:')
-  const api = capableUpgrade(db, {})
+  assert.equal((await capableUpgrade(db, {}).handle('start', 'learner', { kind: 'code' }))[0], 503, 'no vault, no unseen incident')
+  const family = EXAMPLE[0]
+  const api = capableUpgrade(db, {}, null, { vault: EXAMPLE })
   const [, trial] = await api.handle('start', 'learner', { kind: 'code' })
   assert.equal(trial.seed, 0)
-  assert.deepEqual(Object.keys(trial.files).sort(), [...SERVICE_FILES].sort())
-  assert.ok(trial.logs.some((line) => line.includes('ALERT')) && trial.logs.length >= 12)
+  assert.deepEqual(Object.keys(trial.files).sort(), [...family.files].sort())
+  const issued = JSON.stringify(trial)
+  assert.ok(!issued.includes(family.canary), 'the learner view never carries vault-only material')
+  for (const check of family.hidden) assert.ok(!issued.includes(check.name), 'hidden checks stay on the server')
+  assert.equal(trial.variant, undefined, 'which bug was planted is not announced')
+  assert.ok(trial.visible.every((c) => c.expect && c.expect.statuses.length === c.events.length))
+  assert.ok(trial.logs.some((line) => line.includes('ALERT')) && trial.logs.length >= 4)
   assert.equal((await api.handle('grade', 'learner', { id: trial.id, code: 'function handleWebhook() {}' }))[0], 400)
-  const broken = Object.keys(trial.files).find((name) => trial.files[name] !== serviceReference()[name])
+  const broken = Object.keys(trial.files).find((name) => trial.files[name] !== family.reference[name])
   const alert = trial.logs.findIndex((line) => line.includes('ALERT'))
-  const [, receipt] = await api.handle('grade', 'learner', { id: trial.id, files: { ...trial.files, [broken]: serviceReference()[broken] }, report: 'Fixed it.', pinned: alert })
+  const [, receipt] = await api.handle('grade', 'learner', { id: trial.id, files: { ...trial.files, [broken]: family.reference[broken] }, report: 'Fixed it.', pinned: alert })
   assert.equal(receipt.record.passed, true, JSON.stringify(receipt.record.tests))
   assert.deepEqual(receipt.record.changed, [broken])
   assert.equal(receipt.record.rootCause.found, false, 'the alert reports the fault, it is not the root cause')
-  assert.match(receipt.record.code, /\/\/ ---- payments\.js/)
+  assert.match(receipt.record.code, /\/\/ ---- handler\.js/)
+  assert.deepEqual(receipt.record.exam, { family: family.id, version: family.version, hash: family.hash.slice(0, 16), status: family.status, example: true })
+  assert.deepEqual(receipt.record.awards.sort(), ['api-debugging', 'http-apis', 'programming'])
   const [, again] = await api.handle('start', 'learner', { kind: 'code' })
   const [, failed] = await api.handle('grade', 'learner', { id: again.id, files: again.files })
   assert.equal(failed.record.passed, false)

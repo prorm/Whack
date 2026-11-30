@@ -6,7 +6,7 @@ import { capableRequest, errorText, useLocal } from '../../capable/client'
 import { TrialClock, VivaPanel, VivaSummary, type VivaResult } from './Viva'
 import { formatDuration } from '../viva'
 import type { Receipt } from '../../capable/proof'
-import { PRACTICE_VARIANT, SERVICE_FILES, VARIANTS, bundleService, incidentLog, starterCode, testCases, type ServiceFile, type ServiceFiles, type Summary, type TestCase, type TestResult, type VariantId } from '../codelab'
+import { PRACTICE_VARIANT, VARIANTS, incidentLog, starterCode, testCases, type Summary, type TestCase, type TestResult } from '../codelab'
 import { DATA_PRACTICE, REASONS_FOR, REASON_LABEL, gradeData, ledgerFor, payable, type DataAnswer, type Reason, type Row } from '../datalab'
 import { addReceipt } from '../store'
 import { useFlux } from '../../flux/store'
@@ -60,21 +60,30 @@ function Results({ results }: { results: TestResult[] | 'timeout' | null }) {
   </div>
 }
 
-type CodeTrial = { id: string; variant: VariantId; files: ServiceFiles; starter: ServiceFiles; open: ServiceFile; logs: string[]; visible: TestCase[]; hidden: number; report: string; pinned?: number | null; receipt?: Receipt; issuedAt?: number; timeLimitMs?: number; viva?: VivaResult }
+/** A verified incident as the server issues it from the private exam vault: its own files, ticket and briefing. */
+type CodeTrial = { id: string; title: string; ticket: string; company?: string; briefing?: string[]; fileNames: string[]; bundleOrder: string[]
+  files: Record<string, string>; starter: Record<string, string>; open: string; logs: string[]; visible: TestCase[]; hidden: number; report: string
+  pinned?: number | null; receipt?: Receipt; issuedAt?: number; timeLimitMs?: number; viva?: VivaResult }
+const bundleTrial = (t: CodeTrial) => t.bundleOrder.map((name) => `// ---- ${name}\n${t.files[name]}`).join('\n\n')
+const PRACTICE_BRIEFING = [
+  'Deliveries repeat. The gateway retries until it hears 200, so one payment can arrive several times. Credit each event id once.',
+  'Money is whole paise. The gateway sends rupees as text (“499.90”). Multiply by 100 and round: floating point cannot store 0.29 × 100 exactly.',
+  'Status codes are promises. Only a captured payment is money. Refuse an impossible refund with 422 so the console shows the error.',
+]
 
 export function CodeLab() {
   const { online } = useDelivery()
   const { missLab } = useFlux()
   const [mode, setMode] = useLocal<'practice' | 'verified'>('capable:os:code:mode', 'practice')
   const [practice, setPractice] = useLocal('capable:os:code:practice', starterCode(PRACTICE_VARIANT))
-  const [trial, setTrial] = useLocal<CodeTrial | null>('capable:os:code:trial:v2', null)
+  // v3: incidents come from the exam vault; trials issued before that are dropped.
+  const [trial, setTrial] = useLocal<CodeTrial | null>('capable:os:code:trial:v3', null)
   const [results, setResults] = useState<TestResult[] | 'timeout' | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const practiceCases = useMemo(() => testCases(PRACTICE_VARIANT, PRACTICE_SEED), [])
   const verified = mode === 'verified' && trial
-  const variant = verified ? trial.variant : PRACTICE_VARIANT
-  const code = verified ? bundleService(trial.files) : practice
+  const code = verified ? bundleTrial(trial) : practice
   const fileText = verified ? trial.files[trial.open] : practice
   const setCode = (v: string) => verified ? setTrial({ ...trial, files: { ...trial.files, [trial.open]: v } }) : setPractice(v)
   const logs = verified ? trial.logs : incidentLog(PRACTICE_VARIANT, PRACTICE_SEED)
@@ -93,7 +102,7 @@ export function CodeLab() {
     setBusy(true); setNotice(''); setResults(null)
     try {
       const t = await capableRequest<Omit<CodeTrial, 'starter' | 'open' | 'report'>>('start', { kind: 'code' })
-      setTrial({ ...t, starter: t.files, open: 'payments.js', report: '' }); setMode('verified')
+      setTrial({ ...t, starter: t.files, open: t.fileNames.find((n) => n.startsWith('handler') || n.startsWith('payments')) ?? t.fileNames[0], report: '' }); setMode('verified')
     } catch (e) { setNotice(`${errorText(e)} Practice still works offline.`) } finally { setBusy(false) }
   }
   async function submit() {
@@ -127,8 +136,9 @@ export function CodeLab() {
         {verified && trial.issuedAt && trial.timeLimitMs && (trial.receipt?.record.kind === 'code' && trial.receipt.record.time
           ? <span className="os-tag">Finished in {formatDuration(trial.receipt.record.time.usedMs)} of {formatDuration(trial.receipt.record.time.limitMs)}</span>
           : <TrialClock issuedAt={trial.issuedAt} limitMs={trial.timeLimitMs} />)}
-        <h2>{VARIANTS[variant].title}</h2>
-        <p>{VARIANTS[variant].ticket}</p>
+        <h2>{verified ? trial.title : VARIANTS[PRACTICE_VARIANT].title}</h2>
+        {verified && trial.company && <p className="os-fine">{trial.company}</p>}
+        <p>{verified ? trial.ticket : VARIANTS[PRACTICE_VARIANT].ticket}</p>
         <h3>Production log</h3>
         {verified ? <>
           <p className="os-fine">Pin the line where it actually went wrong. The alert only reports it. Checked by code and written on the receipt.</p>
@@ -136,21 +146,17 @@ export function CodeLab() {
             <button aria-pressed={trial.pinned === index} disabled={locked} onClick={() => setTrial({ ...trial, pinned: trial.pinned === index ? null : index })}>{line}</button></li>)}</ol>
         </> : <pre className="os-log">{logs.join('\n')}</pre>}
         <details className="os-brief" open={!verified}>
-          <summary>Briefing: three rules this handler must keep</summary>
-          <ol>
-            <li><b>Deliveries repeat.</b> The gateway retries until it hears 200, so one payment can arrive several times. Credit each event id once.</li>
-            <li><b>Money is whole paise.</b> The gateway sends rupees as text (“499.90”). Multiply by 100 and round: floating point cannot store 0.29 × 100 exactly.</li>
-            <li><b>Status codes are promises.</b> Only a captured payment is money. Refuse an impossible refund with 422 so the console shows the error.</li>
-          </ol>
+          <summary>Briefing: the rules this service must keep</summary>
+          <ol>{(verified && trial.briefing?.length ? trial.briefing : PRACTICE_BRIEFING).map((rule) => <li key={rule}>{rule}</li>)}</ol>
         </details>
       </section>
       <section className="os-code" aria-label="Editor and tests">
-        {verified && <div className="os-files" role="tablist" aria-label="Service files">{SERVICE_FILES.map((name) => {
+        {verified && <div className="os-files" role="tablist" aria-label="Service files">{trial.fileNames.map((name) => {
           const edited = trial.files[name] !== trial.starter[name]
           return <button key={name} role="tab" aria-selected={trial.open === name} className={edited ? 'edited' : ''} onClick={() => setTrial({ ...trial, open: name })}>
             {name}{edited && <span className="os-edited" aria-label="edited"> ●</span>}</button>
         })}</div>}
-        <div className="os-file"><span>{verified ? `${trial.open} · one of ${SERVICE_FILES.length} files, loaded together` : 'payments.js'}</span>
+        <div className="os-file"><span>{verified ? `${trial.open} · one of ${trial.fileNames.length} files, loaded together` : 'payments.js'}</span>
           <button className="os-link" disabled={locked} onClick={() => setCode(verified ? trial.starter[trial.open] : starterCode(PRACTICE_VARIANT))}>Reset file</button></div>
         <Editor value={fileText} onChange={setCode} disabled={locked} label={verified ? trial.open : 'payments.js'} />
         <div className="os-runbar">
@@ -178,7 +184,7 @@ export function CodeLab() {
       <aside className="os-contract" aria-label="Assessment contract">
         <h2>Assessment contract</h2>
         <dl className="c2-specs">
-          <div><dt>Task</dt><dd>{verified ? `Repair a ${SERVICE_FILES.length}-file payments service` : 'Repair a webhook handler'}</dd></div>
+          <div><dt>Task</dt><dd>{verified ? `Repair a ${trial.fileNames.length}-file service you have not seen` : 'Repair a webhook handler'}</dd></div>
           <div><dt>Visible tests</dt><dd>{verified ? trial.visible.length : 2}</dd></div>
           <div><dt>Hidden tests</dt><dd>{verified ? trial.hidden : 6}, fresh values</dd></div>
           <div><dt>Pass rule</dt><dd>Every test, no regressions</dd></div>
@@ -188,7 +194,7 @@ export function CodeLab() {
           <div><dt>Human review</dt><dd>Incident report and viva transcript</dd></div>
           <div><dt>AI in grading</dt><dd>None</dd></div>
         </dl>
-        <p className="c2-small">The unseen incident is a different bug from the guided one, drawn by the server. Its seed never leaves the server.</p>
+        <p className="c2-small">The unseen incident comes from a private exam vault on the server, not from this app's public code. Its seed, reference answer and hidden checks never leave the server.</p>
       </aside>
     </div>
   </div>

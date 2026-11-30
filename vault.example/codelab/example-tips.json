@@ -1,0 +1,56 @@
+{
+  "format": "capable.codelab-service/1",
+  "id": "example-tips",
+  "version": 1,
+  "status": "machine_checked",
+  "example": true,
+  "canary": "PUBLIC-EXAMPLE-CANARY-not-a-secret-0000",
+  "title": "EXAMPLE ONLY: a public, fake exam family",
+  "company": "Example Co (FAKE · public example, never used for proof)",
+  "briefing": [
+    "This family is public and fake. It exists so the exam pipeline can be tested without the private vault.",
+    "Deliveries repeat: credit each event id once.",
+    "Money is whole paise."
+  ],
+  "files": ["money.js", "handler.js"],
+  "bundleOrder": ["money.js", "handler.js"],
+  "reference": {
+    "money.js": "// EXAMPLE ONLY. Rupees as text to whole paise.\nfunction toPaise(amount) {\n  return Math.round(Number(amount) * 100)\n}",
+    "handler.js": "// EXAMPLE ONLY.\nfunction handleWebhook(event, db) {\n  if (db.processed.has(event.id)) return { status: 200, body: 'duplicate' }\n  if (event.type === 'payment.captured') db.ledger.push({ orderId: event.orderId, paise: toPaise(event.amount) })\n  db.processed.add(event.id)\n  return { status: 200, body: 'ok' }\n}"
+  },
+  "pools": { "clean": ["100.00", "250.00", "999.00"], "awkward": ["0.29", "4.35", "19.99"] },
+  "visible": [
+    { "name": "EXAMPLE: one capture is credited", "events": [{ "type": "payment.captured", "order": "o1", "amount": "@clean" }] }
+  ],
+  "hidden": [
+    { "name": "EXAMPLE: two orders are credited", "capabilities": ["programming", "http-apis", "api-debugging"],
+      "events": [{ "type": "payment.captured", "order": "o1", "amount": "@clean" }, { "type": "payment.captured", "order": "o2", "amount": "@awkward" }] },
+    { "name": "EXAMPLE: a retry is credited once", "capabilities": ["programming", "http-apis", "api-debugging"],
+      "events": [{ "type": "payment.captured", "order": "o1", "amount": "@clean" }, { "same": 0 }] },
+    { "name": "EXAMPLE: awkward amounts are whole paise", "capabilities": ["programming", "http-apis", "api-debugging"],
+      "events": [{ "type": "payment.captured", "order": "o1", "amount": "@awkward" }] }
+  ],
+  "noise": ["GET /healthz → 200", "INFO example noise for order {o}"],
+  "variants": {
+    "rounding": {
+      "title": "EXAMPLE: amounts are not whole paise",
+      "ticket": "EXAMPLE ONLY. The ledger has fractions of a paisa.",
+      "symptom": "non-integer paise",
+      "bug": { "file": "money.js", "find": "return Math.round(Number(amount) * 100)", "replace": "return Number(amount) * 100" },
+      "repro": { "name": "EXAMPLE: an awkward amount is whole paise", "events": [{ "type": "payment.captured", "order": "o1", "amount": "@awkward" }] },
+      "log": ["{t:0} POST /webhooks {e:0.id} order={e:0.order} amount={e:0.amount} → 200", "{t:0} ledger credit {e:0.order} not whole paise", "{t:9} ALERT example alert for {e:0.order}"],
+      "rootCause": [0, 1],
+      "viva": ["round", "paise"]
+    },
+    "retry": {
+      "title": "EXAMPLE: retries are credited twice",
+      "ticket": "EXAMPLE ONLY. Some orders are credited twice.",
+      "symptom": "duplicate credits",
+      "bug": { "file": "handler.js", "find": "  if (db.processed.has(event.id)) return { status: 200, body: 'duplicate' }\n", "replace": "" },
+      "repro": { "name": "EXAMPLE: a retried delivery is credited once", "events": [{ "type": "payment.captured", "order": "o1", "amount": "@clean" }, { "same": 0 }] },
+      "log": ["{t:0} POST /webhooks {e:0.id} order={e:0.order} → 200", "{t:1} POST /webhooks {e:1.id} order={e:1.order} → 200 (retry)", "{t:9} ALERT example alert for {e:0.order}"],
+      "rootCause": [1],
+      "viva": ["retry", "twice", "event id"]
+    }
+  }
+}

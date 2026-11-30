@@ -320,3 +320,15 @@ export function rootCauseLines(v: VariantId, seed: number): string[] {
 }
 export const pinnedRootCause = (v: VariantId, seed: number, index: unknown) =>
   Number.isInteger(index) && (index as number) >= 0 && rootCauseLines(v, seed).includes(serviceLog(v, seed)[index as number] ?? '')
+
+/**
+ * What a handler does on a list of events, as a Summary (null if it does not load or throws). Exam families in the
+ * private vault use this to compute their expected results from their own reference, inside the sandbox.
+ */
+export function behaviourOf(code: string, events: WebhookEvent[], load: Loader = loadDefault): Summary | null {
+  let fn: Handler | null
+  try { fn = load(code) } catch { return null }
+  if (typeof fn !== 'function') return null
+  const db: Db = { ledger: [], processed: new Set(), refunds: [] }
+  try { return summarize(db, events.map((e) => Number(fn!({ ...e }, db)?.status))) } catch { return null }
+}

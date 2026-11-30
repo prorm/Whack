@@ -3,32 +3,16 @@ import { ARENA_VERSION, arenaPassed, arenaView, faultFor, replayArena, supplyFor
 import { gradeSolar, readProfile, SOLAR_VERSION, solarVariant, validSolarAnswer } from '../app/src/capable/solar.ts'
 import { GeminiError } from './capable_gemini.mjs'
 import { VoiceError } from './capable_voice.mjs'
-import { spawn } from 'node:child_process'
-import { resolve } from 'node:path'
-import { CODE_VERSION, VARIANTS, bundleService, changedFiles, pinnedRootCause, serviceLog, serviceStarter, testCases, validService, verifiedVariant } from '../app/src/os/codelab.ts'
+import { VARIANTS, verifiedVariant } from '../app/src/os/codelab.ts'
+import { bundle, changedFiles, instantiate, learnerIncident, pickVariant, validFiles } from './codelab_exams.mjs'
+import { runSandboxed } from './codelab_runner.mjs'
 import { DATA_VERIFIED, DATA_VERSION, gradeData, ledgerFor, validDataAnswer } from '../app/src/os/datalab.ts'
 import { AI_VERSION, aiCodeTicket, aiTradeTicket, gradeAiCode, gradeAiTrade, replayPair, validAiCodeAnswer, validAiTradeAnswer } from '../app/src/os/aipair.ts'
 import { CAP } from '../app/src/os/taxonomy.ts'
 import { awardsFor } from '../app/src/os/awards.ts'
-import { VIVA_ATTEMPTS, VIVA_VERSION, gradeViva, validVivaText, vivaKeyterms } from '../app/src/os/viva.ts'
+import { VIVA_ATTEMPTS, VIVA_VERSION, gradeViva, gradeVivaFacts, validVivaText, vivaKeyterms, vivaKeytermsFor } from '../app/src/os/viva.ts'
 
-const SANDBOX = resolve(import.meta.dirname, 'codelab_sandbox.mjs')
-const HARNESS = resolve(import.meta.dirname, '../app/src/os/codelab.ts')
-/** Run learner code in a permission-restricted child process with a hard kill. */
-export function runSandboxed(code, variant, seed) {
-  return new Promise((done) => {
-    const child = spawn(process.execPath, ['--permission', '--disallow-code-generation-from-strings', `--allow-fs-read=${SANDBOX}`, `--allow-fs-read=${HARNESS}`,
-      '--max-old-space-size=64', SANDBOX], {
-      stdio: ['pipe', 'pipe', 'ignore'], timeout: 4000, windowsHide: true,
-      env: process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {},
-    })
-    let out = ''
-    child.stdout.on('data', (d) => { out += d; if (out.length > 200_000) child.kill() })
-    child.on('error', () => done(null))
-    child.on('close', () => { try { done(JSON.parse(out)) } catch { done(null) } })
-    child.stdin.end(JSON.stringify({ code, variant, seed }))
-  })
-}
+export { runSandboxed }
 
 const UUID = /^[a-f0-9-]{36}$/
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -38,7 +22,11 @@ const TIMED = new Set(['code', 'aicode'])
 const VIVA_MODE = { aicode: 'trap', code: 'bug' }
 const demandTerms = () => Object.values(CAP).map((c) => c.title).filter((t) => t.length <= 50 && t.split(/\s+/).length <= 5).slice(0, 100)
 
-export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}) {
+/**
+ * `vault`: the exam families allowed for proof (codelab_exams.mjs `provable(loadVault(VAULT_DIR))`). Verified CodeLab
+ * incidents come only from there; with no vault, the server says no unseen incident is available.
+ */
+export function capableUpgrade(db, gemini, voice = null, { now = Date.now, vault = [] } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS capable_issuer (id INTEGER PRIMARY KEY CHECK (id=1), secret TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS capable_trial (
@@ -80,6 +68,23 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
   const newPublic = db.prepare('INSERT INTO capable_share(token,trial,at) VALUES (?,?,?)')
   const revoke = db.prepare('UPDATE capable_trial SET revoked=1 WHERE id=?')
   const revokePublic = db.prepare('UPDATE capable_share SET revoked=1 WHERE trial=?')
+  const lastProfile = db.prepare('SELECT profile FROM capable_trial WHERE device=? AND kind=? ORDER BY rowid DESC LIMIT 1')
+  /** The vault exam behind a CodeLab trial, rebuilt from its seed. Null if the family changed or left the vault. */
+  const codeExam = (row) => {
+    const { family: id, variant } = JSON.parse(row.profile ?? '{}')
+    const family = vault.find((f) => f.id === id && f.version === row.version)
+    return family && family.variants[variant] ? { family, variant, inst: instantiate(family, variant, row.seed) } : null
+  }
+  const vivaGrade = (row, text) => {
+    if (row.kind !== 'code') return gradeViva(VIVA_MODE[row.kind], verifiedVariant(row.seed), row.seed, text)
+    const exam = codeExam(row)
+    return exam ? gradeVivaFacts('bug', exam.inst.order, exam.inst.viva, text) : { facts: [], named: 0, total: 0 }
+  }
+  const vivaTerms = (row) => {
+    if (row.kind !== 'code') return vivaKeyterms(VIVA_MODE[row.kind], verifiedVariant(row.seed), row.seed)
+    const exam = codeExam(row)
+    return exam ? vivaKeytermsFor(exam.inst.order, exam.inst.viva) : []
+  }
   const publicView = db.prepare('SELECT t.receipt,s.revoked,s.at FROM capable_share s JOIN capable_trial t ON t.id=s.trial WHERE s.token=?')
 
   return {
@@ -133,19 +138,26 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
         const demoCase = kind === 'aicode' && body.demo === 'refund'
         const previous = demoCase ? undefined : last.get(device, kind)?.seed
         let seed = randomInt(1, 0x1_0000_0000)
-        const sameCase = (a, b) => kind === 'aicode' ? verifiedVariant(a) === verifiedVariant(b) : kind === 'aitrade' ? faultFor(a) === faultFor(b) : kind === 'arena' ? faultFor(a) === faultFor(b) : kind === 'code' ? verifiedVariant(a) === verifiedVariant(b) : kind === 'data' ? a === b : a % 1404 === b % 1404
+        const sameCase = (a, b) => kind === 'aicode' ? verifiedVariant(a) === verifiedVariant(b) : kind === 'aitrade' ? faultFor(a) === faultFor(b) : kind === 'arena' ? faultFor(a) === faultFor(b) : kind === 'code' ? false : kind === 'data' ? a === b : a % 1404 === b % 1404
         while (demoCase ? verifiedVariant(seed) !== 'refund' : previous !== undefined && sameCase(seed, previous)) seed = randomInt(1, 0x1_0000_0000)
-        const version = { arena: ARENA_VERSION, solar: SOLAR_VERSION, code: CODE_VERSION, data: DATA_VERSION, aicode: AI_VERSION, aitrade: AI_VERSION }[kind]
+        // CodeLab proof comes only from the private exam vault: the public practice incidents are not secret.
+        const family = kind === 'code' ? vault[0] : null
+        if (kind === 'code' && !family) return [503, { error: 'No unseen CodeLab incident is available on this server yet. Guided practice still works.' }]
+        const examVariant = family ? pickVariant(family, seed, JSON.parse(lastProfile.get(device, 'code')?.profile ?? '{}').variant) : null
+        const version = { arena: ARENA_VERSION, solar: SOLAR_VERSION, code: family?.version, data: DATA_VERSION, aicode: AI_VERSION, aitrade: AI_VERSION }[kind]
         const id = randomUUID()
         const issuedAt = now()
-        create.run(id, device, kind, seed, version, demoCase ? 'refund-demo' : profile && JSON.stringify(profile), issuedAt)
-        const timing = TIMED.has(kind) ? { issuedAt, timeLimitMs: TRIAL_LIMIT_MS } : {}
-        // CodeLab keeps its seed on the server: the learner gets the incident, the starter code and the visible tests only.
+        const stored = family ? JSON.stringify({ family: family.id, variant: examVariant }) : demoCase ? 'refund-demo' : profile && JSON.stringify(profile)
+        // CodeLab keeps its seed on the server: the learner gets the incident, the starter files and the visible tests only.
         if (kind === 'code') {
-          const variant = verifiedVariant(seed)
-          return [201, { id, seed: 0, version, variant, files: serviceStarter(variant), logs: serviceLog(variant, seed),
-            visible: testCases(variant, seed).filter((c) => !c.hidden), hidden: testCases(variant, seed).filter((c) => c.hidden).length, ...timing }]
+          const inst = instantiate(family, examVariant, seed)
+          const expectations = await runSandboxed({ reference: bundle(family, family.reference), cases: inst.visible })
+          if (!Array.isArray(expectations) || expectations.some((e) => !e)) return [500, { error: 'The incident could not be prepared. Try again.' }]
+          create.run(id, device, kind, seed, version, stored, issuedAt)
+          return [201, { id, seed: 0, ...learnerIncident(family, inst, expectations), issuedAt, timeLimitMs: TRIAL_LIMIT_MS }]
         }
+        create.run(id, device, kind, seed, version, stored, issuedAt)
+        const timing = TIMED.has(kind) ? { issuedAt, timeLimitMs: TRIAL_LIMIT_MS } : {}
         // AI Pair keeps its seed on the server too: the learner gets the brief, the assistant's answer and the options.
         // The assistant's suggestions are our own fixed code, so they run with the default loader, not the sandbox.
         if (kind === 'aicode') return [201, { id, seed: 0, version, ticket: aiCodeTicket(verifiedVariant(seed), seed), ...timing, ...(demoCase ? { demoCase } : {}) }]
@@ -172,7 +184,6 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
         if (row.receipt) return [409, { error: 'The trial is already graded. The viva has to come before grading.' }]
         const before = readViva.get(row.id)
         if (before && before.attempts >= VIVA_ATTEMPTS) return [429, { error: `You have used all ${VIVA_ATTEMPTS} viva attempts for this trial.` }]
-        const variant = verifiedVariant(row.seed), mode = VIVA_MODE[row.kind]
         let said
         if (body.text !== undefined) {
           if (!validVivaText(body.text)) return [400, { error: 'Type a short explanation (up to 600 characters).' }]
@@ -180,7 +191,7 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
         } else {
           if (!voice) return [503, { error: 'Voice transcription is unavailable. You can type your answer instead.' }]
           try {
-            const result = await voice.transcribe({ audio: body.audio, mime: body.mime, language: body.language, keyterms: vivaKeyterms(mode, variant, row.seed), purpose: 'viva' })
+            const result = await voice.transcribe({ audio: body.audio, mime: body.mime, language: body.language, keyterms: vivaTerms(row), purpose: 'viva' })
             said = { source: 'voice', model: result.model, language: result.language, text: result.text }
           } catch (error) {
             if (error instanceof VoiceError) return [error.status, { error: error.message }]
@@ -190,7 +201,7 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
         }
         saveViva.run(row.id, said.source, said.model, said.language, said.text, now())
         return [200, { transcript: said.text, source: said.source, language: said.language, attempts: (before?.attempts ?? 0) + 1, maxAttempts: VIVA_ATTEMPTS,
-          ...gradeViva(mode, variant, row.seed, said.text) }]
+          ...vivaGrade(row, said.text) }]
       }
       if (path === 'revoke' || path === 'share') {
         db.exec('BEGIN IMMEDIATE')
@@ -225,18 +236,22 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
         record = { ...base, kind: 'arena', fault: faultFor(row.seed), passed: arenaPassed(state), digest: digest(trace),
           violations: state.violations, isolationProven: state.isolationProven, guesses: state.guesses, tested: state.tested, trace, readings: state.readings }
       } else if (row.kind === 'code') {
-        if (row.version !== CODE_VERSION) return [409, { error: 'This incident was issued by an older version of CodeLab. Take a new unseen incident.' }]
-        if (!validService(body.files)) return [400, { error: 'Submit the six service files (under 12,000 characters in total).' }]
-        const variant = verifiedVariant(row.seed)
-        const code = bundleService(body.files)
-        const results = await runSandboxed(code, variant, row.seed)
+        const exam = codeExam(row)
+        if (!exam) return [409, { error: 'This incident was issued from an exam that has since changed or been withdrawn. Take a new unseen incident.' }]
+        const { family, variant, inst } = exam
+        if (!validFiles(family, body.files)) return [400, { error: `Submit the ${family.files.length} service files (each under 6,000 characters).` }]
+        const code = bundle(family, body.files)
+        const cases = [...inst.visible, ...inst.hidden]
+        const results = await runSandboxed({ code, reference: bundle(family, family.reference), cases })
         if (!Array.isArray(results)) return [422, { error: 'The submission did not finish inside the sandbox (time or memory limit). Nothing was recorded; try again.' }]
         const report = typeof body.report === 'string' ? body.report.slice(0, 2000) : ''
-        const tags = new Map(testCases(variant, row.seed).map((c) => [c.name, c.capabilities]))
-        record = { ...base, kind: 'code', variant, title: VARIANTS[variant].title, passed: results.length === testCases(variant, row.seed).length && results.every((r) => r.pass),
+        const tags = new Map(cases.map((c) => [c.name, c.capabilities]))
+        const pinned = Number.isInteger(body.pinned) ? inst.log[body.pinned] ?? null : undefined
+        record = { ...base, kind: 'code', exam: { family: family.id, version: family.version, hash: family.hash.slice(0, 16), status: family.status, ...(family.example ? { example: true } : {}) },
+          variant, title: inst.title, passed: results.length === cases.length && results.every((r) => r.pass),
           tests: results.map((r) => ({ name: r.name, hidden: r.hidden, pass: r.pass, capabilities: tags.get(r.name) ?? [] })), digest: digest({ files: body.files, report }), code, report,
-          changed: changedFiles(variant, body.files),
-          ...(Number.isInteger(body.pinned) ? { rootCause: { line: serviceLog(variant, row.seed)[body.pinned] ?? null, found: pinnedRootCause(variant, row.seed, body.pinned) } } : {}),
+          changed: changedFiles(family, variant, body.files),
+          ...(pinned !== undefined ? { rootCause: { line: pinned, found: pinned !== null && inst.rootCause.includes(pinned) } } : {}),
           contract: { visible: results.filter((r) => !r.hidden).length, hidden: results.filter((r) => r.hidden).length, timeLimitMs: 4000, network: 'not provided to learner code' } }
       } else if (row.kind === 'aicode') {
         if (row.version !== AI_VERSION || !validAiCodeAnswer(body.answer)) return [400, { error: 'Invalid AI Pair answer.' }]
@@ -271,7 +286,7 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
       const viva = VIVA_MODE[row.kind] ? readViva.get(row.id) : null
       if (viva) {
         record.viva = { version: VIVA_VERSION, source: viva.source, model: viva.model, language: viva.language, transcript: viva.transcript,
-          sha256: createHash('sha256').update(viva.transcript).digest('hex'), ...gradeViva(VIVA_MODE[row.kind], verifiedVariant(row.seed), row.seed, viva.transcript),
+          sha256: createHash('sha256').update(viva.transcript).digest('hex'), ...vivaGrade(row, viva.transcript),
           review: 'pending' }
       }
       const receipt = { record, keyId, signature: sign(null, Buffer.from(JSON.stringify(record)), secret).toString('base64url') }

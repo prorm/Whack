@@ -52,22 +52,30 @@ export function normalizeSpoken(text: string): string {
 
 const termsFor = (mode: VivaMode, v: VariantId) => (mode === 'trap' ? TRAP_TERMS : BUG_TERMS)[v].map(normalizeSpoken)
 
-export function gradeViva(mode: VivaMode, v: VariantId, seed: number, transcript: string): VivaGrade {
+/** Check a transcript against an incident's facts: its order id, and any one term that names the broken rule. */
+export function gradeVivaFacts(mode: VivaMode, orderId: string, terms: string[], transcript: string): VivaGrade {
   const said = normalizeSpoken(transcript)
-  const order = incidentOrder(v, seed).replace(/\D/g, '')
+  const order = orderId.replace(/\D/g, '')
   const facts: VivaFact[] = [
     { id: 'order', label: 'Names the order from this incident’s log', named: said.includes(order) },
-    { id: 'rule', label: RULE_LABEL[mode], named: termsFor(mode, v).some((term) => said.includes(term)) },
+    { id: 'rule', label: RULE_LABEL[mode], named: terms.map(normalizeSpoken).some((term) => said.includes(term)) },
   ]
   return { facts, named: facts.filter((f) => f.named).length, total: facts.length }
 }
 
+/** The public practice incidents (and the scripted AI Pair). Vault exams pass their own facts to gradeVivaFacts. */
+export function gradeViva(mode: VivaMode, v: VariantId, seed: number, transcript: string): VivaGrade {
+  return gradeVivaFacts(mode, incidentOrder(v, seed), termsFor(mode, v), transcript)
+}
+
 /** Words to bias speech-to-text towards. Includes the order id, which the learner can already see in the log. */
-export function vivaKeyterms(mode: VivaMode, v: VariantId, seed: number): string[] {
+export function vivaKeytermsFor(orderId: string, terms: string[]): string[] {
   const words = ['paise', 'webhook', 'ledger', 'refund', 'idempotency', 'captured', 'declined', 'copilot', 'patch']
-  return [incidentOrder(v, seed), ...words, ...(mode === 'trap' ? TRAP_TERMS : BUG_TERMS)[v].filter((t) => /^[\x20-\x7e]{2,50}$/.test(t))]
+  return [orderId, ...words, ...terms.filter((t) => /^[\x20-\x7e]{2,50}$/.test(t))]
     .filter((t, i, all) => all.indexOf(t) === i).slice(0, 50)
 }
+export const vivaKeyterms = (mode: VivaMode, v: VariantId, seed: number) =>
+  vivaKeytermsFor(incidentOrder(v, seed), (mode === 'trap' ? TRAP_TERMS : BUG_TERMS)[v])
 
 /** What the examiner voice asks. Fixed, authored text: the voice reads it, it never improvises or scores. */
 export const VIVA_PROMPTS: Record<VivaMode, Record<'en' | 'hi' | 'kn', string>> = {

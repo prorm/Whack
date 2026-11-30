@@ -11,6 +11,7 @@ import { createNarration, NarrationError } from './capable_narration.mjs'
 import { createVoice } from './capable_voice.mjs'
 import { capableUpgrade } from './capable_upgrade.mjs'
 import { quickChecks } from './capable_quickcheck.mjs'
+import { loadVault, provable } from './codelab_exams.mjs'
 
 const root = resolve(import.meta.dirname, '../app/dist')
 try { loadEnvFile(resolve(import.meta.dirname, '../.env')) } catch (error) { if (error.code !== 'ENOENT') throw error }
@@ -33,7 +34,11 @@ const modelData = resolve(import.meta.dirname, '../app/.data/capable-gemini.sqli
 await mkdir(dirname(modelData), { recursive: true })
 const modelDb = new DatabaseSync(modelData)
 modelDb.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;')
-const upgrade = capableUpgrade(db, createGemini({ budget: makeBudget(modelDb, Number(process.env.CAPABLE_GEMINI_BUDGET_USD ?? process.env.MAX_TEST_BUDGET_USD ?? 4.75)) }), createVoice(modelDb))
+// Unseen CodeLab incidents come only from the private exam vault (outside this repository). Without one, the server
+// says no unseen incident is available. The public example vault is accepted only when explicitly allowed (tests, dev).
+const vault = provable(loadVault(process.env.VAULT_DIR ? resolve(process.env.VAULT_DIR) : ''), { allowExample: process.env.CAPABLE_ALLOW_EXAMPLE_VAULT === '1' })
+console.log(vault.length ? `Exam vault: ${vault.map((f) => `${f.id} v${f.version} (${f.status}${f.example ? ', PUBLIC EXAMPLE' : ''})`).join(', ')}` : 'Exam vault: none configured (set VAULT_DIR). Unseen CodeLab incidents are unavailable.')
+const upgrade = capableUpgrade(db, createGemini({ budget: makeBudget(modelDb, Number(process.env.CAPABLE_GEMINI_BUDGET_USD ?? process.env.MAX_TEST_BUDGET_USD ?? 4.75)) }), createVoice(modelDb), { vault })
 const narrate = createNarration(modelDb)
 const quick = quickChecks(db)
 
