@@ -2,9 +2,23 @@
 // Deterministic. It can only name capabilities that exist in the graph; anything else is returned as
 // `unmapped` and is shown as awaiting validation, never silently turned into a skill.
 import { CAP, CAPABILITIES, closure } from './taxonomy.ts'
+import { governedBy, scopes } from './negation.ts'
 
 export interface Match { id: string; phrases: string[] }
-export interface Compiled { matched: Match[]; implied: string[]; tasks: string[]; unmapped: string[] }
+export interface Excluded { id: string; phrases: string[]; cue: string }
+export interface Compiled {
+  /** required: at least one mention is not negated or optional */
+  matched: Match[]
+  implied: string[]
+  tasks: string[]
+  unmapped: string[]
+  /** every mention is marked optional ("Docker is a plus") */
+  optional: Match[]
+  /** every mention is negated ("we do not need Docker") */
+  excluded: Excluded[]
+  /** excluded by the employer, but a required capability depends on it: shown, never silently dropped */
+  conflicts: string[]
+}
 
 const aliases: Record<string, string[]> = {
   'api-debugging': ['stack traces', 'बग ठीक', 'एपीआई त्रुटियाँ'],
@@ -54,8 +68,35 @@ export function compileRequirement(text: string): Compiled {
   }
   const kept = matched.map(m => ({ ...m, phrases: m.phrases.filter(p => independent(p, m.id)) }))
     .filter(m => m.phrases.length > 0)
-  const ids = kept.map((m) => m.id)
+
+  // Every mention of a kept phrase, minus mentions inside a longer phrase of another capability,
+  // classified as required, optional or negated by the cue that governs it.
+  const spans = scopes(t)
+  const mentions = kept.flatMap((m) => m.phrases.flatMap((phrase) =>
+    [...t.matchAll(new RegExp(TERM_RE.get(phrase)!.source, 'gu'))].map((hit) => {
+      const start = hit.index + hit[1].length
+      return { id: m.id, phrase, start, end: start + phrase.length }
+    })))
+  const visible = mentions.filter((a) => !mentions.some((b) => b.id !== a.id && b.start <= a.start && b.end >= a.end && b.end - b.start > a.end - a.start))
+  const required: Match[] = [], optional: Match[] = [], excluded: Excluded[] = []
+  for (const m of kept) {
+    const mine = visible.filter((v) => v.id === m.id).map((v) => ({ ...v, scope: governedBy(spans, v.start, v.end) }))
+    const phrasesOf = (pred: (s: (typeof mine)[number]) => boolean) => [...new Set(mine.filter(pred).map((v) => v.phrase))]
+    const req = phrasesOf((v) => !v.scope)
+    const opt = phrasesOf((v) => v.scope?.kind === 'optional')
+    if (req.length) required.push({ id: m.id, phrases: req })
+    else if (opt.length) optional.push({ id: m.id, phrases: opt })
+    else excluded.push({ id: m.id, phrases: phrasesOf(() => true), cue: mine.find((v) => v.scope)?.scope?.cue ?? '' })
+  }
+  const ids = required.map((m) => m.id)
   const implied = closure(ids).filter((id) => !ids.includes(id))
+  const conflicts = excluded.map((e) => e.id).filter((id) => implied.includes(id))
+  const governed = (w: string) => {
+    const needle = w.toLowerCase()
+    const at: number[] = []
+    for (let i = t.indexOf(needle); i >= 0; i = t.indexOf(needle, i + 1)) at.push(i)
+    return at.length > 0 && at.every((i) => governedBy(spans, i, i + needle.length))
+  }
 
   const sentences = text.split(/(?<=[.!?;।])\s+|\n+/).map((s) => s.trim().replace(/^[-•*\d.)\s]+/, '')).filter(Boolean)
   // A list of duties inside one sentence becomes one task per duty, starting at its verb.
@@ -83,9 +124,9 @@ export function compileRequirement(text: string): Compiled {
     .split(' ').filter((w) => w && !FILLER.test(w.replace(/[^a-z0-9/+#.-]/g, ''))).join(' ').replace(/[^a-z0-9/+#. -]/g, '').replace(/\.$/, '').trim())
     .filter((frag) => frag.length > 1 && frag.split(' ').length <= 2 && !VERBS.test(frag) && !COMMON.has(frag) && !known(frag))
   const seen = new Set<string>()
-  const unmapped = [...named, ...listed].filter((w) => { const k = w.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true }).slice(0, 6)
+  const unmapped = [...named, ...listed].filter((w) => { const k = w.toLowerCase(); if (seen.has(k) || governed(w)) return false; seen.add(k); return true }).slice(0, 6)
 
-  return { matched: kept, implied, tasks, unmapped }
+  return { matched: required, implied, tasks, unmapped, optional, excluded, conflicts }
 }
 
 export interface Requirement { id: string; orgId: string; org: string; role: string; text: string; cluster: string; at: number; change?: string }
@@ -129,8 +170,9 @@ export function simulationMatch(ids: string[]) {
   const unhosted: string[] = []
   for (const id of all) {
     const lab = CAP[id].lab
-    if (lab) byLab.set(lab, [...(byLab.get(lab) ?? []), id])
-    else if (CAP[id].proof.kind === 'pending') unhosted.push(id)
+    // A lab being live says nothing about a capability it has no validated assessment for (e.g. SQL in DataLab).
+    if (CAP[id].proof.kind === 'pending') unhosted.push(id)
+    else if (lab) byLab.set(lab, [...(byLab.get(lab) ?? []), id])
   }
   return { byLab, unhosted }
 }

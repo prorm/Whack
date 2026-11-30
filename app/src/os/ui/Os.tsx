@@ -266,6 +266,11 @@ export function Demand() {
         <div className="os-chips">{compiled.matched.map((m) => <span key={m.id} className="os-cap" title={`Matched: ${m.phrases.join(', ')}`}><b>{name(m.id)}</b><small>“{m.phrases[0]}”</small></span>)}</div>
         {compiled.implied.length > 0 && <><h3>Prerequisites nobody wrote down</h3>
           <div className="os-chips">{compiled.implied.map((id) => <span key={id} className="os-cap implied"><b>{name(id)}</b></span>)}</div></>}
+        {compiled.optional.length > 0 && <><h3>Optional · not required</h3>
+          <div className="os-chips">{compiled.optional.map((m) => <span key={m.id} className="os-cap off"><b>{name(m.id)}</b><small>“{m.phrases[0]}”</small></span>)}</div></>}
+        {compiled.excluded.length > 0 && <><h3>Excluded by your wording</h3>
+          <div className="os-chips">{compiled.excluded.map((e) => <span key={e.id} className="os-cap off" title={`Cue: ${e.cue}`}><b>{name(e.id)}</b><small>“{e.cue}”</small></span>)}</div>
+          {compiled.conflicts.length > 0 && <p className="os-muted" role="note">You excluded {compiled.conflicts.map(name).join(', ')}, but a required capability depends on {compiled.conflicts.length === 1 ? 'it' : 'them'}. It stays as a prerequisite; edit the description if that is wrong.</p>}</>}
         {compiled.unmapped.length > 0 && <><h3>Awaiting validation</h3>
           <p className="os-muted">Not in the graph yet. A reviewer adds them before anything can be learned or proven.</p>
           <div className="os-chips">{compiled.unmapped.map((u) => <span key={u} className="os-cap off">{u}</span>)}</div></>}
