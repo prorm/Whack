@@ -1,0 +1,20 @@
+name: capable-x
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: capable
+      POSTGRES_PASSWORD: ${CAPX_POSTGRES_PASSWORD:?Set CAPX_POSTGRES_PASSWORD}
+      POSTGRES_DB: capable
+    ports:
+      - "127.0.0.1:${CAPX_POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./db/local/init.sql:/docker-entrypoint-initdb.d/10-capable-test.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U capable -d capable"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+volumes:
+  postgres-data:

@@ -3,18 +3,19 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname, extname, resolve, sep } from 'node:path'
-import { loadEnvFile } from 'node:process'
 import { DatabaseSync } from 'node:sqlite'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
-import { createGemini, makeBudget } from './capable_gemini.mjs'
+import { createGemini, GeminiError, makeBudget } from './capable_gemini.mjs'
 import { createNarration, NarrationError } from './capable_narration.mjs'
 import { createVoice } from './capable_voice.mjs'
 import { capableUpgrade } from './capable_upgrade.mjs'
 import { quickChecks } from './capable_quickcheck.mjs'
 import { loadVault, provable } from './codelab_exams.mjs'
+import { loadEnvironment } from './capx/platform/config.mjs'
+import { createPlatform, legacyAuthError, platformDisabled, platformPath } from './capx/platform/index.mjs'
 
 const root = resolve(import.meta.dirname, '../app/dist')
-try { loadEnvFile(resolve(import.meta.dirname, '../.env')) } catch (error) { if (error.code !== 'ENOENT') throw error }
+loadEnvironment()
 const args = process.argv.slice(2)
 const option = (name, fallback) => args.includes(name) ? args[args.indexOf(name) + 1] : fallback
 const port = Number(option('--port', process.env.PORT || 4173))
@@ -23,6 +24,7 @@ const data = option('--data', resolve(import.meta.dirname, '../app/.data/progres
 const latency = Number(option('--latency', '0'))
 const metrics = args.includes('--metrics')
 const failMedia = args.includes('--fail-media')
+const platform = await createPlatform({ host, port })
 if (data !== ':memory:') await mkdir(dirname(data), { recursive: true })
 const db = new DatabaseSync(data)
 db.exec(`
@@ -38,12 +40,19 @@ modelDb.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_
 // says no unseen incident is available. The public example vault is accepted only when explicitly allowed (tests, dev).
 const vault = provable(loadVault(process.env.VAULT_DIR ? resolve(process.env.VAULT_DIR) : ''), { allowExample: process.env.CAPABLE_ALLOW_EXAMPLE_VAULT === '1' })
 console.log(vault.length ? `Exam vault: ${vault.map((f) => `${f.id} v${f.version} (${f.status}${f.example ? ', PUBLIC EXAMPLE' : ''})`).join(', ')}` : 'Exam vault: none configured (set VAULT_DIR). Unseen CodeLab incidents are unavailable.')
-const upgrade = capableUpgrade(db, createGemini({ budget: makeBudget(modelDb, Number(process.env.CAPABLE_GEMINI_BUDGET_USD ?? process.env.MAX_TEST_BUDGET_USD ?? 4.75)) }), createVoice(modelDb), { vault })
-const narrate = createNarration(modelDb)
+const legacyProviderEnv = platform ? { ...process.env, CAPABLE_ELEVENLABS_ENABLED: '0' } : process.env
+const gemini = platform
+  ? { status: () => ({ enabled: false }), lens: providerOffline, decision: providerOffline, mentor: providerOffline }
+  : createGemini({ budget: makeBudget(modelDb, Number(process.env.CAPABLE_GEMINI_BUDGET_USD ?? process.env.MAX_TEST_BUDGET_USD ?? 4.75)) })
+const upgrade = capableUpgrade(db, gemini, createVoice(modelDb, { env: legacyProviderEnv }), { vault })
+const narrate = createNarration(modelDb, { env: legacyProviderEnv })
 const quick = quickChecks(db)
 
 const tokenPattern = /^Bearer ([a-f0-9-]{36})$/i
 const hash = (value) => createHash('sha256').update(value).digest()
+async function providerOffline() {
+  throw new GeminiError('Live assistance is unavailable in CAPABLE X. Continue with the prepared example.', 503)
+}
 function json(response, status, body) {
   const encoded = JSON.stringify(body)
   response.setHeader('Content-Length', Buffer.byteLength(encoded))
@@ -66,9 +75,14 @@ async function api(request, response, pathname) {
   if (request.method !== 'POST' || !request.headers['content-type']?.startsWith('application/json')) {
     return json(response, 405, { error: 'Use a JSON POST request.' })
   }
-  const token = tokenPattern.exec(request.headers.authorization ?? '')?.[1]
-  if (!token) return json(response, 401, { error: 'This learner session is missing.' })
-  const device = hash(token).toString('hex')
+  let device
+  if (platform) {
+    try { device = hash(await platform.legacyDevice(request, pathname)).toString('hex') } catch (error) { return legacyAuthError(response, error) }
+  } else {
+    const token = tokenPattern.exec(request.headers.authorization ?? '')?.[1]
+    if (!token) return json(response, 401, { error: 'This learner session is missing.' })
+    device = hash(token).toString('hex')
+  }
   let body
   const mediaLimit = /^\/api\/capable\/(viva|transcribe)$/.test(pathname) ? 1_700_000 : /^\/api\/capable\/(lens|mentor)$/.test(pathname) ? 700_000 : 128_000
   try { body = await readJson(request, mediaLimit) } catch { return json(response, 400, { error: 'Invalid or oversized request.' }) }
@@ -155,6 +169,11 @@ async function file(request, response, pathname) {
 createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://localhost')
+    if (platformPath(url.pathname)) {
+      if (!platform) return platformDisabled(response, url.pathname)
+      if (url.pathname === '/health') return await platform.health(request, response)
+      return await platform.handle(request, response, url)
+    }
     const pathname = decodeURIComponent(url.pathname)
     if (metrics && request.method !== 'HEAD') response.once('finish', () => console.log(JSON.stringify({
       path: pathname, status: response.statusCode, bytes: Number(response.getHeader('Content-Length')) || 0,

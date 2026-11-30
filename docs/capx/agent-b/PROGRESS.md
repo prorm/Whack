@@ -1,0 +1,13 @@
+# CAPABLE X Experience Progress
+
+## 2026-12-01 Platform
+
+- Branch `capable-x/experience`, base `75a41b9b4ecd50ad69c4750ec10b697e97b5638d` from fast-forwarded `origin/main`.
+- Baseline `npm run test:all --prefix app` passed 127 tests. The upstream code includes private exam-vault CodeLab, server-issued FLUX quick checks, and per-check signed lab awards. The existing runtime uses SQLite and device bearer tokens.
+- This branch owns platform, experience, and integration only. The intelligence module is absent at base. The frozen interface from the supplied brief governs inter-module types, routes, schema ownership, and fixture behavior.
+- Routes at base include FLUX Learn/story/revision, Career GPS, Work Compiler, CodeLab, DataLab, InfraLab, AI Pair, TradeLab, Solar Forge, Field Scars, Exchange, local Passport, lab receipts, and public proof links. The PostgreSQL work retains these paths.
+- Platform checkpoint. PostgreSQL 16 is healthy on loopback, `platform/001_identity.sql` migrated, and the four synthetic users seeded. Pg is pinned in the app lockfile.
+- `capx:check` passed both tests against the Compose test database, including migration replay, session rotation, expiration, role and organization enforcement, CSRF, and absent/injected Intelligence registration.
+- `npm run check --prefix app` passed the 127 legacy tests, lint, and the Vite build. Existing lint and chunk-size warnings remain.
+- Platform files, migrations, static contract types, and HTTP adapters are in this checkpoint. Intelligence is still external and canonical evidence is the next milestone.
+- Paid API budget used by this work is USD 0.
