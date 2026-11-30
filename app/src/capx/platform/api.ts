@@ -44,7 +44,7 @@ function apiWith(csrf?: string): Api {
   }
 }
 
-export const sessionApi = (): Api => apiWith(activeSession?.csrfToken)
+export const sessionApi = (session = activeSession): Api => apiWith(session?.csrfToken)
 export const legacyCsrf = () => activeSession?.csrfToken
 
 export async function refreshSession(signal?: AbortSignal) {
@@ -52,7 +52,7 @@ export async function refreshSession(signal?: AbortSignal) {
     activeSession = await apiWith()<Session>('/session', { signal })
     return activeSession
   } catch (error) {
-    activeSession = null
+    if (!signal?.aborted) activeSession = null
     throw error
   }
 }

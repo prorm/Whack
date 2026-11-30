@@ -19,3 +19,6 @@ Additive endpoints used by the experience include `GET /auth/csrf`,
 `GET /assessments/blueprints/:id`, `GET /trials/active/:id`, `GET /trials/:id`,
 `GET /workplace/:id`, and `POST /workplace/:id/actions`. Trial submit accepts an
 `Idempotency-Key` header or the equivalent `idempotencyKey` JSON field.
+
+`GET /evidence/:id/shares` lists active share IDs and expiration times for the receipt
+owner. It does not re-disclose the bearer tokens. The create response provides the copyable link.

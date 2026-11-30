@@ -1,19 +1,9 @@
 import { CAPABILITIES } from '../../../app/src/os/taxonomy.ts'
 import { ASSESSMENTS, COMPETENCIES } from '../../../app/src/flux/skills.ts'
+import { fluxAliases, registryVersion } from '../../../app/src/capx/platform/capabilityAliases.ts'
 import { forbidden, notFound } from './errors.mjs'
 
-const registryVersion = 1
-const aliases = Object.freeze({
-  'solar.series': 'series-parallel',
-  'solar.cold-max': 'cold-string',
-  'solar.mppt-min': 'mppt-window',
-  'solar.design': 'rooftop-design',
-  'ev.load': 'ev-load',
-  'pay.idempotency': 'payments-idempotency',
-  'pay.backoff': 'retries',
-  'site.safety': 'site-safety',
-})
-export const canonicalCapability = (id) => Object.hasOwn(aliases, id) ? aliases[id] : CAPABILITIES.find((item) => item.id === id)?.id
+export const canonicalCapability = (id) => Object.hasOwn(fluxAliases, id) ? fluxAliases[id] : CAPABILITIES.find((item) => item.id === id)?.id
 
 const capabilities = CAPABILITIES.map((capability) => {
   const { proof } = capability

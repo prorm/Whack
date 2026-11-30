@@ -176,6 +176,14 @@ export function createEvidence({ db, config, roleFor, audit }) {
     })
   }
 
+  async function shares(principal, id) {
+    requireRole(principal, ['learner'])
+    if (!uuid(id) || !(await db.query('SELECT 1 FROM capx_core.trials WHERE id = $1 AND learner_id = $2', [id, principal.userId])).rowCount) throw notFound()
+    const { rows } = await db.query(`SELECT id, expires_at AS "expiresAt" FROM capx_core.evidence_shares
+      WHERE receipt_id = $1 AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at DESC`, [id])
+    return rows
+  }
+
   async function publicReceipt(token) {
     if (!/^[\w-]{43}$/.test(token)) throw notFound()
     const { rows: [row] } = await db.query(`SELECT r.*, k.public_key, s.revoked_at, s.expires_at,
@@ -194,5 +202,5 @@ export function createEvidence({ db, config, roleFor, audit }) {
       ...(review ? { review } : {}) }
   }
 
-  return { getLearnerEvidence, getCandidateCoverage, roleById, grants, changeConsent, share, revoke, publicReceipt, rowsFor }
+  return { getLearnerEvidence, getCandidateCoverage, roleById, grants, changeConsent, share, shares, revoke, publicReceipt, rowsFor }
 }

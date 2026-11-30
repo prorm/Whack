@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { loadEnvironment } from '../platform/config.mjs'
+
+loadEnvironment()
+const base = process.env.CAPX_BROWSER_URL ?? 'http://127.0.0.1:4174'
+const origin = new URL(base)
+if (!['127.0.0.1', 'localhost'].includes(origin.hostname)) throw new Error('Run the journey smoke on a local test database and listener.')
+const health = await (await fetch(base + '/health')).json()
+assert.equal(health.data?.intelligence, 'fixture')
+assert.ok(process.env.CAPX_DEMO_PASSWORD, 'Seed the separate browser test database first.')
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright')
+const browser = await chromium.launch({ channel: 'chrome' })
+const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
+const learner = await desktop.newPage()
+const errors = []
+learner.on('pageerror', (error) => errors.push(error.message))
+const out = resolve(import.meta.dirname, '../../../outputs/capx-qa')
+await mkdir(out, { recursive: true })
+const shot = (name) => learner.screenshot({ path: resolve(out, name), fullPage: true })
+const button = (name) => learner.getByRole('button', { name, exact: true })
+const go = (hash) => learner.goto(base + '/' + hash)
+
+async function move(role, title) {
+  await learner.getByLabel('Demo role').selectOption(role)
+  await button('Switch identity').click()
+  await learner.getByRole('heading', { name: title, exact: true }).waitFor()
+}
+
+try {
+  await go('#/learner')
+  await learner.getByLabel('Email', { exact: true }).fill('demo-ananya@capable.test')
+  await learner.getByLabel('Password', { exact: true }).fill(process.env.CAPX_DEMO_PASSWORD)
+  await button('Sign in').click()
+  await learner.getByRole('heading', { name: 'Your next action' }).waitFor()
+  await shot('01-learner.png')
+
+  await go('#/workplace/role-paylane-backend')
+  await button('Accept ticket').click()
+  await button('Pin refunds line').click()
+  await learner.getByText('Pinned', { exact: true }).waitFor()
+  for (const name of [/The ticket/, /Production log/, /payments\.js/, /handler.s contract/]) {
+    await learner.getByRole('checkbox', { name }).check()
+  }
+  await learner.getByLabel('What should the assistant check?').fill('Replay two refunds on the same order. Check the remaining balance after the first refund.')
+  await button('Send safe brief').click()
+  await learner.getByLabel('Captured amount in paise').fill('64000')
+  await learner.getByLabel('First refund in paise').fill('20000')
+  await learner.getByLabel('Second refund in paise').fill('50000')
+  await button('Run regression test').click()
+  await learner.getByText(/Your test exposed the defect/).waitFor()
+  await learner.getByLabel('Refund guard', { exact: true }).selectOption('balance')
+  await button('Apply guard and retest').click()
+  await shot('02-workplace.png')
+  await learner.getByLabel('Root cause, regression evidence, and prevention').fill(
+    'The original guard ignored prior refunds. Two partial refunds expose the error. The new guard compares the request with the remaining balance, and the regression case protects that invariant.',
+  )
+  await button('Submit practice PR').click()
+  await learner.getByRole('link', { name: 'Open unseen assessment' }).click()
+  await learner.getByRole('checkbox', { name: /ready to start/ }).check()
+  const issued = learner.waitForResponse((response) => response.url().endsWith('/trials/start') && response.ok())
+  await button('Start exam').click()
+  const { data: trial } = await (await issued).json()
+  assert.doesNotMatch(JSON.stringify(trial), /"seed"|"key"|"private_items"/)
+  const [ledger, retries] = trial.items
+  const unique = new Map(ledger.givens.map(({ value }) => {
+    const [id, amount] = value.split(' · ₹')
+    return [id, Number(amount)]
+  }))
+  const ledgerAnswers = [unique.size, [...unique.values()].reduce((sum, value) => sum + value, 0)]
+  for (const [index, ask] of ledger.asks.entries()) await learner.getByLabel(new RegExp('^' + ask.label)).fill(String(ledgerAnswers[index]))
+  const delay = parseFloat(retries.givens.find(({ label }) => label === 'Base delay').value)
+  const cap = parseFloat(retries.givens.find(({ label }) => label === 'Cap').value)
+  for (const ask of retries.asks) {
+    const number = Number(ask.label.match(/#(\d+)/)[1])
+    await learner.getByLabel(new RegExp('^' + ask.label)).fill(String(Math.min(delay * 2 ** (number - 1), cap)))
+  }
+  await shot('03-exam.png')
+  await button('Submit for server grading').click()
+  await learner.getByRole('heading', { name: 'Assessment passed' }).waitFor()
+  await move('mentor', 'Review queue')
+  await learner.getByText(/The original guard ignored prior refunds/).waitFor()
+  for (const input of await learner.getByRole('group', { name: 'Review rubric' }).getByRole('checkbox').all()) await input.check()
+  await button('Approve and sign review').click()
+  await learner.getByText(/Decision saved/).waitFor()
+
+  await move('learner', 'Build the skills your next role needs')
+  await go('#/passport')
+  await learner.getByText('Mentor review signed', { exact: true }).first().waitFor()
+  await shot('04-passport.png')
+  await button('Share or revoke').first().click()
+  await button('Create public link').click()
+  const publicUrl = await learner.getByRole('link', { name: 'Open public proof' }).getAttribute('href')
+  const mobile = await browser.newContext({ viewport: { width: 360, height: 780 }, serviceWorkers: 'block' })
+  const verifier = await mobile.newPage()
+  await verifier.goto(publicUrl)
+  await verifier.getByText('Assessment signature verified.', { exact: true }).waitFor()
+  await verifier.getByText(/Mentor attestation verified/).waitFor()
+  await verifier.getByRole('button', { name: 'Test a modified copy' }).press('Enter')
+  await verifier.getByText(/modified copy failed verification/).waitFor()
+  assert.ok(await verifier.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await verifier.screenshot({ path: resolve(out, '05-mobile-verifier.png'), fullPage: true })
+  const revocation = learner.waitForResponse((response) => response.url().endsWith('/revoke') && response.request().method() === 'POST')
+  await button('Revoke link').first().click()
+  assert.ok((await revocation).ok())
+  await verifier.getByRole('button', { name: 'Refresh verification' }).click()
+  await verifier.getByText(/proof link is no longer active/).waitFor()
+  assert.deepEqual(errors, [])
+  console.log('CAPABLE X browser journey verified on desktop and mobile.')
+} finally {
+  await browser.close()
+}

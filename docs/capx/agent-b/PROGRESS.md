@@ -28,3 +28,11 @@
 - The unseen Payments exam is session-bound, time-boxed and idempotent. Wrong and overtime attempts award nothing. The assigned mentor approves a versioned rubric against the exact passing digest.
 - Six `capx:check` tests pass. The HTTP journey test covers the workplace, blocked context, wrong and overtime attempts, cross-session denial, concurrent submission, signed mentor review, scoped employer coverage, sharing and revocation against PostgreSQL.
 - Next. Deliver the browser journey and shared shell. A production-isolated applied CodeLab item and the actual Intelligence integration are still outside the verified slice.
+
+## 2026-12-01 Shared Workspace
+
+- The React shell now serves learner, mentor, course, workplace, timed exam, Career GPS, opportunity, Passport, and public proof routes. Employer and Admin import the contract entry lazily and report when it is absent.
+- In account mode, supported legacy Passport, assessment, employer, job, GPS and exchange routes enter the same workspace. FLUX Learn consumes the canonical evidence IDs for its proof indicators. The legacy mode and pitch routes remain available.
+- The production build and lint passed. The existing large Workbench chunk warning remains.
+- The Chrome smoke traversed the full fixture journey at 1440px and verified the original signature, mentor attestation, modified copy rejection, and revocation at 360px. Screenshots are in ignored `outputs/capx-qa/`.
+- Remaining priorities. Persist published course study progress, add real FSRS scheduling, complete safe reset and administration tools, and verify what can run without the Intelligence module.

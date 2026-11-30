@@ -25,7 +25,7 @@ export type AiTradeRecord = Base & { kind: 'aitrade'; claim: string; fault: stri
 export type Receipt = { record: ArenaRecord | SolarRecord | CodeRecord | DataRecord | AiCodeRecord | AiTradeRecord; signature: string; keyId: string }
 export type SharedProof = { receipt: Receipt; token: string; at: number }
 
-export async function verifySignature(receipt: Receipt, publicKey: string) {
+export async function verifySignature(receipt: { record: unknown; signature: string; keyId: string }, publicKey: string) {
   if (!globalThis.crypto?.subtle) throw new Error('Open this link over HTTPS or on localhost so this browser can verify the signature.')
   try {
     const decode = (value: string) => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))

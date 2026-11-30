@@ -2,9 +2,11 @@ import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { OfflineCtx } from './Chrome'
 import { useOffline } from './offline'
 import { routeParam, useRoute, type Route } from './router'
+import { workspaceRoute } from './capx/platform/routes'
 const Flux = lazy(() => import('./flux/Flux').then((m) => ({ default: m.Flux })))
 const Capable = lazy(() => import('./capable/Capable'))
 const OsPage = lazy(() => import('./os/ui/Pages'))
+const Workspace = lazy(() => import('./capx/experience/Workspace'))
 const Sp = {
   home: lazy(() => import('./sp/Sp').then((m) => ({ default: m.SpHome }))),
   jobs: lazy(() => import('./sp/Sp').then((m) => ({ default: m.SpJobs }))),
@@ -95,6 +97,7 @@ function Routes({ route }: { route: Route }) {
     case 'flux-ev': return <F v="ev" />
     case 'flux-studio': return <F v="studio" />
     case 'flux-queue': return <F v="queue" />
+    case 'not-found': return <main className="route-state"><h1>Page not found</h1><a href="#/home">Back to Learn</a></main>
     default: return <S v="home" />
   }
 }
@@ -102,11 +105,12 @@ function Routes({ route }: { route: Route }) {
 export default function App() {
   const offline = useOffline()
   const route = useRoute()
+  const workspace = workspaceRoute(location.hash)
   return (
     <OfflineCtx.Provider value={offline}>
       <PageBoundary key={location.hash}>
         <Suspense fallback={<main className="route-state" aria-busy="true"><p role="status">Loading page…</p></main>}>
-          <Routes route={route} />
+          {workspace ? <Workspace route={workspace} legacy={workspace.legacy ? <Routes route={route} /> : undefined} /> : <Routes route={route} />}
         </Suspense>
       </PageBoundary>
     </OfflineCtx.Provider>

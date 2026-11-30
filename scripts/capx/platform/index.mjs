@@ -83,6 +83,7 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
   route('POST', '/evidence/shares/:id/revoke', async ({ principal, params }) => ({ data: await evidence.revoke(principal, params.id) }))
   route('GET', '/public/receipts/:token', async ({ params }) => ({ data: await evidence.publicReceipt(params.token) }), 'public')
   route('GET', '/admin/analytics', async ({ principal }) => ({ data: await services.getAnalytics({ principal }) }))
+  route('GET', '/evidence/:id/shares', async ({ principal, params }) => ({ data: { items: await evidence.shares(principal, params.id), nextCursor: null } }))
   const context = { route, db, evidence, audit, auth, getIssuer, now }
   registerLearner({ ...context, optionalIntelligence: () => intelligence })
   registerWorkplace(context)
