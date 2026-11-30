@@ -35,7 +35,7 @@ test('storyboard script and captions retain computed values and flag timing as e
 
 test('local media storage writes and reads content-addressed assets and rejects unsupported paths', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'capx-storyboard-test-'))
-  t.after(() => rm(dir, { recursive: true, force: true }))
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 }))
   const storage = createLocalMediaStorage(dir)
   const first = await persistStoryboard(storage)
   const second = await persistStoryboard(storage)

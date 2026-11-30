@@ -104,10 +104,10 @@ test('a timeout keeps its reservation and a denied retry makes no second outboun
 })
 
 test('PostgreSQL ledger locks concurrent reservations and retains charges across restart',
-  { skip: !process.env.CAPX_INTEL_PROVIDER_TEST_DATABASE_URL }, async (t) => {
-    const { openDatabase, migratePreview } = await import('../../../scripts/capx/intelligence/preview/database.mjs')
-    const db = openDatabase(process.env.CAPX_INTEL_PROVIDER_TEST_DATABASE_URL)
-    t.after(() => db.close())
+  { skip: !process.env.CAPX_INTEL_TEST_DATABASE_URL }, async (t) => {
+    const { migratePreview } = await import('../../../scripts/capx/intelligence/preview/database.mjs')
+    const { disposableDatabase } = await import('./database-fixture.mjs')
+    const db = await disposableDatabase(t, process.env.CAPX_INTEL_TEST_DATABASE_URL)
     await migratePreview(db)
     assert.deepEqual(await migratePreview(db), [])
     const config = { globalCap: 100, dailyCap: 100, courseCap: 80 }

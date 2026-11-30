@@ -144,10 +144,10 @@ test('discovery uses only canonical query text, filters opt-outs and drafts rank
 })
 
 test('PostgreSQL source cache and quota survive a restart and discoveries remain draft evaluations',
-  { skip: !process.env.CAPX_INTEL_PROVIDER_TEST_DATABASE_URL }, async (t) => {
-    const { openDatabase, migratePreview } = await import('../../../scripts/capx/intelligence/preview/database.mjs')
-    const db = openDatabase(process.env.CAPX_INTEL_PROVIDER_TEST_DATABASE_URL)
-    t.after(() => db.close())
+  { skip: !process.env.CAPX_INTEL_TEST_DATABASE_URL }, async (t) => {
+    const { migratePreview } = await import('../../../scripts/capx/intelligence/preview/database.mjs')
+    const { disposableDatabase } = await import('./database-fixture.mjs')
+    const db = await disposableDatabase(t, process.env.CAPX_INTEL_TEST_DATABASE_URL)
     await migratePreview(db)
     await db.transaction(async (tx) => {
       await tx.query("INSERT INTO capx_intel.roles (id, org_id, company_name, demo, version) VALUES ('scout-fixture-role','fixture-org','Fixture',true,1)")

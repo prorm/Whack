@@ -46,8 +46,11 @@ async function publishedCourse(db, id, version) {
   );
   const suppressed = new Set(result.rows.map(resource => resource.id));
   const course = statusOf(row);
+  const urls = unitsOf(course).flatMap(unit => unit.resources.flatMap(resource => [resource.canonicalUrl, resource.creatorUrl]));
+  const pinnedOptOuts = new Set((await db.query('SELECT url FROM capx_intel.source_opt_outs WHERE url=ANY($1::text[])', [urls])).rows.map(row => row.url));
   for (const unit of unitsOf(course)) {
-    unit.resources = unit.resources.filter(resource => resource.status === 'published' && !suppressed.has(resource.id));
+    unit.resources = unit.resources.filter(resource => resource.status === 'published' && !suppressed.has(resource.id) &&
+      !pinnedOptOuts.has(resource.canonicalUrl) && !pinnedOptOuts.has(resource.creatorUrl));
   }
   return course;
 }
@@ -86,6 +89,17 @@ async function buildStoredCourse(tx, role, capabilities, assessments) {
   const courseId = role.courseId ?? (role.id === 'role-paylane-backend' ? 'course-pay-101' : 'course-' + role.id);
   const version = role.version;
   const result = buildCourse({ role, capabilities, assessments, version, courseId });
+  const prior = await publishedCourse(tx, courseId);
+  if (prior) {
+    const byId = new Map(unitsOf(prior).map(unit => [unit.id, unit]));
+    for (const unit of unitsOf(result.course)) {
+      const earlier = byId.get(unit.id);
+      if (!earlier || hash([unit.objectives, unit.capabilityIds, unit.prerequisiteIds]) !==
+        hash([earlier.objectives, earlier.capabilityIds, earlier.prerequisiteIds])) continue;
+      const current = new Set(unit.resources.map(resource => resource.id));
+      unit.resources.push(...earlier.resources.filter(resource => !current.has(resource.id)));
+    }
+  }
   const errors = validateCourse({ ...result, role, capabilities, assessments });
   if (errors.length) fail(422, 'CURRICULUM_INVALID', 'The curriculum failed publication validation.', { curriculum: errors.join(' ') });
   await tx.query('INSERT INTO capx_intel.courses (id,role_id,version) VALUES ($1,$2,$3) ON CONFLICT (id) DO UPDATE SET version=GREATEST(capx_intel.courses.version,EXCLUDED.version)', [courseId, role.id, version]);
@@ -114,7 +128,8 @@ async function buildStoredCourse(tx, role, capabilities, assessments) {
 
 async function draftGates(tx, row, result, assessments) {
   const modules = result.course.modules.map(module => ({ id: module.id, title: module.title, level: module.level, units: module.units.map(unit => ({ id: unit.id, title: unit.title, objectives: unit.objectives, effortMinutes: unit.effortMinutes })) }));
-  const resources = unitsOf(result.course).flatMap(unit => unit.resources);
+  const units = unitsOf(result.course);
+  const resources = units.flatMap(unit => unit.resources);
   const refs = approvedRefs(result.course, assessments);
   const [qualified, unavailable] = [
     refs.length > 0,
@@ -123,9 +138,10 @@ async function draftGates(tx, row, result, assessments) {
   const media = resources.filter(resource => resource.lane === 'explain' && resource.media?.kind === 'mp4');
   const plans = [
     ['G2', 'Review objectives, prerequisite order and effort.', { modules }, true],
-    ['G3', 'Review practice prompts, feedback and attribution before publication.', { checkpointCount: result.checkpoints.length, checkpoints: result.checkpoints.map(({ unitId, items }) => ({ unitId, items })), resources }, true],
+    ['G3', 'Review practice prompts, feedback and attribution before publication.', { courseId: result.course.id, units: units.map(({ id, title }) => ({ id, title })), checkpointCount: result.checkpoints.length, checkpoints: result.checkpoints.map(({ unitId, items }) => ({ unitId, items })), resources }, true],
     ['G4', media.length ? 'Review generated content and captions.' : 'No generated video is scheduled. Existing reviewed practice and text remain available.', { resources: media }, media.length > 0],
-    ['G5', qualified ? 'Review the specification and verify the current core assessment references.' : unavailable, { references: refs, requiresRegistryMatch: qualified }, qualified],
+    ['G5', qualified ? 'Review the specification and verify the current core assessment references.' : unavailable, { references: refs, requiresRegistryMatch: qualified, pendingRequirements: row.compilation.graph.nodes
+      .filter(node => node.validation === 'awaiting_validation').map(({ title, reason }) => ({ title, reason })) }, qualified],
   ];
   for (const [kind, summary, payload, applicable] of plans) {
     await tx.query(
@@ -299,8 +315,32 @@ export function createPipeline({ db, services, log }) {
       fail(422, 'CURRICULUM_REVIEW_STALE', 'Update the curriculum and review the current assessment references before publishing.');
     }
     await tx.query("UPDATE capx_intel.course_versions SET status='stale' WHERE course_id=$1 AND status='published'", [course.id]);
-    await tx.query("UPDATE capx_intel.course_versions SET status='published',published_at=now() WHERE course_id=$1 AND version=$2", [course.id, course.version]);
-    await tx.query("UPDATE capx_intel.resource_catalog SET status='published' WHERE status='draft' AND id IN (SELECT resource_id FROM capx_intel.resource_placements WHERE course_id=$1 AND course_version=$2)", [course.id, course.version]);
+    const eligible = (await tx.query(
+      `SELECT rc.id,p.unit_id FROM capx_intel.resource_placements p
+       JOIN capx_intel.resource_catalog rc ON rc.id=p.resource_id
+       WHERE p.course_id=$1 AND p.course_version=$2 AND rc.status IN ('draft','published') AND NOT EXISTS (
+         SELECT 1 FROM capx_intel.source_opt_outs o WHERE o.url IN (rc.document->>'canonicalUrl',rc.document->>'creatorUrl',
+           p.approved_document->>'canonicalUrl',p.approved_document->>'creatorUrl')
+       ) ORDER BY rc.id,p.unit_id FOR UPDATE OF rc`,
+      [course.id, course.version],
+    )).rows;
+    const eligiblePlacements = new Set(eligible.map(({ id, unit_id }) => json([unit_id, id])));
+    for (const unit of unitsOf(course)) {
+      unit.resources = unit.resources.map(resource => ({
+        ...resource, status: eligiblePlacements.has(json([unit.id, resource.id])) ? 'published' : 'unavailable',
+      }));
+    }
+    await tx.query(
+      "UPDATE capx_intel.course_versions SET status='published',published_at=now(),document=$3::jsonb WHERE course_id=$1 AND version=$2",
+      [course.id, course.version, json({ ...course, status: 'published' })],
+    );
+    await tx.query(
+      `UPDATE capx_intel.resource_placements SET approved_document=jsonb_set(approved_document,'{status}',to_jsonb(
+        CASE WHEN (unit_id,resource_id) IN (SELECT unit_id,id FROM jsonb_to_recordset($3::jsonb) AS visible(unit_id text,id text))
+          THEN 'published'::text ELSE 'unavailable'::text END)) WHERE course_id=$1 AND course_version=$2`,
+      [course.id, course.version, json(eligible)],
+    );
+    await tx.query("UPDATE capx_intel.resource_catalog SET status='published' WHERE status='draft' AND id=ANY($1::text[])", [eligible.map(({ id }) => id)]);
     await tx.query('UPDATE capx_intel.courses SET published_version=$2 WHERE id=$1', [course.id, course.version]);
     await tx.query("UPDATE capx_intel.role_versions SET status='published' WHERE role_id=$1 AND version=$2", [role.id, role.version]);
     await tx.query('UPDATE capx_intel.roles SET published_version=$2 WHERE id=$1', [role.id, role.version]);

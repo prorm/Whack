@@ -2,10 +2,11 @@ import { redactKnownPatterns, validateSemanticProposal } from './compiler.mjs';
 import { DEMO_ROLES } from './demo-fixtures.mjs';
 import { createBudgetLedger, createVertexProposer, loadProviderConfig } from './providers.mjs';
 import { createSourceScouts, discoverUnitResources } from './sources.mjs';
-import { coachFromPublishedUnit } from './explain.mjs';
+import { coachFromPublishedUnit, suggestModeration } from './explain.mjs';
+import { listEvaluations, selectResource } from './resource-review.mjs';
 import { createPipeline, loadCourseVersion } from './pipeline.mjs';
-import { compileInput, currentEmployerRole, insertRoleVersion, registerRoleRoutes } from './roles.mjs';
-import { assertVersion, audit, fail, limitOf, localRole, operationsScope, page, paged, shortText, wrapRoute } from './support.mjs';
+import { compileInput, currentEmployerRole, insertRoleVersion, registerRoleRoutes, roleRow } from './roles.mjs';
+import { assertVersion, audit, expectedVersion, fail, json, limitOf, localRole, operationsScope, page, paged, shortText, wrapRoute } from './support.mjs';
 
 function rateLimiter(maximum, windowMs) {
   const records = new Map();
@@ -45,6 +46,7 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
   add('POST', '/employer/roles/:id/semantic-proposals', async ({ principal, params, body }) => {
     const row = await currentEmployerRole(db, services, principal, params.id);
     assertVersion(row.version, body.expectedVersion);
+    if (row.status !== 'draft') fail(409, 'ROLE_CONFIRMED', 'Semantic review is available before employer confirmation.');
     limitProposal(principal.userId);
     const feature = await db.query("SELECT enabled FROM capx_intel.feature_flags WHERE name='semantic'");
     if (feature.rows[0]?.enabled !== true) return { mode: 'deterministic', reason: 'Semantic review is disabled in settings.', proposals: [], latencyMs: 0 };
@@ -53,6 +55,16 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
     const checked = validateSemanticProposal({ requirements: result.proposals.map(({ start, end, ...proposal }) => ({
       ...proposal, span: { start, end }, priority: 'must', level: 'working',
     })) }, row.compilation.sourceText, capabilities);
+    if (checked.accepted.length) {
+      await db.transaction(async tx => {
+        const latest = await roleRow(tx, row.id, { lock: true });
+        if (!latest || latest.version !== row.version || latest.status !== 'draft') {
+          fail(409, 'VERSION_CONFLICT', 'This role changed while the second opinion was running.');
+        }
+        await tx.query("UPDATE capx_intel.role_versions SET compilation=jsonb_set(compilation,'{semanticProposals}',$3::jsonb) WHERE role_id=$1 AND version=$2",
+          [row.id, row.version, json(checked.accepted)]);
+      });
+    }
     return { ...result, proposals: checked.accepted, rejected: checked.rejected };
   });
 
@@ -72,12 +84,32 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
     operationsScope(principal);
     const courseId = shortText(body.courseId, 'Course');
     const unitId = shortText(body.unitId, 'Unit');
-    const course = await pipeline.getPublishedCourse(courseId, body.courseVersion);
+    const courseVersion = expectedVersion(body.courseVersion);
+    const resultRow = (await db.query("SELECT document,status FROM capx_intel.course_versions WHERE course_id=$1 AND version=$2 AND status IN ('draft','published')",
+      [courseId, courseVersion])).rows[0];
+    const course = resultRow ? { ...resultRow.document, status: resultRow.status } : null;
     if (!course?.modules.some(module => module.units.some(unit => unit.id === unitId))) {
       fail(404, 'UNIT_NOT_FOUND', 'Published unit not found.');
     }
-    const result = await discoverUnitResources({ db, scouts, course, unitId, capabilities: await services.getCapabilities() });
+    const result = await discoverUnitResources({ db, scouts, course, unitId, capabilities: await services.getCapabilities(), signal: AbortSignal.timeout(20_000) });
     await audit(services, log, { principal, action: 'intel.resource.discover', subjectId: unitId, details: { courseId, queued: result.queued.length } });
+    return result;
+  });
+  add('GET', '/admin/resources/evaluations', async ({ principal, query }) => {
+    operationsScope(principal);
+    const courseId = shortText(query.courseId, 'Course');
+    const courseVersion = expectedVersion(Number(query.courseVersion));
+    const unitId = query.unitId === undefined ? undefined : shortText(query.unitId, 'Unit');
+    return page(await listEvaluations(db, { courseId, courseVersion, unitId }));
+  });
+  add('POST', '/admin/resources/select', async ({ principal, body }) => {
+    operationsScope(principal);
+    const courseId = shortText(body.courseId, 'Course');
+    const courseVersion = expectedVersion(body.courseVersion);
+    const unitId = shortText(body.unitId, 'Unit');
+    const resourceId = shortText(body.resourceId, 'Resource');
+    const result = await selectResource({ db, courseId, courseVersion, unitId, resourceId, expectedVersion: expectedVersion(body.expectedVersion) });
+    await audit(services, log, { principal, action: 'intel.resource.select', subjectId: resourceId, details: { courseId, courseVersion, unitId } });
     return result;
   });
   add('POST', '/admin/resources/:id/action', async ({ principal, params, body }) => {
@@ -146,10 +178,15 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
     const question = shortText(body.question, 'Question', 600);
     const courseId = shortText(body.courseId, 'Course');
     const unitId = shortText(body.unitId, 'Unit');
-    const course = await pipeline.getPublishedCourse(courseId, body.version);
+    const course = await pipeline.getPublishedCourse(courseId, body.version === undefined ? undefined : expectedVersion(body.version));
     const unit = course?.modules.flatMap(module => module.units).find(item => item.id === unitId);
     if (!unit) fail(404, 'UNIT_NOT_FOUND', 'Published unit not found.');
     return coachFromPublishedUnit({ courseId, courseVersion: course.version, unit, question });
+  });
+
+  add('POST', '/admin/moderation/advice', ({ principal, body }) => {
+    operationsScope(principal);
+    return suggestModeration(shortText(body.text, 'Comment', 1500));
   });
 
   async function seedDemo(tx, capabilities) {

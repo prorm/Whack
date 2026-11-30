@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { registerIntelligence } from '../../../scripts/capx/intelligence/index.mjs';
 import { createPipeline } from '../../../scripts/capx/intelligence/pipeline.mjs';
-import { migratePreview, openDatabase } from '../../../scripts/capx/intelligence/preview/database.mjs';
+import { migratePreview } from '../../../scripts/capx/intelligence/preview/database.mjs';
 import { demoPrincipal, fixtureServices, previewTransport, routeTable } from '../../../scripts/capx/intelligence/preview/transport.mjs';
+
+import { disposableDatabase } from './database-fixture.mjs';
 
 const url = process.env.CAPX_INTEL_TEST_DATABASE_URL;
 const employer = demoPrincipal('employer');
@@ -17,21 +18,14 @@ const roleId = 'role-paylane-backend';
 const rolePath = '/employer/roles/' + roleId;
 
 test('PostgreSQL contract, review, immutable publication, lease recovery and real stack diff', { skip: !url && 'Set CAPX_INTEL_TEST_DATABASE_URL to a loopback admin database' }, async t => {
-  const name = 'capx_test_' + randomUUID().replaceAll('-', '');
-  const management = openDatabase(url);
-  await management.query('CREATE DATABASE ' + name);
-  const target = new URL(url);
-  target.pathname = '/' + name;
-  const db = openDatabase(target.href);
-  t.after(async () => {
-    await db.close();
-    await management.query('DROP DATABASE ' + name);
-    await management.close();
-  });
+  const db = await disposableDatabase(t, url);
   assert.deepEqual(await migratePreview(db), ['intelligence:001_domain.sql', 'intelligence:002_providers.sql', 'intelligence:003_resource_evaluations.sql']);
   assert.deepEqual(await migratePreview(db), []);
   const audits = [];
-  const services = fixtureServices({ audit: event => audits.push(event) });
+  const services = fixtureServices({
+    audit: event => audits.push(event),
+    getMentorAssignments: principal => principal.userId === mentor.userId ? [roleId] : [],
+  });
   const table = routeTable();
   const intel = await registerIntelligence({ route: table.route, db, services, env: {}, log: console });
   await intel.seedDemo({ principal: admin });
@@ -65,6 +59,24 @@ test('PostgreSQL contract, review, immutable publication, lease recovery and rea
     assert.ok(created.data.awaitingValidation.some(item => /temporal/i.test(item.label)));
   });
 
+  await t.test('only a validated proposal attached to the current draft can enter G1', async () => {
+    const created = await post('/employer/roles', employer, { title: 'Reviewer fixture', companyName: 'DEMO', source: 'Write unit tests.', workProfile: {} });
+    assert.ok(created.data, JSON.stringify(created));
+    const createdPath = '/employer/roles/' + created.data.id;
+    const proposal = { capabilityId: 'containers', quote: 'Write unit tests', span: { start: 0, end: 16 },
+      confidence: 0.91, priority: 'nice', level: 'awareness' };
+    const defaultMode = await post(createdPath + '/semantic-proposals', employer, { expectedVersion: 1 });
+    assert.equal(defaultMode.data.mode, 'deterministic');
+    assertError(await post(createdPath + '/confirm', employer, { expectedVersion: 1, semanticRequirements: [proposal] }), 422, 'INVALID_SEMANTIC_SELECTION');
+    await db.query("UPDATE capx_intel.role_versions SET compilation=jsonb_set(compilation,'{semanticProposals}',$2::jsonb) WHERE role_id=$1 AND version=1",
+      [created.data.id, JSON.stringify([proposal])]);
+    assert.equal(created.data.sourceText.slice(proposal.span.start, proposal.span.end), proposal.quote);
+    const confirmed = await post(createdPath + '/confirm', employer, { expectedVersion: 1, semanticRequirements: [proposal] });
+    const accepted = confirmed.data?.requirements.find(requirement => requirement.id.startsWith('semantic-'));
+    assert.equal(accepted?.priority, 'nice', JSON.stringify(confirmed));
+    assert.ok(confirmed.data.capabilityIds.includes('containers'));
+  });
+
   let pipelineId;
   let jobVersion;
   await t.test('employer confirmation, idempotent enqueue, restart and kill switch', async () => {
@@ -96,7 +108,8 @@ test('PostgreSQL contract, review, immutable publication, lease recovery and rea
     const gates = gateResult.data.items.filter(gate => gate.subjectId === roleId);
     assert.deepEqual(gates.map(gate => gate.kind), ['G1', 'G2', 'G3', 'G4', 'G5']);
     assert.equal(gates.find(gate => gate.kind === 'G4').applicable, false);
-    assert.deepEqual(await intel.getPendingGates({ ...mentor, userId: 'other', role: 'mentor' }).then(rows => rows.map(row => row.kind)), ['G2', 'G3', 'G5']);
+    assert.deepEqual(await intel.getPendingGates(mentor).then(rows => rows.map(row => row.kind)), ['G2', 'G3', 'G5']);
+    assert.deepEqual(await intel.getPendingGates({ ...mentor, userId: 'other' }), []);
     for (const gate of gates.filter(row => row.applicable && row.kind !== 'G1')) {
       const decisionPath = '/admin/gates/' + encodeURIComponent(gate.id) + '/decision';
       assertError(await post(decisionPath, employer, { expectedVersion: gate.version, decision: 'approved', comment: 'Invalid actor.' }), 403, 'FORBIDDEN');
@@ -131,6 +144,20 @@ test('PostgreSQL contract, review, immutable publication, lease recovery and rea
     const same = await post(rolePath + '/update', employer, { expectedVersion: 2, appendDockerCi: true });
     assert.equal(same.data?.noOp, true, JSON.stringify(same));
     assert.deepEqual((await get(rolePath + '/versions')).data.items.map(item => item.version), [2, 1]);
+    await post(rolePath + '/confirm', employer, { expectedVersion: 2 });
+    const generated = await post(rolePath + '/generate', employer, { expectedVersion: 2 });
+    const nextPipeline = await intel.runNext(generated.data.pipeline.id);
+    for (const gate of (await get('/admin/gates', admin)).data.items.filter(gate => gate.subjectId === roleId && gate.applicable && gate.kind !== 'G1')) {
+      const reviewed = await post('/admin/gates/' + encodeURIComponent(gate.id) + '/decision', admin, {
+        expectedVersion: gate.version, decision: 'approved', comment: 'Review version 2 of the fictional role.',
+      });
+      assert.equal(reviewed.data?.status, 'approved', JSON.stringify(reviewed));
+    }
+    const nextPublication = await post('/admin/pipelines/' + encodeURIComponent(nextPipeline.id) + '/action', admin, { expectedVersion: nextPipeline.version, action: 'publish' });
+    assert.equal(nextPublication.data?.status, 'published', JSON.stringify(nextPublication));
+    assert.equal((await intel.getPublishedCourse('course-pay-101')).version, 2);
+    assert.equal((await intel.getPublishedCourse('course-pay-101', 1)).status, 'stale');
+    assert.equal((await intel.getPublishedCourse('course-pay-101', 1)).version, 1);
     const restored = await post(rolePath + '/update', employer, { expectedVersion: 2, restoreVersion: 1 });
     assert.equal(restored.data.version, 3);
     assert.ok(!(restored.data.capabilityIds.includes('containers')));

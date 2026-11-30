@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { compileWorkProfile, compareRoleGraphs, diffRoleVersions, redactKnownPatterns } from './compiler.mjs';
+import { buildCapabilityGraph, compileWorkProfile, compareRoleGraphs, diffRoleVersions, quoteMatches, redactKnownPatterns } from './compiler.mjs';
 import { buildAssessmentPreview } from './curriculum.mjs';
 import { assertVersion, audit, authorizeOrg, fail, hash, json, limitOf, localRole, paged, shortText } from './support.mjs';
 
@@ -76,6 +76,12 @@ function sourceFrom(body, old, append) {
   return original;
 }
 
+export function decorateRoleDiff(diff) {
+  if (!diff) return null;
+  const hasInfraChange = diff.addedIds.some(id => id === 'ci-cd' || id === 'containers');
+  return { ...diff, effortMinutes: diff.newEffortMinutes, ...(hasInfraChange ? { practiceRoute: '#/infralab' } : {}) };
+}
+
 async function rowsFor(db, { published, orgs, cursor = '', limit = 101 } = {}) {
   const pointer = published ? 'r.published_version' : 'r.version';
   return (await db.query(
@@ -112,6 +118,39 @@ export async function confirmRoleGate(tx, row, principal, comment) {
     "INSERT INTO capx_intel.gate_decisions (gate_id,gate_version,actor_id,decision,comment,subject_hash) VALUES ($1,2,$2,'approved',$3,$4)",
     [id, principal.userId, comment, compilationHash],
   );
+}
+
+export function semanticIdentity(proposal) {
+  return hash([proposal.capabilityId, proposal.quote, proposal.span?.start, proposal.span?.end, proposal.confidence]);
+}
+
+function confirmedRequirements(row, allowed, selection, capabilities) {
+  if (selection === undefined) return [...allowed.values()];
+  if (!Array.isArray(selection) || selection.length > 40) fail(400, 'INVALID_SEMANTIC_SELECTION', 'Choose up to 40 semantic proposals.');
+  const stored = new Map((row.compilation.semanticProposals ?? []).map(proposal => [semanticIdentity(proposal), proposal]));
+  const registry = new Map(capabilities.map(capability => [capability.id, capability]));
+  for (const edit of selection) {
+    const key = edit && semanticIdentity(edit);
+    const proposal = key && stored.get(key);
+    const capability = proposal && registry.get(proposal.capabilityId);
+    if (!capability || !['must', 'nice'].includes(edit.priority) || !['awareness', 'working', 'proficient'].includes(edit.level)) {
+      fail(422, 'INVALID_SEMANTIC_SELECTION', 'Only proposals reviewed for this exact work profile are eligible.');
+    }
+    const id = 'semantic-' + key.slice(0, 18);
+    const duplicate = [...allowed.values()].find(req =>
+      req.capabilityId === proposal.capabilityId && req.span.start === proposal.span.start && req.span.end === proposal.span.end,
+    );
+    if (duplicate) {
+      allowed.set(duplicate.id, { ...duplicate, priority: edit.priority, level: edit.level });
+      continue;
+    }
+    allowed.set(id, {
+      id, quote: proposal.quote, span: proposal.span, capabilityId: proposal.capabilityId,
+      priority: edit.priority, level: edit.level, status: 'mapped', prerequisiteIds: capability.prerequisiteIds,
+      reason: 'Semantic proposal reviewed and confirmed by the employer.',
+    });
+  }
+  return [...allowed.values()];
 }
 
 export function registerRoleRoutes({ add, db, services, log, enqueue, loadCourseVersion, stageDrift }) {
@@ -179,8 +218,8 @@ export function registerRoleRoutes({ add, db, services, log, enqueue, loadCourse
       loadCourseVersion(db, row.id, fromVersion), loadCourseVersion(db, row.id, toVersion),
     ]);
     if (!before || !after) fail(404, 'ROLE_VERSION_NOT_FOUND', 'Role version not found.');
-    if (after.change_summary && !afterCourse && fromVersion + 1 === toVersion) return after.change_summary;
-    return diffRoleVersions(roleDto(before), roleDto(after, true), { beforeCourse, afterCourse });
+    if (after.change_summary && !afterCourse && fromVersion + 1 === toVersion) return decorateRoleDiff(after.change_summary);
+    return decorateRoleDiff(diffRoleVersions(roleDto(before), roleDto(after, true), { beforeCourse, afterCourse }));
   });
 
   add('POST', '/employer/roles', async ({ principal, body }) => {
@@ -226,6 +265,16 @@ export function registerRoleRoutes({ add, db, services, log, enqueue, loadCourse
           const earlier = previous.get(req.id);
           return earlier && earlier.quote === req.quote ? { ...req, priority: earlier.priority, level: earlier.level } : req;
         });
+        const registryIds = new Set(capabilities.map(capability => capability.id));
+        const retained = row.compilation.requirements.filter(req =>
+          req.id.startsWith('semantic-') && registryIds.has(req.capabilityId) && quoteMatches(compiled.sourceText, req.quote, req.span) &&
+          !compiled.requirements.some(candidate => candidate.capabilityId === req.capabilityId && candidate.span.start === req.span.start),
+        );
+        if (retained.length) {
+          compiled.requirements.push(...retained);
+          compiled.graph = buildCapabilityGraph(compiled.requirements, capabilities);
+          compiled.capabilityIds = compiled.graph.orderedIds;
+        }
       }
       const same = title === row.title && compiled.sourceText === row.compilation.sourceText && hash(compiled.workProfile) === hash(row.work_profile) && hash(compiled.requirements) === hash(row.compilation.requirements);
       if (same) return { ...roleDto(row, true), noOp: true };
@@ -236,7 +285,7 @@ export function registerRoleRoutes({ add, db, services, log, enqueue, loadCourse
       const updated = roleDto(next, true);
       const { diff, draftCourse } = await stageDrift(tx, row, updated, capabilities);
       await tx.query('UPDATE capx_intel.role_versions SET change_summary=$3::jsonb WHERE role_id=$1 AND version=$2', [row.id, version, json(diff)]);
-      return { ...updated, diff, ...(draftCourse ? { draftCourse } : {}) };
+      return { ...updated, diff: decorateRoleDiff(diff), ...(draftCourse ? { draftCourse } : {}) };
     });
     if (!result.noOp) await audit(services, log, { principal, action: 'intel.role.update', subjectId: result.id, details: { version: result.version } });
     return result;
@@ -245,11 +294,12 @@ export function registerRoleRoutes({ add, db, services, log, enqueue, loadCourse
   add('POST', '/employer/roles/:id/compile', request => update(request, false));
   add('POST', '/employer/roles/:id/update', request => update(request, true));
   add('POST', '/employer/roles/:id/confirm', async ({ principal, params, body }) => {
+    await currentEmployerRole(db, services, principal, params.id);
+    const capabilities = await services.getCapabilities();
     const result = await db.transaction(async tx => {
       const row = await currentEmployerRole(tx, services, principal, params.id, { lock: true });
       assertVersion(row.version, body.expectedVersion);
       if (row.status !== 'draft') fail(409, 'ROLE_CONFIRMED', 'This role version is already confirmed.');
-      if (!row.compilation.requirements.length) fail(422, 'REQUIREMENTS_EMPTY', 'Compile at least one clear requirement before confirming.');
       const allowed = new Map(row.compilation.requirements.map(req => [req.id, req]));
       if (body.requirements !== undefined && !Array.isArray(body.requirements)) fail(400, 'INVALID_REQUIREMENTS', 'Requirement edits must be an array.');
       for (const edit of body.requirements ?? []) {
@@ -260,7 +310,13 @@ export function registerRoleRoutes({ add, db, services, log, enqueue, loadCourse
         const previous = allowed.get(edit.id);
         allowed.set(edit.id, { ...previous, priority: edit.priority ?? previous.priority, level: edit.level ?? previous.level });
       }
-      row.compilation.requirements = [...allowed.values()];
+      const requirements = confirmedRequirements(row, allowed, body.semanticRequirements, capabilities);
+      if (!requirements.length) fail(422, 'REQUIREMENTS_EMPTY', 'Compile at least one clear requirement before confirming.');
+      const graph = buildCapabilityGraph(requirements, capabilities);
+      delete row.compilation.semanticProposals;
+      row.compilation.requirements = requirements;
+      row.compilation.graph = graph;
+      row.compilation.capabilityIds = graph.orderedIds;
       await tx.query("UPDATE capx_intel.role_versions SET status='confirmed',compilation=$3::jsonb WHERE role_id=$1 AND version=$2", [row.id, row.version, json(row.compilation)]);
       row.status = 'confirmed';
       const comment = body.comment === undefined ? 'Employer confirmed this requirement set.' : redactKnownPatterns(shortText(body.comment, 'Review comment', 800)).sourceText;
