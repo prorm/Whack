@@ -36,3 +36,17 @@ test('exam vault: the learner view of an incident never carries the reference, h
   for (const c of inst.hidden) for (const e of c.events) assert.ok(!view.includes(e.id), 'hidden event ids stay on the server')
   assert.ok(!view.includes(family.variants.retry.bug.find.trim()), 'the fixed line is not in the starter files')
 })
+
+test('exam vault: the root-cause lines are real log lines that show the fault, never the alert that reports it', () => {
+  const family = loadVault(dir)[0]
+  for (const variant of Object.keys(family.variants)) {
+    for (const seed of [1, 99, 4242]) {
+      const inst = instantiate(family, variant, seed)
+      assert.ok(inst.rootCause.length > 0)
+      for (const line of inst.rootCause) {
+        assert.ok(inst.log.includes(line), 'pinnable in the production log')
+        assert.ok(!line.includes('ALERT'))
+      }
+    }
+  }
+})

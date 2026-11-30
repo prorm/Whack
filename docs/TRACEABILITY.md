@@ -39,6 +39,20 @@ The browser scripts need Playwright, but `package.json` doesn't declare it. I in
 | 7 | Reel `.mp4` files are git-ignored and missing | **Reproduced** | `.gitignore:34 *.mp4`. Nine `.mp4` files exist locally under `app/public/media/`, but none is tracked, so a fresh clone or deploy has no reels. |
 | 8 | `verify_learn`, `verify_capable`, `verify_pitch` failed | **Not reproduced on the working tree** | All three pass (see baseline). The uncommitted changes touch these scripts and the app, so they probably hold the fixes. I didn't stash to test `54bb377` alone because that would disturb your uncommitted work. Playwright isn't a declared dependency. |
 
+### Phase 0 progress (1 Dec 2026)
+
+| # | Now | How |
+| --- | --- | --- |
+| 1 | **Fixed** | Scope-aware negation and optional cues ([negation.ts](../app/src/os/negation.ts)); tests in [compiler.test.ts](../app/src/os/compiler.test.ts) |
+| 2 | **Fixed for proof** | Unseen incidents come from the private exam vault ([codelab_exams.mjs](../scripts/codelab_exams.mjs)); the vault canary is absent from `dist`. The public practice reference stays in the bundle: it is practice only. |
+| 3 | **Fixed** | Server-issued quick-checks ([capable_quickcheck.mjs](../scripts/capable_quickcheck.mjs)); the forgery gets a 409 (test) |
+| 4 | **Fixed** | Arena simulated server-side per action; Solar sends only givens (tests in capable_upgrade.test.mjs) |
+| 5 | **Fixed** | Per-check capability tags, at least 2 hidden checks per capability, awards signed ([awards.ts](../app/src/os/awards.ts)) |
+| 6 | **Fixed** | Pending proof is never listed under a live lab |
+| 7 | **Open** | Needs a media host (waiting on your choice) |
+| 8 | **Passing** | All three browser suites pass. Playwright isn't a declared dependency and there's no CI yet. |
+| A1 | **Partly fixed** | CodeLab hidden checks are now in the vault. The scripted AI Pair answers are still public: it should become practice only once the AI teammate work sim exists. |
+
 ## More findings (not in the prompt)
 
 | ID | Finding | Affects |
