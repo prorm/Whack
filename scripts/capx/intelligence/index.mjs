@@ -1,0 +1,194 @@
+import { redactKnownPatterns, validateSemanticProposal } from './compiler.mjs';
+import { DEMO_ROLES } from './demo-fixtures.mjs';
+import { createBudgetLedger, createVertexProposer, loadProviderConfig } from './providers.mjs';
+import { createSourceScouts, discoverUnitResources } from './sources.mjs';
+import { coachFromPublishedUnit } from './explain.mjs';
+import { createPipeline, loadCourseVersion } from './pipeline.mjs';
+import { compileInput, currentEmployerRole, insertRoleVersion, registerRoleRoutes } from './roles.mjs';
+import { assertVersion, audit, fail, limitOf, localRole, operationsScope, page, paged, shortText, wrapRoute } from './support.mjs';
+
+function rateLimiter(maximum, windowMs) {
+  const records = new Map();
+  return function check(key) {
+    const now = Date.now();
+    const bucket = records.get(key);
+    if (!bucket || bucket.until <= now) {
+      if (records.size >= 1024) {
+        for (const [id, record] of records) if (record.until <= now) records.delete(id);
+        if (records.size >= 1024) fail(429, 'RATE_LIMIT', 'This tool is busy. Try again shortly.');
+      }
+      records.set(key, { count: 1, until: now + windowMs });
+    } else if (bucket.count >= maximum) {
+      fail(429, 'RATE_LIMIT', 'The request limit has been reached. Try again shortly.');
+    } else {
+      bucket.count++;
+    }
+  };
+}
+
+export async function registerIntelligence({ route, db, services, env = {}, log }) {
+  const add = (method, path, handler) => wrapRoute(route, log, method, path, handler);
+  const pipeline = createPipeline({ db, services, log });
+  const roles = registerRoleRoutes({ add, db, services, log, ...pipeline, loadCourseVersion });
+  pipeline.register(add);
+
+  const configuration = loadProviderConfig(env);
+  const ledger = createBudgetLedger(db, configuration);
+  const semantic = createVertexProposer({
+    db, env, getAccessToken: services.getVertexAccessToken,
+    sanitize: text => redactKnownPatterns(text).sourceText,
+  });
+  const scouts = createSourceScouts({ db, env });
+  const limitProposal = rateLimiter(4, 60_000);
+  const limitCoach = rateLimiter(12, 60_000);
+
+  add('POST', '/employer/roles/:id/semantic-proposals', async ({ principal, params, body }) => {
+    const row = await currentEmployerRole(db, services, principal, params.id);
+    assertVersion(row.version, body.expectedVersion);
+    limitProposal(principal.userId);
+    const feature = await db.query("SELECT enabled FROM capx_intel.feature_flags WHERE name='semantic'");
+    if (feature.rows[0]?.enabled !== true) return { mode: 'deterministic', reason: 'Semantic review is disabled in settings.', proposals: [], latencyMs: 0 };
+    const capabilities = await services.getCapabilities();
+    const result = await semantic.propose({ courseId: row.course_id ?? row.id, source: row.compilation.sourceText, capabilities });
+    const checked = validateSemanticProposal({ requirements: result.proposals.map(({ start, end, ...proposal }) => ({
+      ...proposal, span: { start, end }, priority: 'must', level: 'working',
+    })) }, row.compilation.sourceText, capabilities);
+    return { ...result, proposals: checked.accepted, rejected: checked.rejected };
+  });
+
+  add('GET', '/admin/runs', async ({ principal, query }) => {
+    operationsScope(principal);
+    const limit = limitOf(query.limit);
+    const result = await db.query('SELECT id,job_id AS "jobId",actor,stage,status,prompt_version AS "promptVersion",duration_ms AS "durationMs",detail,created_at AS "createdAt" FROM capx_intel.runs WHERE id>$1 AND ($2::text IS NULL OR job_id=$2) ORDER BY id LIMIT $3', [query.cursor ?? '', query.jobId ?? null, limit + 1]);
+    return paged(result.rows, limit);
+  });
+  add('GET', '/admin/resources', async ({ principal, query }) => {
+    operationsScope(principal);
+    const limit = limitOf(query.limit);
+    const result = await db.query('SELECT id,document,status,updated_at AS "updatedAt" FROM capx_intel.resource_catalog WHERE id>$1 AND ($2::text IS NULL OR status=$2) ORDER BY id LIMIT $3', [query.cursor ?? '', query.status ?? null, limit + 1]);
+    return paged(result.rows, limit);
+  });
+  add('POST', '/admin/resources/discover', async ({ principal, body }) => {
+    operationsScope(principal);
+    const courseId = shortText(body.courseId, 'Course');
+    const unitId = shortText(body.unitId, 'Unit');
+    const course = await pipeline.getPublishedCourse(courseId, body.courseVersion);
+    if (!course?.modules.some(module => module.units.some(unit => unit.id === unitId))) {
+      fail(404, 'UNIT_NOT_FOUND', 'Published unit not found.');
+    }
+    const result = await discoverUnitResources({ db, scouts, course, unitId, capabilities: await services.getCapabilities() });
+    await audit(services, log, { principal, action: 'intel.resource.discover', subjectId: unitId, details: { courseId, queued: result.queued.length } });
+    return result;
+  });
+  add('POST', '/admin/resources/:id/action', async ({ principal, params, body }) => {
+    operationsScope(principal);
+    if (!['delist', 'restore', 'opt_out'].includes(body.action)) fail(400, 'INVALID_RESOURCE_ACTION', 'Choose a valid resource action.');
+    const comment = redactKnownPatterns(shortText(body.comment, 'Action reason', 800)).sourceText;
+    const result = await db.transaction(async tx => {
+      const item = (await tx.query('SELECT * FROM capx_intel.resource_catalog WHERE id=$1 FOR UPDATE', [params.id])).rows[0];
+      if (!item) fail(404, 'RESOURCE_NOT_FOUND', 'Resource not found.');
+      const canonicalUrl = item.document.canonicalUrl;
+      if (body.action === 'opt_out') {
+        if (typeof canonicalUrl !== 'string' || !canonicalUrl.startsWith('https://')) fail(422, 'SOURCE_URL_REQUIRED', 'A canonical external URL is required for opt-out.');
+        await tx.query('INSERT INTO capx_intel.source_opt_outs (url,reason,actor_id) VALUES ($1,$2,$3) ON CONFLICT (url) DO NOTHING', [canonicalUrl, comment, principal.userId]);
+      }
+      if (body.action === 'restore') {
+        const optedOut = (await tx.query('SELECT url FROM capx_intel.source_opt_outs WHERE url=$1 LIMIT 1', [canonicalUrl])).rows[0];
+        if (optedOut) fail(409, 'RESOURCE_OPTED_OUT', 'This resource has an active creator opt-out.');
+        const placement = (await tx.query('SELECT 1 FROM capx_intel.resource_placements p JOIN capx_intel.course_versions v USING (course_id) WHERE p.resource_id=$1 AND p.course_version=v.version AND v.published_at IS NOT NULL LIMIT 1', [item.id])).rows[0];
+        if (!placement) fail(422, 'RESOURCE_NOT_REVIEWED', 'Restore requires a previously approved placement.');
+      }
+      return (await tx.query('UPDATE capx_intel.resource_catalog SET status=$2,updated_at=now() WHERE id=$1 RETURNING id,document,status,updated_at AS "updatedAt"',
+        [params.id, body.action === 'restore' ? 'published' : 'unavailable'])).rows[0];
+    });
+    await audit(services, log, { principal, action: 'intel.resource.' + body.action, subjectId: params.id, details: { comment } });
+    return result;
+  });
+  add('GET', '/admin/budget', async ({ principal, query }) => {
+    operationsScope(principal);
+    const summary = await ledger.summary(query.courseId);
+    return { ...summary, capMicrodollars: summary.globalCapMicrodollars, ...semantic.status(), elevenLabs: 'disabled' };
+  });
+  add('GET', '/admin/source-health', async ({ principal }) => {
+    operationsScope(principal);
+    const sources = await scouts.health();
+    return page(sources.map(source => ({ ...source, detail: source.code ?? '' })));
+  });
+
+  async function settings() {
+    const result = await db.query('SELECT name,enabled FROM capx_intel.feature_flags');
+    const flags = new Map(result.rows.map(item => [item.name, item.enabled]));
+    return { pipelineEnabled: flags.get('pipeline') !== false, semanticEnabled: flags.get('semantic') === true,
+      provider: semantic.status(), hardCapMicrodollars: 10_000_000, elevenLabs: 'disabled' };
+  }
+  add('GET', '/admin/settings', ({ principal }) => {
+    operationsScope(principal);
+    return settings();
+  });
+  add('POST', '/admin/settings', async ({ principal, body }) => {
+    operationsScope(principal);
+    const fields = { pipelineEnabled: 'pipeline', semanticEnabled: 'semantic' };
+    const entries = Object.entries(body);
+    if (!entries.length || entries.some(([name, value]) => !Object.hasOwn(fields, name) || typeof value !== 'boolean')) {
+      fail(400, 'INVALID_SETTINGS', 'Supply a supported feature switch and a boolean value.');
+    }
+    await db.transaction(async tx => {
+      for (const [name, value] of entries.sort(([left], [right]) => left.localeCompare(right))) {
+        await tx.query('INSERT INTO capx_intel.feature_flags (name,enabled) VALUES ($1,$2) ON CONFLICT (name) DO UPDATE SET enabled=EXCLUDED.enabled,updated_at=now()', [fields[name], value]);
+      }
+    });
+    await audit(services, log, { principal, action: 'intel.settings.change', subjectId: 'intelligence', details: Object.fromEntries(entries) });
+    return settings();
+  });
+  add('POST', '/coach/ask', async ({ principal, body }) => {
+    localRole(principal, ['learner']);
+    limitCoach(principal.userId);
+    const question = shortText(body.question, 'Question', 600);
+    const courseId = shortText(body.courseId, 'Course');
+    const unitId = shortText(body.unitId, 'Unit');
+    const course = await pipeline.getPublishedCourse(courseId, body.version);
+    const unit = course?.modules.flatMap(module => module.units).find(item => item.id === unitId);
+    if (!unit) fail(404, 'UNIT_NOT_FOUND', 'Published unit not found.');
+    return coachFromPublishedUnit({ courseId, courseVersion: course.version, unit, question });
+  });
+
+  async function seedDemo(tx, capabilities) {
+    for (const fixture of DEMO_ROLES) {
+      const existing = (await tx.query('SELECT demo FROM capx_intel.roles WHERE id=$1', [fixture.id])).rows[0];
+      if (existing) {
+        if (!existing.demo) fail(409, 'DEMO_ID_IN_USE', 'A demo fixture ID is already assigned.');
+        continue;
+      }
+      // The comparison examples are explicitly curated fixture roles. Paylane begins at G1.
+      const showcase = fixture.id !== 'role-paylane-backend';
+      const compiled = compileInput(fixture, capabilities);
+      await tx.query('INSERT INTO capx_intel.roles (id,org_id,company_name,demo,version,published_version) VALUES ($1,$2,$3,true,1,$4)',
+        [fixture.id, fixture.orgId, fixture.companyName, showcase ? 1 : null]);
+      await insertRoleVersion(tx, { id: fixture.id, version: 1, title: fixture.title, status: showcase ? 'published' : 'draft', compiled });
+    }
+    return { demo: true, seedVersion: 1 };
+  }
+
+  async function demoOperation(principal, reset) {
+    operationsScope(principal);
+    if (principal.demo !== true) fail(403, 'DEMO_ONLY', 'Demo maintenance requires a demo administrator.');
+    const capabilities = await services.getCapabilities();
+    return db.transaction(async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(129827132)');
+      if (reset) await tx.query('DELETE FROM capx_intel.roles WHERE demo AND id=ANY($1::text[])', [DEMO_ROLES.map(role => role.id)]);
+      return seedDemo(tx, capabilities);
+    });
+  }
+
+  return {
+    ...roles,
+    getPublishedCourse: pipeline.getPublishedCourse,
+    listPublishedCourses: pipeline.listPublishedCourses,
+    getPendingGates: pipeline.getPendingGates,
+    decideGate: pipeline.decideGate,
+    getUnitCheckpoint: pipeline.getUnitCheckpoint,
+    runNext: pipeline.runNext,
+    seedDemo: ({ principal }) => demoOperation(principal, false),
+    resetDemo: ({ principal }) => demoOperation(principal, true),
+  };
+}

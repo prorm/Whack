@@ -1,0 +1,384 @@
+import { randomUUID } from 'node:crypto';
+import { buildCourse, validateCourse } from './curriculum.mjs';
+import { diffRoleVersions, redactKnownPatterns } from './compiler.mjs';
+import { roleDto, roleRow } from './roles.mjs';
+import { assertVersion, audit, expectedVersion, fail, hash, json, limitOf, localRole, operationsScope, paged, shortText } from './support.mjs';
+
+const MAX_ATTEMPTS = 3;
+const LEASE_SECONDS = 90;
+const NAMES = { G2: 'Curriculum outline', G3: 'Practice checkpoints and resources', G4: 'Explainer media', G5: 'Assessment specification' };
+const statusOf = row => ({ ...row.document, status: row.status });
+
+function unitsOf(course) {
+  return course.modules.flatMap(module => module.units);
+}
+
+function approvedRefs(course, assessments) {
+  const units = unitsOf(course);
+  return assessments.filter(item => item.status === 'approved' && units.some(unit =>
+    unit.assessmentBlueprintIds.includes(item.blueprintId) &&
+    item.tests.some(test => test.required && unit.capabilityIds.includes(test.capabilityId))))
+    .map(({ id, version, blueprintId }) => ({ id, version, blueprintId }))
+    .sort((a, b) => a.blueprintId.localeCompare(b.blueprintId) || a.id.localeCompare(b.id) || a.version - b.version);
+}
+
+export async function loadCourseVersion(db, roleId, roleVersion) {
+  const result = await db.query('SELECT document,status FROM capx_intel.course_versions WHERE role_id=$1 AND role_version=$2', [roleId, roleVersion]);
+  return result.rows[0] ? statusOf(result.rows[0]) : null;
+}
+
+async function courseRow(db, id, version) {
+  const result = await db.query(
+    "SELECT v.document,v.status,v.role_id,v.role_version FROM capx_intel.courses c JOIN capx_intel.course_versions v ON v.course_id=c.id AND v.version=COALESCE($2,c.published_version) WHERE c.id=$1 AND v.published_at IS NOT NULL AND v.status IN ('published','stale')",
+    [id, version ?? null],
+  );
+  return result.rows[0] ?? null;
+}
+
+async function publishedCourse(db, id, version) {
+  const row = await courseRow(db, id, version);
+  if (!row) return null;
+  const resourceIds = unitsOf(row.document).flatMap(unit => unit.resources.map(resource => resource.id));
+  if (!resourceIds.length) return statusOf(row);
+  const result = await db.query(
+    "SELECT rc.id,rc.status FROM capx_intel.resource_catalog rc WHERE rc.id=ANY($1::text[]) AND (rc.status='unavailable' OR EXISTS (SELECT 1 FROM capx_intel.source_opt_outs o WHERE o.url IN (rc.document->>'canonicalUrl',rc.document->>'creatorUrl')))",
+    [resourceIds],
+  );
+  const suppressed = new Set(result.rows.map(resource => resource.id));
+  const course = statusOf(row);
+  for (const unit of unitsOf(course)) {
+    unit.resources = unit.resources.filter(resource => resource.status === 'published' && !suppressed.has(resource.id));
+  }
+  return course;
+}
+
+async function listPublished(db, roleId, query = {}) {
+  const limit = limitOf(query.limit);
+  const result = await db.query(
+    'SELECT c.id FROM capx_intel.courses c WHERE c.published_version IS NOT NULL AND ($1::text IS NULL OR c.role_id=$1) AND c.id>$2 ORDER BY c.id LIMIT $3',
+    [roleId ?? null, query.cursor ?? '', limit + 1],
+  );
+  const listing = paged(result.rows, limit);
+  const items = await Promise.all(listing.items.map(({ id }) => publishedCourse(db, id)));
+  return { ...listing, items: items.filter(Boolean) };
+}
+
+function pipelineDto(row) {
+  return {
+    id: row.id, roleId: row.role_id, roleVersion: row.role_version, stage: row.stage, status: row.status,
+    version: row.version, attempts: row.attempts, detail: row.detail, updatedAt: row.updated_at, createdAt: row.created_at,
+  };
+}
+
+function gateDto(row) {
+  return {
+    id: row.id, kind: row.kind, subjectId: row.role_id, roleVersion: row.role_version, version: row.version,
+    title: row.title, status: row.status, createdAt: row.created_at, summary: row.summary,
+    reviewPayload: row.review_payload, applicable: row.applicable,
+  };
+}
+
+async function gatesFor(db, roleId, version) {
+  return (await db.query('SELECT * FROM capx_intel.gates WHERE role_id=$1 AND role_version=$2 ORDER BY kind', [roleId, version])).rows;
+}
+
+async function buildStoredCourse(tx, role, capabilities, assessments) {
+  const courseId = role.courseId ?? (role.id === 'role-paylane-backend' ? 'course-pay-101' : 'course-' + role.id);
+  const version = role.version;
+  const result = buildCourse({ role, capabilities, assessments, version, courseId });
+  const errors = validateCourse({ ...result, role, capabilities, assessments });
+  if (errors.length) fail(422, 'CURRICULUM_INVALID', 'The curriculum failed publication validation.', { curriculum: errors.join(' ') });
+  await tx.query('INSERT INTO capx_intel.courses (id,role_id,version) VALUES ($1,$2,$3) ON CONFLICT (id) DO UPDATE SET version=GREATEST(capx_intel.courses.version,EXCLUDED.version)', [courseId, role.id, version]);
+  await tx.query('UPDATE capx_intel.roles SET course_id=$2 WHERE id=$1', [role.id, courseId]);
+  await tx.query(
+    "INSERT INTO capx_intel.course_versions (course_id,version,role_id,role_version,status,document) VALUES ($1,$2,$3,$2,'draft',$4::jsonb) ON CONFLICT (course_id,version) DO UPDATE SET document=EXCLUDED.document WHERE capx_intel.course_versions.status='draft'",
+    [courseId, version, role.id, json(result.course)],
+  );
+  await tx.query('DELETE FROM capx_intel.checkpoints WHERE course_id=$1 AND course_version=$2', [courseId, version]);
+  for (const checkpoint of result.checkpoints) {
+    await tx.query('INSERT INTO capx_intel.checkpoints (course_id,course_version,unit_id,id,spec) VALUES ($1,$2,$3,$4,$5::jsonb)',
+      [courseId, version, checkpoint.unitId, checkpoint.id, json(checkpoint)]);
+  }
+  let rank = 0;
+  for (const unit of unitsOf(result.course)) {
+    for (const resource of unit.resources) {
+      await tx.query("INSERT INTO capx_intel.resource_catalog (id,document,status) VALUES ($1,$2::jsonb,'draft') ON CONFLICT (id) DO NOTHING", [resource.id, json(resource)]);
+      await tx.query(
+        'INSERT INTO capx_intel.resource_placements (course_id,course_version,unit_id,resource_id,rank,approved_document) VALUES ($1,$2,$3,$4,$5,$6::jsonb) ON CONFLICT (course_id,course_version,unit_id,resource_id) DO UPDATE SET rank=EXCLUDED.rank,approved_document=EXCLUDED.approved_document',
+        [courseId, version, unit.id, resource.id, ++rank, json(resource)],
+      );
+    }
+  }
+  return result;
+}
+
+async function draftGates(tx, row, result, assessments) {
+  const modules = result.course.modules.map(module => ({ id: module.id, title: module.title, level: module.level, units: module.units.map(unit => ({ id: unit.id, title: unit.title, objectives: unit.objectives, effortMinutes: unit.effortMinutes })) }));
+  const resources = unitsOf(result.course).flatMap(unit => unit.resources);
+  const refs = approvedRefs(result.course, assessments);
+  const [qualified, unavailable] = [
+    refs.length > 0,
+    'No validated course assessment is linked. The course can publish for learning and practice.',
+  ];
+  const media = resources.filter(resource => resource.lane === 'explain' && resource.media?.kind === 'mp4');
+  const plans = [
+    ['G2', 'Review objectives, prerequisite order and effort.', { modules }, true],
+    ['G3', 'Review practice prompts, feedback and attribution before publication.', { checkpointCount: result.checkpoints.length, checkpoints: result.checkpoints.map(({ unitId, items }) => ({ unitId, items })), resources }, true],
+    ['G4', media.length ? 'Review generated content and captions.' : 'No generated video is scheduled. Existing reviewed practice and text remain available.', { resources: media }, media.length > 0],
+    ['G5', qualified ? 'Review the specification and verify the current core assessment references.' : unavailable, { references: refs, requiresRegistryMatch: qualified }, qualified],
+  ];
+  for (const [kind, summary, payload, applicable] of plans) {
+    await tx.query(
+      'INSERT INTO capx_intel.gates (id,role_id,role_version,kind,status,title,summary,review_payload,subject_hash,applicable) VALUES ($1,$2,$3,$4,\'pending\',$5,$6,$7::jsonb,$8,$9) ON CONFLICT (role_id,role_version,kind) DO NOTHING',
+      [row.id + ':' + row.version + ':' + kind, row.id, row.version, kind, NAMES[kind], summary, json(payload),
+        hash(kind === 'G3' ? { payload, checkpoints: result.checkpoints } : payload), applicable],
+    );
+  }
+}
+
+async function currentCheckpoint(tx, id, version) {
+  const result = await tx.query(
+    "SELECT k.spec FROM capx_intel.checkpoints k JOIN capx_intel.course_versions c ON c.course_id=k.course_id AND c.version=k.course_version WHERE k.unit_id=$1 AND k.course_version=$2 AND c.published_at IS NOT NULL AND c.status IN ('published','stale') LIMIT 2",
+    [id, version],
+  );
+  return result.rows.length === 1 ? result.rows[0].spec : null;
+}
+
+export function createPipeline({ db, services, log }) {
+  const registry = () => Promise.all([services.getCapabilities(), services.getAssessmentCatalog()]);
+
+  async function enqueue(roleId, wantedVersion) {
+    return db.transaction(async tx => {
+      const row = await roleRow(tx, roleId, { lock: true });
+      if (!row) fail(404, 'ROLE_NOT_FOUND', 'Role not found.');
+      assertVersion(row.version, wantedVersion);
+      if (!['confirmed', 'published'].includes(row.status)) fail(422, 'G1_REQUIRED', 'Confirm the requirements before generating a curriculum.');
+      const id = 'pipeline:' + row.id + ':' + row.version;
+      await tx.query("INSERT INTO capx_intel.jobs (id,role_id,role_version,stage,status) VALUES ($1,$2,$3,'curriculum','queued') ON CONFLICT (id) DO NOTHING",
+        [id, row.id, row.version]);
+      const job = (await tx.query('SELECT * FROM capx_intel.jobs WHERE id=$1', [id])).rows[0];
+      return { course: await loadCourseVersion(tx, row.id, row.version), gates: (await gatesFor(tx, row.id, row.version)).map(gateDto), pipeline: pipelineDto(job) };
+    });
+  }
+
+  async function stageDrift(tx, previous, updated, capabilities) {
+    const beforeCourse = await loadCourseVersion(tx, updated.id, previous.version) ??
+      (previous.published_version ? await loadCourseVersion(tx, updated.id, previous.published_version) : null);
+    let draftCourse = null;
+    if (beforeCourse && updated.requirements.length) {
+      const result = await buildStoredCourse(tx, updated, capabilities, await services.getAssessmentCatalog());
+      draftCourse = result.course;
+    }
+    return { diff: diffRoleVersions(roleDto(previous), updated, { beforeCourse, afterCourse: draftCourse }), draftCourse };
+  }
+
+  async function claim(id, wantedVersion) {
+    return db.transaction(async tx => {
+      const flags = await tx.query("SELECT enabled FROM capx_intel.feature_flags WHERE name='pipeline'");
+      if (flags.rows[0]?.enabled === false) fail(409, 'PIPELINE_DISABLED', 'Pipeline processing is paused in settings.');
+      await tx.query(
+        "UPDATE capx_intel.jobs SET status='dead_letter',version=version+1,detail='The worker lease expired after the retry limit.',lease_token=NULL,lease_until=NULL,updated_at=now() WHERE status='running' AND lease_until <= now() AND attempts >= $1",
+        [MAX_ATTEMPTS],
+      );
+      return (await tx.query(
+        `WITH available AS (
+          SELECT id FROM capx_intel.jobs WHERE ($1::text IS NULL OR id=$1)
+            AND ($5::integer IS NULL OR version=$5) AND attempts<$2 AND ((status IN ('queued','failed') AND available_at<=now()) OR (status='running' AND lease_until<=now()))
+          ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT 1
+        ) UPDATE capx_intel.jobs j SET status='running',attempts=j.attempts+1,version=j.version+1,lease_until=now()+make_interval(secs=>$3),lease_token=$4,updated_at=now()
+        FROM available WHERE j.id=available.id RETURNING j.*`,
+        [id ?? null, MAX_ATTEMPTS, LEASE_SECONDS, randomUUID(), wantedVersion ?? null],
+      )).rows[0] ?? null;
+    });
+  }
+
+  async function heartbeat(job) {
+    return (await db.query(
+      "UPDATE capx_intel.jobs SET lease_until=now()+make_interval(secs=>$3) WHERE id=$1 AND lease_token=$2 AND status='running' AND lease_until>now()",
+      [job.id, job.lease_token, LEASE_SECONDS],
+    )).rowCount === 1;
+  }
+
+  async function runNext(id, wantedVersion) {
+    const job = await claim(id, wantedVersion);
+    if (!job) return null;
+    const started = performance.now();
+    try {
+      const [capabilities, assessments] = await registry();
+      if (!await heartbeat(job)) return null;
+      return await db.transaction(async tx => {
+        const row = await roleRow(tx, job.role_id, { lock: true });
+        const latest = (await tx.query("SELECT * FROM capx_intel.jobs WHERE id=$1 AND lease_token=$2 AND status='running' AND lease_until>now() FOR UPDATE", [job.id, job.lease_token])).rows[0];
+        if (!latest) return null;
+        if (!row || row.version !== job.role_version || row.status !== 'confirmed') {
+          const stopped = (await tx.query("UPDATE capx_intel.jobs SET status='cancelled',detail='This role version is no longer current.',version=version+1,lease_token=NULL,lease_until=NULL,updated_at=now() WHERE id=$1 RETURNING *", [job.id])).rows[0];
+          return pipelineDto(stopped);
+        }
+        const result = await buildStoredCourse(tx, roleDto(row), capabilities, assessments);
+        await draftGates(tx, row, result, assessments);
+        const ready = (await tx.query("UPDATE capx_intel.jobs SET stage='review',status='review',version=version+1,detail=NULL,lease_token=NULL,lease_until=NULL,updated_at=now() WHERE id=$1 RETURNING *", [job.id])).rows[0];
+        await tx.query("INSERT INTO capx_intel.runs (id,job_id,actor,stage,status,prompt_version,input_hash,output_ref,duration_ms) VALUES ($1,$2,'A2/A3/A8/A10','curriculum','succeeded','offline-v1',$3,$4,$5)",
+          [randomUUID(), job.id, hash(row.compilation.requirements), result.course.id + '@' + result.course.version, Math.round(performance.now() - started)]);
+        return pipelineDto(ready);
+      });
+    } catch (error) {
+      const detail = error.code === 'CURRICULUM_INVALID' ? 'The curriculum failed validation. Review the role inputs.' : 'The curriculum stage failed. Retry from the pipeline.';
+      return db.transaction(async tx => {
+        const result = await tx.query(
+          "UPDATE capx_intel.jobs SET status=$3,detail=$4,version=version+1,available_at=now()+make_interval(secs=>$5),lease_token=NULL,lease_until=NULL,updated_at=now() WHERE id=$1 AND lease_token=$2 RETURNING *",
+          [job.id, job.lease_token, job.attempts >= MAX_ATTEMPTS ? 'dead_letter' : 'failed', detail, 2 ** job.attempts],
+        );
+        if (!result.rowCount) return null;
+        await tx.query("INSERT INTO capx_intel.runs (id,job_id,actor,stage,status,prompt_version,input_hash,duration_ms,detail) VALUES ($1,$2,'A11','curriculum','failed','offline-v1',$3,$4,$5)",
+          [randomUUID(), job.id, hash(job.id), Math.round(performance.now() - started), detail]);
+        log?.warn?.('Curriculum worker stage failed', { jobId: job.id, code: error.code ?? 'INTERNAL' });
+        return pipelineDto(result.rows[0]);
+      });
+    }
+  }
+
+  async function assignmentsFor(principal) {
+    const result = await services.getMentorAssignments(principal);
+    return Array.isArray(result) ? result : result?.items ?? [];
+  }
+
+  const assigned = (assignments, row) => assignments.some(assignment =>
+    typeof assignment === 'string' ? [row.id, row.role_id].includes(assignment) :
+      assignment && (assignment.gateId === row.id || [assignment.roleId, assignment.subjectId].includes(row.role_id)));
+  async function getPendingGates(principal) {
+    localRole(principal, ['admin', 'mentor']);
+    if (principal.role === 'admin') operationsScope(principal);
+    const assignments = principal.role === 'mentor' ? await assignmentsFor(principal) : null;
+    const result = await db.query("SELECT g.* FROM capx_intel.gates g JOIN capx_intel.roles r ON r.id=g.role_id AND r.version=g.role_version WHERE g.applicable AND g.kind<>'G1' AND g.status IN ('pending','changes_requested') ORDER BY g.created_at,g.id");
+    return result.rows.filter(row => assignments === null || assigned(assignments, row)).map(gateDto);
+  }
+
+  async function decideGate({ principal, gateId, expectedVersion: wantedVersion, decision, comment }) {
+    localRole(principal, ['admin', 'mentor']);
+    if (principal.role === 'admin') operationsScope(principal);
+    const assignments = principal.role === 'mentor' ? await assignmentsFor(principal) : null;
+    if (!['approved', 'changes_requested', 'rejected'].includes(decision)) fail(400, 'INVALID_DECISION', 'Choose an allowed gate decision.');
+    const safeComment = redactKnownPatterns(shortText(comment, 'Decision comment', 800)).sourceText;
+    const catalog = decision === 'approved' ? await services.getAssessmentCatalog() : [];
+    const response = await db.transaction(async tx => {
+      const id = (await tx.query('SELECT role_id FROM capx_intel.gates WHERE id=$1', [gateId])).rows[0]?.role_id;
+      const role = id ? await roleRow(tx, id, { lock: true }) : null;
+      const row = (await tx.query('SELECT * FROM capx_intel.gates WHERE id=$1 FOR UPDATE', [gateId])).rows[0];
+      if (!row || (assignments !== null && !assigned(assignments, row))) fail(404, 'GATE_NOT_FOUND', 'Review gate not found.');
+      assertVersion(row.version, wantedVersion);
+      if (!row.applicable || row.kind === 'G1' || row.role_version !== role?.version || role.status !== 'confirmed' || !['pending', 'changes_requested'].includes(row.status)) {
+        fail(409, 'GATE_CLOSED', 'This review gate no longer accepts decisions.');
+      }
+      if (row.kind === 'G5' && decision === 'approved') {
+        const course = await loadCourseVersion(tx, row.role_id, row.role_version);
+        if (!course || hash(approvedRefs(course, catalog)) !== hash(row.review_payload.references)) {
+          fail(422, 'ASSESSMENT_REGISTRY_CHANGED', 'The linked assessment version requires independent core validation.');
+        }
+      }
+      const updated = (await tx.query('UPDATE capx_intel.gates SET status=$2,version=version+1 WHERE id=$1 RETURNING *', [gateId, decision])).rows[0];
+      await tx.query('INSERT INTO capx_intel.gate_decisions (gate_id,gate_version,actor_id,decision,comment,subject_hash) VALUES ($1,$2,$3,$4,$5,$6)',
+        [row.id, updated.version, principal.userId, decision, safeComment, row.subject_hash]);
+      return gateDto(updated);
+    });
+    await audit(services, log, { principal, action: 'intel.gate.' + decision, subjectId: gateId, details: { version: response.version } });
+    return response;
+  }
+
+  async function publish(tx, job, role, capabilities, assessments) {
+    if (job.status !== 'review' || role.version !== job.role_version || role.status !== 'confirmed') fail(409, 'PIPELINE_NOT_READY', 'This role version is not in publication review.');
+    const rows = await gatesFor(tx, role.id, role.version);
+    const unapproved = rows.filter(row => row.applicable && row.status !== 'approved').map(row => row.kind);
+    if (rows.length !== 5 || unapproved.length) {
+      fail(422, 'GATES_REQUIRED', 'Approve all applicable gates before publishing. ' + unapproved.join(', '));
+    }
+    const course = await loadCourseVersion(tx, role.id, role.version);
+    const checkpoints = (await tx.query('SELECT spec FROM capx_intel.checkpoints WHERE course_id=$1 AND course_version=$2', [course.id, course.version])).rows.map(row => row.spec);
+    const errors = validateCourse({ course, role: roleDto(role), capabilities, assessments, checkpoints });
+    const g5 = rows.find(row => row.kind === 'G5');
+    if (errors.length || hash(approvedRefs(course, assessments)) !== hash(g5.review_payload.references)) {
+      fail(422, 'CURRICULUM_REVIEW_STALE', 'Update the curriculum and review the current assessment references before publishing.');
+    }
+    await tx.query("UPDATE capx_intel.course_versions SET status='stale' WHERE course_id=$1 AND status='published'", [course.id]);
+    await tx.query("UPDATE capx_intel.course_versions SET status='published',published_at=now() WHERE course_id=$1 AND version=$2", [course.id, course.version]);
+    await tx.query("UPDATE capx_intel.resource_catalog SET status='published' WHERE status='draft' AND id IN (SELECT resource_id FROM capx_intel.resource_placements WHERE course_id=$1 AND course_version=$2)", [course.id, course.version]);
+    await tx.query('UPDATE capx_intel.courses SET published_version=$2 WHERE id=$1', [course.id, course.version]);
+    await tx.query("UPDATE capx_intel.role_versions SET status='published' WHERE role_id=$1 AND version=$2", [role.id, role.version]);
+    await tx.query('UPDATE capx_intel.roles SET published_version=$2 WHERE id=$1', [role.id, role.version]);
+    return (await tx.query("UPDATE capx_intel.jobs SET stage='published',status='published',version=version+1,updated_at=now() WHERE id=$1 RETURNING *", [job.id])).rows[0];
+  }
+
+  async function jobAction(principal, id, body) {
+    operationsScope(principal);
+    const check = (await db.query('SELECT * FROM capx_intel.jobs WHERE id=$1', [id])).rows[0];
+    if (!check) fail(404, 'PIPELINE_NOT_FOUND', 'Pipeline not found.');
+    assertVersion(check.version, body.expectedVersion);
+    if (body.action === 'run') {
+      if (!['queued', 'failed', 'running'].includes(check.status)) fail(409, 'INVALID_PIPELINE_ACTION', 'This pipeline is not ready to run.');
+      const result = await runNext(id, body.expectedVersion);
+      if (!result) fail(409, 'PIPELINE_BUSY', 'A worker holds the lease or the retry window has not opened.');
+      await audit(services, log, { principal, action: 'intel.pipeline.run', subjectId: id, details: { version: result.version } });
+      return result;
+    }
+    const [capabilities, assessments] = body.action === 'publish' ? await registry() : [[], []];
+    const next = await db.transaction(async tx => {
+      const role = await roleRow(tx, check.role_id, { lock: true });
+      const job = (await tx.query('SELECT * FROM capx_intel.jobs WHERE id=$1 FOR UPDATE', [id])).rows[0];
+      if (!job || !role) fail(404, 'PIPELINE_NOT_FOUND', 'Pipeline not found.');
+      assertVersion(job.version, body.expectedVersion);
+      if (body.action === 'publish') return publish(tx, job, role, capabilities, assessments);
+      const transitions = {
+        pause: { queued: 'paused', running: 'paused', failed: 'paused' },
+        resume: { paused: 'queued' },
+        retry: { failed: 'queued', dead_letter: 'queued' },
+        cancel: { queued: 'cancelled', paused: 'cancelled', failed: 'cancelled', dead_letter: 'cancelled', running: 'cancelled', review: 'cancelled' },
+      };
+      const newStatus = Object.hasOwn(transitions, body.action) ? transitions[body.action][job.status] : null;
+      if (!newStatus) fail(409, 'INVALID_PIPELINE_ACTION', 'This action is unavailable for the current pipeline state.');
+      return (await tx.query(
+        'UPDATE capx_intel.jobs SET status=$2,version=version+1,attempts=CASE WHEN $3 THEN 0 ELSE attempts END,available_at=now(),lease_token=NULL,lease_until=NULL,updated_at=now() WHERE id=$1 RETURNING *',
+        [id, newStatus, body.action === 'retry'],
+      )).rows[0];
+    });
+    await audit(services, log, { principal, action: 'intel.pipeline.' + body.action, subjectId: id, details: { version: next.version } });
+    return pipelineDto(next);
+  }
+
+  function register(add) {
+    add('GET', '/courses', ({ principal, query }) => {
+      localRole(principal, ['learner', 'employer', 'mentor', 'admin']);
+      return listPublished(db, query.roleId, query);
+    });
+    add('GET', '/courses/:id', async ({ principal, params, query }) => {
+      localRole(principal, ['learner', 'employer', 'mentor', 'admin']);
+      const version = query.version === undefined ? undefined : expectedVersion(Number(query.version));
+      const course = await publishedCourse(db, params.id, version);
+      if (!course) fail(404, 'COURSE_NOT_FOUND', 'Published course not found.');
+      return course;
+    });
+    add('GET', '/admin/pipelines', async ({ principal, query }) => {
+      operationsScope(principal);
+      const limit = limitOf(query.limit);
+      const result = await db.query('SELECT * FROM capx_intel.jobs WHERE id>$1 AND ($2::text IS NULL OR status=$2) ORDER BY id LIMIT $3', [query.cursor ?? '', query.status ?? null, limit + 1]);
+      return paged(result.rows.map(pipelineDto), limit);
+    });
+    add('POST', '/admin/pipelines/:id/action', ({ principal, params, body }) => jobAction(principal, params.id, body));
+    add('GET', '/admin/gates', async ({ principal, query }) => {
+      operationsScope(principal);
+      const limit = limitOf(query.limit);
+      const result = await db.query('SELECT g.* FROM capx_intel.gates g JOIN capx_intel.roles r ON r.id=g.role_id AND r.version=g.role_version WHERE g.id>$1 AND ($2::text IS NULL OR g.status=$2) ORDER BY g.id LIMIT $3', [query.cursor ?? '', query.status ?? null, limit + 1]);
+      return paged(result.rows.map(gateDto), limit);
+    });
+    add('POST', '/admin/gates/:id/decision', ({ principal, params, body }) => {
+      operationsScope(principal);
+      return decideGate({ ...body, principal, gateId: params.id });
+    });
+  }
+
+  return {
+    register, enqueue, stageDrift, runNext, claim, heartbeat,
+    getPendingGates, decideGate,
+    getPublishedCourse: (id, version) => publishedCourse(db, id, version),
+    listPublishedCourses: async roleId => (await listPublished(db, roleId, { limit: 100 })).items,
+    getUnitCheckpoint: (id, version) => currentCheckpoint(db, id, version),
+  };
+}
