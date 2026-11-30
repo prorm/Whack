@@ -9,13 +9,17 @@ const migrationRoot = resolve(import.meta.dirname, '../../../db/migrations')
 export function openDatabase(connectionString) {
   const pool = new Pool({ connectionString, connectionTimeoutMillis: 3000, max: 8, options: '-c timezone=UTC' })
   pool.on('error', () => console.error('CAPABLE X idle database connection interrupted.'))
+  const query = async (target, text, params) => {
+    const result = await target.query(text, params)
+    return { rows: result.rows ?? [], rowCount: result.rowCount ?? 0 }
+  }
   return {
-    query: (text, params = []) => pool.query(text, params),
+    query: (text, params = []) => query(pool, text, params),
     async transaction(use) {
       const client = await pool.connect()
       try {
         await client.query('BEGIN')
-        const result = await use({ query: (text, params = []) => client.query(text, params) })
+        const result = await use({ query: (text, params = []) => query(client, text, params) })
         await client.query('COMMIT')
         return result
       } catch (error) {

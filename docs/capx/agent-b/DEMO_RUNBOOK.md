@@ -36,6 +36,8 @@ control opens separate seeded identities.
 6. Switch to the assigned mentor identity and review the exact report and digest.
 7. Switch back to the learner. Open the Passport, create a share, and verify its two signatures
    in a separate browser. Revoke the link and refresh to confirm the HTTP 410 state.
+8. For the employer view, choose the exact capabilities to share on the Paylane role page.
+   Switch to the local employer fixture and inspect the scoped dossier.
 
 The fixture represents synthetic course and employer data. Employer and Admin curriculum
 authoring still requires the Intelligence module. The signed assessment slice uses numeric

@@ -9,7 +9,18 @@ interface Share { id: string; expiresAt: string; publicShareUrl?: string }
 function Shares({ api, receiptId }: { api: Api; receiptId: string }) {
   const shares = useRemote<{ items: Share[] }>(api, `/evidence/${receiptId}/shares`)
   const [created, setCreated] = useState<Share>()
+  const [qr, setQr] = useState<{ link: string; image: string }>()
   const action = useAction()
+  const httpsLink = created?.publicShareUrl?.startsWith('https:') ? created.publicShareUrl : undefined
+  useEffect(() => {
+    if (!httpsLink) return
+    let active = true
+    void import('qrcode').then((module) => module.toDataURL(httpsLink, { width: 165, margin: 3 })).then(
+      (image) => { if (active) setQr({ link: httpsLink, image }) },
+      () => {},
+    )
+    return () => { active = false }
+  }, [httpsLink])
   function revoke(id: string) {
     void action.run(async () => {
       await api(`/evidence/shares/${id}/revoke`, { method: 'POST' })
@@ -27,6 +38,7 @@ function Shares({ api, receiptId }: { api: Api; receiptId: string }) {
       <button className="cx-button cx-secondary cx-small" onClick={() => void action.run(async () => {
         await navigator.clipboard.writeText(created.publicShareUrl!)
       })}>Copy link</button></Message>}
+    {qr && qr.link === httpsLink && <img width="165" height="165" src={qr.image} alt="QR code for the configured public proof URL" />}
     {action.error && <Message error>{action.error}</Message>}
     {shares.error && <Message error>{shares.error}</Message>}
     {(shares.data?.items.length ?? 0) > 0 && <ul className="cx-list">{shares.data?.items.map((share) =>

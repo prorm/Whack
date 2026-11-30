@@ -22,3 +22,14 @@ Additive endpoints used by the experience include `GET /auth/csrf`,
 
 `GET /evidence/:id/shares` lists active share IDs and expiration times for the receipt
 owner. It does not re-disclose the bearer tokens. The create response provides the copyable link.
+
+Further additive paths include `GET /learner/checkpoints/:id`,
+`POST /learner/reviews/settings`, `GET /learner/invitations`, and the course resource
+community and assigned mentor moderation paths. Gap responses may include
+`diagnosticBlueprintId` and `remainingMinutes`, derived from the published course.
+
+`npm run capx:assessment-check --prefix app` sweeps 64 deterministic fixtures for each
+of six approved numeric blueprints. It checks exact awards, known incorrect answers,
+determinism and public payload minimization. This is registry validation, not empirical
+test calibration. Run the Chrome smoke for responsive behavior, source display
+and service-worker offline checks.

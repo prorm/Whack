@@ -24,8 +24,9 @@ export function registerOperations({ route, db, evidence, audit, auth, config, o
     if (!uuid(body.learnerId) || typeof body.message !== 'string' || body.message.trim().length < 1 || body.message.length > 1200) {
       throw invalid('Choose a consented candidate and enter a short message.')
     }
+    if (typeof body.proposedAt !== 'string') throw invalid('Choose a future interview time.')
     const at = new Date(body.proposedAt)
-    if (typeof body.proposedAt !== 'string' || !Number.isFinite(at.getTime()) || at <= new Date()) throw invalid('Choose a future interview time.')
+    if (!Number.isFinite(at.getTime()) || at <= new Date()) throw invalid('Choose a future interview time.')
     await auth.rateLimit(`invite:${principal.userId}`, 12, 3600)
     return db.transaction(async (tx) => {
       const consent = await tx.query(`SELECT 1 FROM capx_core.evidence_consents
@@ -86,7 +87,9 @@ export function registerOperations({ route, db, evidence, audit, auth, config, o
     if (body.confirmation !== 'reset demo') throw invalid('Confirm this reset by entering “reset demo”.')
     const { rows: seeded } = await db.query('SELECT id FROM capx_core.users WHERE demo AND email = ANY($1) ORDER BY id', [demoEmails])
     if (!seeded.some(({ id }) => id === principal.userId) || seeded.length !== demoEmails.length) throw forbidden()
-    await optionalIntelligence()?.resetDemo?.({ principal })
+    const module = optionalIntelligence()
+    const demoCourseIds = (await module?.listPublishedCourses() ?? []).filter((course) => course.demo).map((course) => course.id)
+    await module?.resetDemo?.({ principal })
     const ids = seeded.map(({ id }) => id)
     return db.transaction(async (tx) => {
       await tx.query('SELECT id FROM capx_core.users WHERE id = ANY($1) ORDER BY id FOR UPDATE', [ids])
@@ -100,6 +103,12 @@ export function registerOperations({ route, db, evidence, audit, auth, config, o
       }
       await tx.query(`DELETE FROM capx_core.invitations WHERE learner_id = ANY($1) AND employer_id = ANY($1)
         AND org_id IN (SELECT id FROM capx_core.organizations WHERE demo)`, [ids])
+      await tx.query('UPDATE capx_core.unit_questions SET deleted_at=now() WHERE learner_id=ANY($1) AND course_id=ANY($2) AND deleted_at IS NULL', [ids, demoCourseIds])
+      await tx.query(`UPDATE capx_core.unit_answers a SET deleted_at=now(), accepted=false FROM capx_core.unit_questions q
+        WHERE a.question_id=q.id AND a.author_id=ANY($1) AND q.course_id=ANY($2) AND a.deleted_at IS NULL`, [ids, demoCourseIds])
+      await tx.query('DELETE FROM capx_core.resource_votes WHERE learner_id=ANY($1) AND course_id=ANY($2)', [ids, demoCourseIds])
+      await tx.query('DELETE FROM capx_core.resource_flags WHERE learner_id=ANY($1) AND course_id=ANY($2)', [ids, demoCourseIds])
+      await tx.query('DELETE FROM capx_core.resource_flag_reviews WHERE reviewer_id=ANY($1) AND course_id=ANY($2)', [ids, demoCourseIds])
       await tx.query('UPDATE capx_core.sessions SET revoked_at = now() WHERE user_id = ANY($1) AND token_hash <> $2 AND revoked_at IS NULL', [ids, current.sessionKey])
       await audit({ principal, action: 'demo.reset' }, tx)
       return { data: { reset: true, preservedSignedHistory: true } }

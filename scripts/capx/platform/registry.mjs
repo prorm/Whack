@@ -40,6 +40,8 @@ const ev = approved(ASSESSMENTS.ev, 'medium', ['ev.load'])
 
 const blueprints = new Map([
   ['test.pay-101', { title: 'Backend and Payments', items: [idem, backoff], roleId: 'role-paylane-backend' }],
+  ['test.pay-idempotency', { title: 'Payment idempotency diagnostic', items: [idem], diagnostic: true }],
+  ['test.pay-retries', { title: 'Retry backoff diagnostic', items: [backoff], diagnostic: true }],
   ['test.solar-series', { title: 'Series and parallel', items: [series] }],
   ['test.solar-string', { title: 'Solar string work order', items: [solar] }],
   ['test.ev-load', { title: 'EV load work order', items: [ev] }],
@@ -57,12 +59,17 @@ export function getAssessmentCatalog() {
 }
 
 export function publicBlueprint(id) {
-  const { version, title, items, roleId } = blueprint(id)
+  const { version, title, items, roleId, diagnostic } = blueprint(id)
   return {
-    id, version, title, roleId, estimatedMinutes: items.reduce((total, item) => total + item.estimatedMinutes, 0),
+    id, version, title, roleId, diagnostic: diagnostic === true, estimatedMinutes: items.reduce((total, item) => total + item.estimatedMinutes, 0),
     items: items.map((item) => ({ id: item.id, title: item.title, difficulty: item.difficulty, estimatedMinutes: item.estimatedMinutes, publicRubric: item.publicRubric })),
     passRule: 'Pass every item to earn the capabilities this assessment tests.',
   }
+}
+
+export function diagnosticFor(capability) {
+  return [...blueprints.values()].find((entry) => entry.diagnostic && entry.items.some((item) =>
+    item.tests.some(({ capabilityId }) => capabilityId === capability)))?.id ?? null
 }
 
 export function currentAwards(record) {

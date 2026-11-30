@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Api, GateDTO } from '../platform/contract'
 import { Badge, LoadState, Message, PageHeading, Panel, stamp, useAction, useRemote } from './shared'
+import { CommunityModeration } from './Community'
 
 interface Report {
   id: string
@@ -80,7 +81,7 @@ function Gates({ api }: { api: Api }) {
 
 export function Mentor({ api }: { api: Api }) {
   const queue = useRemote<{ items: Report[] }>(api, '/mentor/queue')
-  const [tab, setTab] = useState<'reports' | 'gates'>('reports')
+  const [tab, setTab] = useState<'reports' | 'gates' | 'community'>('reports')
   const [selected, setSelected] = useState('')
   const [message, setMessage] = useState('')
   const reports = queue.data?.items ?? []
@@ -90,8 +91,9 @@ export function Mentor({ api }: { api: Api }) {
     <div className="cx-actions" role="group" aria-label="Mentor view">
       <button className="cx-button cx-secondary" aria-pressed={tab === 'reports'} onClick={() => setTab('reports')}>Incident reports</button>
       <button className="cx-button cx-secondary" aria-pressed={tab === 'gates'} onClick={() => setTab('gates')}>Publication gates</button>
+      <button className="cx-button cx-secondary" aria-pressed={tab === 'community'} onClick={() => setTab('community')}>Community moderation</button>
     </div>
-    {tab === 'gates' ? <Gates api={api} /> : <>
+    {tab === 'gates' ? <Gates api={api} /> : tab === 'community' ? <CommunityModeration api={api} /> : <>
       {message && <Message>{message}</Message>}
       {!queue.data ? <LoadState error={queue.error} retry={queue.reload} label="Loading assigned reports…" /> : <div className="cx-grid cx-workspace">
         <Panel title="Assigned reports">

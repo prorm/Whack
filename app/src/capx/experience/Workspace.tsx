@@ -5,6 +5,7 @@ import { loadIntelligence } from '../platform/intelligence'
 import type { WorkspaceRoute } from '../platform/routes'
 import { Assessment } from './Assessment'
 import { PlatformAdmin } from './Admin'
+import { FixtureEmployer } from './FixtureEmployer'
 import { Career, Courses, Learner } from './Learner'
 import { Mentor } from './Mentor'
 import { Passport, PublicProof } from './Proof'
@@ -52,7 +53,7 @@ function Login({ setSession, route }: { setSession: (value: Session) => void; ro
   </main></div>
 }
 
-function Intelligence({ page, session, api, routeParams }: { page: 'employer' | 'admin'; session: Session; api: Api; routeParams?: Record<string, string> }) {
+function Intelligence({ page, session, api, routeParams, fixture }: { page: 'employer' | 'admin'; session: Session; api: Api; routeParams?: Record<string, string>; fixture?: boolean }) {
   const [view, setView] = useState<{ Feature?: ComponentType<FeatureProps>; error?: string }>()
   useEffect(() => {
     let active = true
@@ -63,11 +64,12 @@ function Intelligence({ page, session, api, routeParams }: { page: 'employer' | 
   }, [page])
   if (!view) return <Message>Loading the workspace module…</Message>
   if (view.Feature) return <view.Feature session={session} api={api} navigate={navigate} routeParams={routeParams} />
+  if (page === 'employer' && fixture && !view.error) return <FixtureEmployer api={api} session={session} />
   return <><PageHeading title={heading[page]} /><Message error>{view.error ?? 'The Intelligence UI is unavailable in this build.'}</Message>
     <p>Install the Intelligence module to open authoring and administration views.</p></>
 }
 
-function Content({ route, api, session }: { route: WorkspaceRoute; api: Api; session: Session }) {
+function Content({ route, api, session, health }: { route: WorkspaceRoute; api: Api; session: Session; health?: Health }) {
   const { page, id } = route
   const owner = page === 'mentor' || page === 'employer' || page === 'admin' ? page : 'learner'
   if (session.role !== owner) {
@@ -78,9 +80,9 @@ function Content({ route, api, session }: { route: WorkspaceRoute; api: Api; ses
   switch (page) {
     case 'learner': return <Learner api={api} />
     case 'mentor': return <Mentor api={api} />
-    case 'employer': return <Intelligence page={page} session={session} api={api} routeParams={id ? { id } : undefined} />
+    case 'employer': return <Intelligence page={page} session={session} api={api} fixture={health?.intelligence === 'fixture'} routeParams={id ? { id } : undefined} />
     case 'admin': return <PlatformAdmin api={api} session={session}><Intelligence page={page} session={session} api={api} /></PlatformAdmin>
-    case 'courses': return <Courses api={api} id={id} />
+    case 'courses': return <Courses api={api} id={id} userId={session.userId} />
     case 'exchange': case 'gps': return <Career api={api} roleId={id} />
     case 'workplace': return <Workplace api={api} roleId={id ?? paylane} />
     case 'test': return <Assessment api={api} id={id ?? paymentsTest} />
@@ -139,7 +141,7 @@ function Shell({ route, session, setSession, health }: { route: WorkspaceRoute; 
         {session.role === 'learner' && <ol className="cx-journey" aria-label="Learner journey">
           {journey.map(([page, title]) => <li key={page} aria-current={page === route.page ? 'step' : undefined}>{title}</li>)}
         </ol>}
-        <Content route={route} api={api} session={session} />
+        <Content route={route} api={api} session={session} health={health} />
       </main>
     </div>
   </div>
@@ -156,10 +158,17 @@ export default function Workspace({ route, legacy }: { route: WorkspaceRoute; le
     const controller = new AbortController()
     void fetch('/health', { cache: 'no-store', signal: controller.signal }).then(async (response) => {
       const envelope = await response.json().catch(() => null)
-      if (!controller.signal.aborted) setHealth(envelope?.ok ? envelope.data : response.status === 503
-        ? { mode: 'standard', database: 'unavailable', intelligence: 'not_installed', worker: 'not_configured' }
-        : null)
-    }).catch(() => { if (!controller.signal.aborted) setHealth(null) })
+      if (controller.signal.aborted) return
+      const result: Health | null = envelope?.ok ? envelope.data : response.status === 503
+        ? { mode: 'standard', database: 'unavailable', intelligence: 'not_installed', worker: 'not_configured' } : null
+      try { sessionStorage.setItem('capx:account-mode', result && result.mode !== 'legacy' ? 'account' : 'legacy') } catch { /* Storage is optional. */ }
+      setHealth(result)
+    }).catch(() => {
+      if (controller.signal.aborted) return
+      let account = false
+      try { account = sessionStorage.getItem('capx:account-mode') === 'account' } catch { /* Storage is optional. */ }
+      setHealth(account ? { mode: 'standard', database: 'unavailable', intelligence: 'not_installed', worker: 'not_configured' } : null)
+    })
     return () => controller.abort()
   }, [])
   const legacyMode = route.legacy && (health === null || health?.mode === 'legacy')

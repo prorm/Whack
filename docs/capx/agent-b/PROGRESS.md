@@ -44,3 +44,12 @@
 - FSRS-6 runs via pinned MIT-licensed `ts-fsrs@5.4.2`, including retention and daily workload settings. Failed supported exams, refund practice and checkpoints queue revision cards with deduped source events.
 - Platform administrators can inspect the audit view and perform versioned role changes. The seeded demo reset archives signed history, revokes links and scopes changes to the four named fixture identities and demo organizations.
 - Seven `capx:check` tests pass on PostgreSQL. Chrome ran the full baseline journey twice after reset, including enrollment, saving a note, a checkpoint, mentor attestation, public verification and revocation. The Vite build passes.
+
+## 2026-12-01 Diagnostics, Community and Demo Verification
+
+- Individual numeric diagnostics now award only the skill they exercise. Career GPS compares up to three published fixture roles, and enrolled courses indicate foundational units already supported by proof.
+- `platform/005_community.sql` adds enrollment-scoped resource voting and discussions, flags, and moderation. Learners can export or withdraw their own contributions. Employer dossiers and internal invitations use scoped consent and the canonical evidence projection.
+- Chrome verified the fixture journey on desktop and at 360 px, including keyboard navigation, three-role comparison, offline FLUX practice and lane sync, employer consent, both receipt signatures, tamper rejection, and revocation. The local browser practice worker was checked with network access blocked.
+- `check` passed 127 existing tests, lint with warnings, and the production build. `capx:check` passed seven tests with real PostgreSQL. `capx:assessment-check` validated 64 deterministic variants for each of six approved numeric blueprints.
+- The frozen seam was tested with an injected module and the labelled fixture. Real employer compilation, governed publishing, and market-driven replanning still require the Intelligence module. A private approved applied exam and verified isolation runtime are required for production CodeLab proof. The readiness matrix records the remaining scope. Paid API cost was USD 0.
+- The regular preview is running at `http://127.0.0.1:4173/#/learner`. PostgreSQL readiness and browser learner sign-in and sign-out passed on this instance. The isolated browser test listener was shut down.

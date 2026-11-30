@@ -20,9 +20,9 @@ const password = randomUUID()
 function client(origin) {
   const cookies = new Map()
   let csrf
-  async function request(path, body) {
+  async function request(path, body, method = body === undefined ? 'GET' : 'POST') {
     const response = await fetch(origin + (path === '/health' ? path : '/api/capx/v1' + path), {
-      method: body === undefined ? 'GET' : 'POST',
+      method,
       headers: { Cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; '),
         ...(body === undefined ? {} : { 'Content-Type': 'application/json', Origin: origin, 'X-CSRF-Token': csrf }) },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -58,7 +58,7 @@ test('Paylane practice, unseen exam, mentor attestation and public proof use rea
   await migrate(db)
   const credentials = await passwordHash(password)
   const users = {}
-  for (const [label, role] of [['learner', 'learner'], ['other', 'learner'], ['mentor', 'mentor'], ['employer', 'employer']]) {
+  for (const [label, role] of [['learner', 'learner'], ['other', 'learner'], ['community', 'learner'], ['mentor', 'mentor'], ['employer', 'employer']]) {
     const id = randomUUID()
     const email = `${id}@capable.test`
     await db.query('INSERT INTO capx_core.users (id,email,display_name,password_hash,role,demo) VALUES ($1,$2,$3,$4,$5,true)',
@@ -77,6 +77,8 @@ test('Paylane practice, unseen exam, mentor attestation and public proof use rea
   const origin = `http://127.0.0.1:${server.address().port}`
   t.after(async () => {
     await new Promise((resolve) => server.close(resolve))
+    await db.query('DELETE FROM capx_core.resource_flag_reviews WHERE reviewer_id=$1', [users.mentor.id])
+    await db.query('DELETE FROM capx_core.resource_flags WHERE learner_id=ANY($1)', [[users.learner.id, users.other.id, users.community.id]])
     await db.close()
   })
   platform = await createPlatform({ db, issuer: createIssuer(generateKeyPairSync('ed25519').privateKey), now: () => time,
@@ -87,15 +89,21 @@ test('Paylane practice, unseen exam, mentor attestation and public proof use rea
   const other = client(origin)
   const employer = client(origin)
   const viewer = client(origin)
+  const community = client(origin)
   await learner.login(users.learner.email)
   await other.login(users.other.email)
   await mentor.login(users.mentor.email)
   await employer.login(users.employer.email)
+  await community.login(users.community.email)
   const courseLocation = { courseId: 'course-pay-101', version: 1, unitId: 'unit-pay-idempotency' }
   const studyQuery = new URLSearchParams({ ...courseLocation, version: '1' })
+  const resource = { ...courseLocation, resourceId: 'unit-pay-idempotency-note' }
+  const resourceQuery = new URLSearchParams({ ...resource, version: '1' })
   assert.equal((await learner.request('/learner/progress', { ...courseLocation, lane: 'read' })).status, 409)
   await learner.get('/learner/enrollments', { courseId: courseLocation.courseId, version: 1 })
   await learner.get('/learner/progress', { ...courseLocation, lane: 'read', resourceId: 'unit-pay-idempotency-note' })
+  const vote = { ...resource, helpful: true, difficulty: 'fits' }
+  assert.equal((await learner.request('/learner/community/vote', vote)).status, 422)
   assert.deepEqual((await learner.get('/learner/progress?' + studyQuery)).items[0].openedResourceIds, ['unit-pay-idempotency-note'])
   await learner.get('/learner/notes', { ...courseLocation, note: 'Identify a repeated event before touching the ledger.', expectedVersion: 0 })
   assert.match((await learner.get('/learner/notes?' + studyQuery)).note, /repeated event/)
@@ -107,6 +115,24 @@ test('Paylane practice, unseen exam, mentor attestation and public proof use rea
   for (let count = 0; count < 2; count++) {
     assert.equal((await learner.get('/learner/checkpoints/checkpoint-pay-idempotency/attempts', attempt)).passed, false)
   }
+  await learner.get('/learner/community/vote', vote)
+  assert.equal((await learner.get('/learner/community/resources?' + resourceQuery)).ownVote.helpful, true)
+  const question = await learner.get('/learner/community/questions', { ...resource, body: 'Why is the event identifier unique?', anchorSecond: 12 })
+  assert.ok(!(await other.get('/learner/community/resources?' + resourceQuery)).questions.some((item) => item.id === question.id))
+  assert.equal((await other.request(`/learner/community/questions/${question.id}`, {}, 'DELETE')).status, 404)
+  await db.query("UPDATE capx_core.unit_questions SET at=now()-interval '49 hours' WHERE id=$1", [question.id])
+  assert.equal((await mentor.get('/mentor/community')).questions[0].id, question.id)
+  const reply = await mentor.get(`/learner/community/questions/${question.id}/answers`, { body: 'The provider reuses it for delivery attempts of the same event.' })
+  await learner.get(`/learner/community/questions/${question.id}/accept`, { answerId: reply.id })
+  assert.ok((await learner.get('/learner/community/resources?' + resourceQuery)).questions.find((item) => item.id === question.id).answers[0].accepted)
+  await other.get('/learner/enrollments', { courseId: courseLocation.courseId, version: 1 })
+  await community.get('/learner/enrollments', { courseId: courseLocation.courseId, version: 1 })
+  for (const author of [learner, learner, other, community]) await author.get('/learner/community/flag', { ...resource, reason: 'incorrect' })
+  assert.equal((await learner.get('/learner/community/resources?' + resourceQuery)).visibility, 'pending_review')
+  const pendingFlags = (await mentor.get('/mentor/community')).flags
+  assert.equal(pendingFlags.find((flag) => flag.resourceId === resource.resourceId).total, 3)
+  await mentor.get('/mentor/community/flags/decision', { ...resource, decision: 'restored' })
+  assert.equal((await learner.get('/learner/community/resources?' + resourceQuery)).visibility, 'visible')
   await db.query("UPDATE capx_core.review_cards SET due_at = now() - interval '1 second' WHERE learner_id = $1", [users.learner.id])
   const [card] = (await learner.get('/learner/reviews')).items
   assert.equal(card.title, 'Duplicate deliveries')
@@ -114,6 +140,14 @@ test('Paylane practice, unseen exam, mentor attestation and public proof use rea
   assert.equal((await learner.get(`/learner/reviews/${card.id}/rate`, { eventId: randomUUID(), rating: 'Good',
     option: choice, expectedVersion: card.expectedVersion })).correct, true)
   assert.deepEqual((await learner.get('/learner/evidence')).provenCapabilityIds, [])
+
+  const diagnostic = await other.get('/trials/start', { blueprintId: 'test.pay-retries', confirmed: true })
+  const { rows: [sample] } = await db.query('SELECT private_items FROM capx_core.trials WHERE id=$1', [diagnostic.id])
+  const [{ task: retryItem }] = examTasks(blueprint('test.pay-retries'), sample.private_items)
+  const diagnosticResult = await other.get(`/trials/${diagnostic.id}/submit`, { idempotencyKey: randomUUID(), answers: {
+    [retryItem.assessmentId]: Object.fromEntries(retryItem.asks.map(({ id }) => [id, String(retryItem.key[id])])),
+  } })
+  assert.deepEqual(diagnosticResult.receipt.capabilityIds, ['retries'])
 
   const start = { blueprintId, confirmed: true }
   assert.equal((await learner.request('/trials/start', start)).status, 409)
@@ -194,4 +228,10 @@ test('Paylane practice, unseen exam, mentor attestation and public proof use rea
   assert.ok(verifySigned({ ...bundle.review, bytes: JSON.stringify(bundle.review.record) }))
   await learner.get(`/evidence/shares/${share.id}/revoke`, {})
   assert.equal((await viewer.request(publicPath)).status, 410)
+  const retry = await learner.get('/trials/start', start)
+  assert.notEqual(retry.id, third.id)
+  const newReceipt = await give(retry.id, { idempotencyKey: randomUUID(), answers: await answer(retry.id) })
+  assert.equal(newReceipt.receipt.passed, true)
+  assert.equal(newReceipt.receipt.reviewStatus, 'pending')
+  assert.equal((await mentor.get('/mentor/queue')).items[0].id, retry.id)
 })

@@ -32,6 +32,19 @@ With intelligence absent, its HTTP endpoints return `MODULE_NOT_INSTALLED`. A pr
 entry that fails to import or violates the server service interface fails startup visibly.
 Module registration is exercised with an injected contract stub in the integration tests.
 
+Integrate from `capable-x/experience` at base `75a41b9b4ecd50ad69c4750ec10b697e97b5638d`
+on a clean integration branch when the Intelligence source is available. Check the combined
+diff against the contract's ownership boundaries, start with `CAPX_FIXTURE_MODE=0`, and
+exercise actual registration, migration replay, role compilation, publication, and the
+learner-to-proof journey on a disposable test database. The fixture run does not exercise
+real authoring, provider budgets, or publication decisions.
+
+Record the Experience and Intelligence Git SHAs before migration. Back up PostgreSQL and
+retain both issuer keys and the legacy SQLite files during an upgrade. Migrations apply
+forward with checksum validation. A rollback to an incompatible schema needs the matching
+application revision and a tested database restore. Restoring a backup can remove writes
+made after its timestamp. Never reset or remove the Compose volume as a rollback step.
+
 ## Legacy data
 
 Do not map old bearer-token device IDs to an account from browser storage. The existing
@@ -56,3 +69,13 @@ Intelligence implementation when it is available.
 
 The account queue runs FSRS-6 with `ts-fsrs` 5.4.2. Historical FLUX recall remains
 available as a device-local fixed-ladder feed. A reset never deletes the issuer key.
+
+The platform stores resource feedback and discussion separately from publication data.
+The feedback estimate uses a 10-vote prior at 50 percent and reports the sample size.
+The actual Intelligence module must supply evaluator and freshness inputs before an
+overall resource rank can be calculated. No source status is rewritten by the fixture.
+
+Operators can provision a local non-demo account with `npm run capx:create-user --prefix app`.
+Supply `CAPX_ACCOUNT_EMAIL`, `CAPX_ACCOUNT_NAME`, `CAPX_ACCOUNT_PASSWORD` and the optional
+`CAPX_ACCOUNT_ROLE` to the process. The command creates a learner by default and accepts
+an administrator role for initial operator setup. An existing email is rejected.

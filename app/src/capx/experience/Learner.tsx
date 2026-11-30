@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { Api, CapabilityDTO, CourseDTO, EvidenceSummaryDTO, RequirementDTO, RoleDTO } from '../platform/contract'
 import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, paylane, paymentsTest, stamp, useAction, useRemote } from './shared'
 import { StudyTools } from './StudyTools'
+import { CommunityResource } from './Community'
+import { useOfflineProgress } from './offlineProgress'
 
 interface Dashboard {
   evidence: EvidenceSummaryDTO
@@ -10,7 +12,8 @@ interface Dashboard {
 }
 interface Gaps {
   role: RoleDTO
-  requirements: (RequirementDTO & { evidenceStatus: 'proven' | 'missing' | 'awaiting_validation' | 'supervised' })[]
+  requirements: (RequirementDTO & { diagnosticBlueprintId: string | null; evidenceStatus: 'proven' | 'missing' | 'awaiting_validation' | 'supervised' })[]
+  remainingMinutes: number
 }
 interface Consent {
   roleId: string
@@ -56,6 +59,7 @@ export function Learner({ api }: { api: Api }) {
   const data = status.data
   const work = data?.workplace.find((item) => item.roleId === paylane)
   const proof = data?.evidence.provenCapabilityIds
+  const dayOneProof = data?.evidence.receipts.find((receipt) => receipt.assessmentId === paymentsTest)?.passed === true
   return <>
     <PageHeading section="Learner workspace" title="Build the skills your next role needs">
       Practise on a workplace ticket, then prove your skills on an unseen assessment.
@@ -73,7 +77,7 @@ export function Learner({ api }: { api: Api }) {
         <Panel title="Your next action">
           <div className="cx-tags"><Badge tone="good">{proof?.length ?? 0} capabilities evidenced</Badge>
             <Badge>{data.evidence.reviewPending} awaiting review</Badge></div>
-          {proof?.length ? <><p>Inspect your assessed capabilities and mentor decisions.</p><ActionLink href="#/passport">Open Proof Passport</ActionLink></>
+          {dayOneProof ? <><p>Inspect your assessed capabilities and mentor decisions.</p><ActionLink href="#/passport">Open Proof Passport</ActionLink></>
             : work?.stage === 'done' ? <><p>Your Day 1 ticket is complete.</p><ActionLink href={`#/test/${paymentsTest}`}>Take the unseen assessment</ActionLink></>
               : data.roles.some(({ id }) => id === paylane) ? <><p>Find why a refund was accepted after the balance should have been exhausted.</p>
                 <ActionLink href={`#/workplace/${paylane}`}>{work ? 'Resume Day 1 ticket' : 'Start Day 1 ticket'}</ActionLink></>
@@ -137,8 +141,10 @@ export function Career({ api, roleId }: { api: Api; roleId?: string }) {
     <PageHeading section={`Career GPS · ${data.role.companyName}`} title={data.role.title}>Role version {data.role.version}</PageHeading>
     <div className="cx-grid cx-workspace">
       <Panel title="Skill requirements">
+        {data.remainingMinutes > 0 && <p>{data.remainingMinutes} minutes of published units cover your remaining mapped requirements.</p>}
         <ul className="cx-list">{data.requirements.map((item) => <li key={item.id}><span>{names.get(item.capabilityId ?? '') ?? item.quote}</span>
-          <Badge tone={item.evidenceStatus === 'proven' ? 'good' : 'warn'}>{item.evidenceStatus.replaceAll('_', ' ')}</Badge></li>)}</ul>
+          <div className="cx-actions"><Badge tone={item.evidenceStatus === 'proven' ? 'good' : 'warn'}>{item.evidenceStatus.replaceAll('_', ' ')}</Badge>
+            {item.diagnosticBlueprintId && <ActionLink href={`#/test/${item.diagnosticBlueprintId}`} secondary>Prove prior skill</ActionLink>}</div></li>)}</ul>
         {data.role.courseId && <ActionLink href={`#/courses/${data.role.courseId}`}>Open published course</ActionLink>}
       </Panel>
       <ConsentPanel api={api} role={data.role} />
@@ -153,7 +159,7 @@ type StudyProgress = {
 const approvedUrl = (value: string | undefined) => value && (/^(https?:\/\/|#\/)/i.test(value)
   || (/^\/(?:media|assets)\//.test(value) && !value.includes('..'))) ? value : undefined
 
-export function Courses({ api, id }: { api: Api; id?: string }) {
+export function Courses({ api, id, userId }: { api: Api; id?: string; userId: string }) {
   const detail = useRemote<CourseDTO>(api, id ? `/courses/${id}` : null)
   const list = useRemote<{ items: CourseDTO[] }>(api, id ? null : '/courses')
   const enrollment = useRemote<{ items: { courseId: string; version: number }[] }>(api, id ? '/learner/enrollments' : null)
@@ -163,6 +169,8 @@ export function Courses({ api, id }: { api: Api; id?: string }) {
   const course = changed ? pinnedCourse.data : detail.data
   const enrolled = course?.version !== undefined && pinned === course.version
   const progress = useRemote<StudyProgress>(api, enrolled ? `/learner/progress?courseId=${id}&version=${pinned}` : null)
+  const offlineProgress = useOfflineProgress(api, userId, progress.reload)
+  const proof = useRemote<EvidenceSummaryDTO>(api, id ? '/learner/evidence' : null)
   const action = useAction()
   const [lanes, setLanes] = useState<Record<string, string>>({})
   if (!id) return <><PageHeading title="Published courses" />
@@ -188,16 +196,15 @@ export function Courses({ api, id }: { api: Api; id?: string }) {
   function saveLane(unitId: string, lane: string, resourceId?: string) {
     setLanes((state) => ({ ...state, [unitId]: lane }))
     if (!enrolled) return
-    void action.run(async () => {
-      await api('/learner/progress', { method: 'POST', body: { courseId: id, version, unitId, lane, resourceId } })
-      progress.reload()
-    })
+    void action.run(() => offlineProgress.save({ courseId: id!, version, unitId, lane, resourceId }))
   }
   return <>
     <PageHeading section={`Course · Version ${version}${demo ? ' · DEMO' : ''}`} title={title}>{provenance}</PageHeading>
     {action.error && <Message error>{action.error}</Message>}
     {enrollment.error && <Message error>{enrollment.error}</Message>}
     {progress.error && <Message error>{progress.error}</Message>}
+    {offlineProgress.count > 0 && <Message>{offlineProgress.count} study updates waiting to sync.</Message>}
+    {offlineProgress.notice && <Message>{offlineProgress.notice}</Message>}
     {enrolled ? <Badge tone="good">Enrolled in version {version}</Badge>
       : <button className="cx-button cx-primary" disabled={action.busy || enrollment.pending || !!enrollment.error} onClick={enroll}>Enroll in this course</button>}
     {changed && <Panel title="A new edition is published"><p>Your current edition is pinned. Moving to version {detail.data?.version} keeps compatible lane preferences.</p>
@@ -210,16 +217,20 @@ export function Courses({ api, id }: { api: Api; id?: string }) {
         const firstAttempt = progress.data?.checkpoints.find((item) => item.unitId === unit.id)
         const lane = lanes[unit.id] ?? saved?.lane ?? usable[0]?.lane ?? 'practice'
         const resources = usable.filter((resource) => resource.lane === lane)
+        const alreadyProven = module.level !== 'applied' && module.level !== 'capstone' && unit.capabilityIds.length > 0
+          && unit.capabilityIds.every((id) => proof.data?.provenCapabilityIds.includes(id))
         return <article key={unit.id} className="cx-unit">
           <h3>{unit.title}</h3>
           <p>{unit.effortMinutes} min · {unit.validation.replaceAll('_', ' ')}</p>
+          {alreadyProven && <Badge tone="good">Already proven · practice optional</Badge>}
           {firstAttempt && <Badge>First checkpoint: {firstAttempt.result.correct}/{firstAttempt.result.total}</Badge>}
           <ul>{unit.objectives.map((objective) => <li key={objective}>{objective}</li>)}</ul>
           <div className="cx-actions" role="group" aria-label={`Learning lane for ${unit.title}`}>
             {['watch', 'read', 'explain', 'practice'].map((choice) => <button key={choice} aria-pressed={lane === choice} className="cx-button cx-secondary cx-small"
               disabled={action.busy} onClick={() => saveLane(unit.id, choice)}>{choice}</button>)}
           </div>
-          {resources.length ? resources.map((resource) => <div key={resource.id} className="cx-resource">
+          {resources.length ? resources.map((resource) => <CommunityResource key={resource.id} api={api} enrolled={enrolled}
+            placement={{ courseId: id, version, unitId: unit.id, resourceId: resource.id }}><div className="cx-resource">
             <h4>{resource.title}</h4><p>{resource.creatorName} · {resource.language} · {resource.minutes} min</p>
             {resource.notes && <p>{resource.notes.summary}</p>}
             {resource.media?.kind === 'youtube' && /^[\w-]{11}$/.test(resource.media.videoId ?? '') && <iframe
@@ -230,7 +241,7 @@ export function Courses({ api, id }: { api: Api; id?: string }) {
             {resource.media?.transcript && <details><summary>Transcript</summary><p>{resource.media.transcript}</p></details>}
             {approvedUrl(resource.canonicalUrl) && <a href={approvedUrl(resource.canonicalUrl)} onClick={() => saveLane(unit.id, lane, resource.id)}>
               {saved?.openedResourceIds.includes(resource.id) ? 'Reopen source' : 'Open source'}</a>}
-          </div>) : <p>There are no published resources in this lane.</p>}
+          </div></CommunityResource>) : <p>There are no published resources in this lane.</p>}
           <div className="cx-actions">
             {approvedUrl(unit.practiceRoute ?? undefined) && <ActionLink href={unit.practiceRoute!} secondary>Open practice</ActionLink>}
             {unit.assessmentBlueprintIds.map((id) => <ActionLink key={id} href={`#/test/${id}`}>Assessment</ActionLink>)}

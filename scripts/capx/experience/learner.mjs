@@ -1,5 +1,5 @@
 import { requireRole } from '../platform/errors.mjs'
-import { getCapabilities } from '../platform/registry.mjs'
+import { diagnosticFor, getCapabilities } from '../platform/registry.mjs'
 
 export function registerLearner({ route, db, evidence, optionalIntelligence }) {
   route('GET', '/learner/dashboard', async ({ principal }) => {
@@ -21,8 +21,12 @@ export function registerLearner({ route, db, evidence, optionalIntelligence }) {
       const status = !item || requirement.status === 'awaiting_validation' ? 'awaiting_validation'
         : item.validation !== 'validated' ? item.validation
           : summary.provenCapabilityIds.includes(item.id) ? 'proven' : 'missing'
-      return { ...requirement, evidenceStatus: status }
+      return { ...requirement, evidenceStatus: status, diagnosticBlueprintId: status === 'missing' ? diagnosticFor(item.id) : null }
     })
-    return { data: { role, requirements, provenCapabilityIds: summary.provenCapabilityIds } }
+    const course = role.courseId ? await optionalIntelligence()?.getPublishedCourse(role.courseId) : null
+    const nextUnits = course?.status === 'published' ? course.modules.flatMap((module) => module.units).filter((unit) =>
+      unit.capabilityIds.some((id) => requirements.some((requirement) => requirement.capabilityId === id && requirement.evidenceStatus === 'missing'))) : []
+    return { data: { role, requirements, provenCapabilityIds: summary.provenCapabilityIds,
+      remainingMinutes: nextUnits.reduce((sum, unit) => sum + unit.effortMinutes, 0) } }
   })
 }

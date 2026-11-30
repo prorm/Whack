@@ -19,13 +19,13 @@ export function registerCourses({ route, db, intelligenceFor, auth }) {
     return course
   }
 
-  async function placement(principal, input) {
+  async function placement(principal, input, requireEnrollment = true) {
     requireRole(principal, ['learner'])
     const version = courseVersion(input.version)
     const course = await published(input.courseId, version)
     const unit = course.modules.flatMap((module) => module.units).find(({ id }) => id === input.unitId)
     if (!unit) throw notFound()
-    if (!(await db.query('SELECT 1 FROM capx_core.enrollments WHERE learner_id = $1 AND course_id = $2 AND course_version = $3',
+    if (requireEnrollment && !(await db.query('SELECT 1 FROM capx_core.enrollments WHERE learner_id = $1 AND course_id = $2 AND course_version = $3',
       [principal.userId, course.id, version])).rowCount) throw conflict('Enroll in this edition before saving work.')
     return { course, unit, version }
   }
@@ -173,4 +173,5 @@ export function registerCourses({ route, db, intelligenceFor, auth }) {
     if (!saved) throw conflict('This note changed. Reload before saving.')
     return { data: saved }
   })
+  return { placement }
 }

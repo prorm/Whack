@@ -13,6 +13,7 @@ import { registerMentor } from '../experience/mentor.mjs'
 import { registerTrials } from '../experience/trials.mjs'
 import { registerWorkplace } from '../experience/workplace.mjs'
 import { registerCourses } from '../experience/courses.mjs'
+import { registerCommunity } from '../experience/community.mjs'
 import { registerOperations } from '../experience/operations.mjs'
 import { registerReviews } from '../experience/reviews.mjs'
 
@@ -92,7 +93,8 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
   registerWorkplace(context)
   registerTrials(context)
   registerMentor({ ...context, intelligenceFor })
-  registerCourses({ ...context, intelligenceFor })
+  const { placement } = registerCourses({ ...context, intelligenceFor })
+  registerCommunity({ ...context, placement })
   registerReviews(context)
   registerOperations({ ...context, config, optionalIntelligence: () => intelligence })
 

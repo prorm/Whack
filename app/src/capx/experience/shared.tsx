@@ -45,6 +45,12 @@ export function useRemote<T>(api: Api, path: string | null) {
     )
     return () => controller.abort()
   }, [api, path, revision])
+  useEffect(() => {
+    if (!path) return
+    const revalidate = () => setRevision((value) => value + 1)
+    window.addEventListener('online', revalidate)
+    return () => window.removeEventListener('online', revalidate)
+  }, [path])
   const active = result?.path === path ? result : undefined
   return { data: active?.data, error: active?.error, pending: path !== null && active?.revision !== revision,
     reload: () => setRevision((value) => value + 1) }

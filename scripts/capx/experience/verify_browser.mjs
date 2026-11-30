@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { loadEnvironment } from '../platform/config.mjs'
+import { referenceCode, testCases } from '../../../app/src/os/codelab.ts'
 
 loadEnvironment()
 const base = process.env.CAPX_BROWSER_URL ?? 'http://127.0.0.1:4174'
@@ -15,6 +16,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(
 const browser = await chromium.launch({ channel: 'chrome' })
 const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
 const learner = await desktop.newPage()
+learner.setDefaultTimeout(15000)
 const errors = []
 learner.on('pageerror', (error) => errors.push(error.message))
 const out = resolve(import.meta.dirname, '../../../outputs/capx-qa')
@@ -47,6 +49,18 @@ try {
   await button('Sign in').click()
   await learner.getByRole('heading', { name: 'Your next action' }).waitFor()
   await shot('01-learner.png')
+  await learner.setViewportSize({ width: 360, height: 780 })
+  await button('Open menu').press('Enter')
+  assert.ok(await learner.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await shot('06-mobile-learner.png')
+  await button('Close menu').press('Enter')
+  await learner.setViewportSize({ width: 1440, height: 900 })
+
+  await go('#/gps')
+  for (const name of [/Paylane · Backend Engineer/, /KiranaCart · Checkout Backend Engineer/, /Metro Ledger · Settlement Backend Engineer/]) {
+    await learner.getByRole('checkbox', { name }).check()
+  }
+  await learner.getByText('Shared requirements', { exact: true }).waitFor()
 
   await go('#/courses/course-pay-101')
   await button('Enroll in this course').click()
@@ -61,6 +75,13 @@ try {
   await unit.getByRole('combobox').selectOption('sure')
   await unit.getByRole('button', { name: 'Check recall' }).click()
   await unit.getByText('0/1 correct', { exact: true }).waitFor()
+  await desktop.setOffline(true)
+  await unit.getByRole('button', { name: 'practice', exact: true }).click()
+  await learner.getByText(/study updates waiting to sync/).waitFor()
+  await desktop.setOffline(false)
+  await learner.getByText(/study updates waiting to sync/).waitFor({ state: 'hidden' })
+  const courseProgress = await (await learner.request.get(base + '/api/capx/v1/learner/progress?courseId=course-pay-101&version=1')).json()
+  assert.equal(courseProgress.data.items.find(({ unitId }) => unitId === 'unit-pay-idempotency').lane, 'practice')
 
   await go('#/workplace/role-paylane-backend')
   await button('Accept ticket').click()
@@ -112,6 +133,15 @@ try {
   await learner.getByText(/Decision saved/).waitFor()
 
   await move('learner', 'Build the skills your next role needs')
+  await go('#/gps/role-paylane-backend')
+  await learner.getByRole('checkbox', { name: 'payments-idempotency', exact: true }).check()
+  await learner.getByRole('checkbox', { name: 'retries', exact: true }).check()
+  await button('Save sharing choices').click()
+  await learner.getByText('Sharing preferences saved.', { exact: true }).waitFor()
+  await move('employer', 'Employer workspace')
+  const dossier = learner.getByRole('listitem').filter({ hasText: 'Ananya (DEMO)' })
+  await dossier.getByText('Simulation and scoped evidence complete', { exact: true }).waitFor()
+  await move('learner', 'Build the skills your next role needs')
   await go('#/passport')
   await learner.getByText('Mentor review signed', { exact: true }).first().waitFor()
   await shot('04-passport.png')
@@ -132,6 +162,28 @@ try {
   assert.ok((await revocation).ok())
   await verifier.getByRole('button', { name: 'Refresh verification' }).click()
   await verifier.getByText(/proof link is no longer active/).waitFor()
+
+  const offline = await browser.newContext({ serviceWorkers: 'allow', viewport: { width: 360, height: 780 } })
+  const practice = await offline.newPage()
+  await practice.goto(base + '/#/home')
+  await practice.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, { timeout: 20000 })
+  const manifest = await (await practice.request.get(base + '/precache-manifest.json')).json()
+  const workerPath = manifest.urls.find((path) => /\/codelab\.worker-/.test(path))
+  assert.ok(workerPath)
+  assert.match((await practice.request.get(base + workerPath)).headers()['content-security-policy'], /connect-src 'none'/)
+  const workerGrade = await practice.evaluate(({ workerPath, code, cases }) => new Promise((resolve, reject) => {
+    const worker = new Worker(workerPath, { type: 'module' })
+    worker.onmessage = (event) => { worker.terminate(); resolve(event.data) }
+    worker.onerror = (event) => { worker.terminate(); reject(new Error(event.message)) }
+    worker.postMessage({ code, cases })
+  }), { workerPath, code: `if (typeof fetch !== 'undefined' || typeof WebSocket !== 'undefined') throw new Error('unexpected resource access');\n${referenceCode()}`,
+    cases: testCases('duplicate', 42) })
+  assert.ok(workerGrade.every((item) => item.pass))
+  await offline.setOffline(true)
+  await practice.goto(base + '/?offline-demo=1#/fl-lesson?id=l1')
+  await practice.locator('.ln-stage').waitFor()
+  assert.ok(await practice.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await offline.close()
   assert.deepEqual(errors, [])
   console.log('CAPABLE X browser journey verified on desktop and mobile.')
 } finally {

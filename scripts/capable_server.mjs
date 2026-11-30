@@ -131,6 +131,10 @@ async function file(request, response, pathname) {
       : /^\/media\//.test(pathname) ? 'public, max-age=14400' : 'no-cache',
     'Accept-Ranges': 'bytes',
   }
+  if (/^\/assets\/codelab\.worker-[\w-]+\.js$/.test(pathname)) {
+    headers['Content-Security-Policy'] = "default-src 'none'; script-src 'unsafe-eval'; connect-src 'none'; worker-src 'none'"
+    headers['Cross-Origin-Resource-Policy'] = 'same-origin'
+  }
   let start = 0, end = info.size - 1
   const range = request.headers.range
   if (!range && /\.(html|css|js|json|svg)$/.test(path)) {

@@ -45,16 +45,17 @@ export function registerTrials({ route, db, auth, audit, getIssuer, now = () => 
     await auth.rateLimit(`trial-issue:${principal.userId}`, 10, 900)
     return db.transaction(async (tx) => {
       await tx.query('SELECT id FROM capx_core.users WHERE id = $1 FOR UPDATE', [principal.userId])
-      const issued = now()
-      const { rows: [active] } = await tx.query(activeQuery, [entry.id, principal.userId, current.sessionKey, issued])
+      const requestedAt = now()
+      const { rows: [active] } = await tx.query(activeQuery, [entry.id, principal.userId, current.sessionKey, requestedAt])
       if (active) return { data: publicTrial(active) }
       if (entry.roleId && !(await tx.query(`SELECT 1 FROM capx_core.workplace_progress
         WHERE learner_id = $1 AND role_id = $2 AND stage = 'done'`, [principal.userId, entry.roleId])).rowCount) {
         throw appeal('Finish the Day 1 workplace ticket before starting this exam.')
       }
       const id = randomUUID()
+      const { rows: [previous] } = await tx.query(`SELECT private_items, issued_at FROM capx_core.trials WHERE learner_id = $1 AND blueprint_id = $2 ORDER BY issued_at DESC LIMIT 1`, [principal.userId, entry.id])
+      const issued = new Date(Math.max(requestedAt.getTime(), previous ? previous.issued_at.getTime() + 1 : 0))
       const expires = new Date(issued.getTime() + publicBlueprint(entry.id).estimatedMinutes * 60_000)
-      const { rows: [previous] } = await tx.query(`SELECT private_items FROM capx_core.trials WHERE learner_id = $1 AND blueprint_id = $2 ORDER BY issued_at DESC LIMIT 1`, [principal.userId, entry.id])
       let items = issueItems(entry)
       while (previous?.private_items.some((item, index) => item.seed === items[index]?.seed)) items = issueItems(entry)
       const { rows: [row] } = await tx.query(`INSERT INTO capx_core.trials (id, learner_id, session_hash, blueprint_id, blueprint_version, private_items, issued_at, expires_at)
@@ -78,7 +79,7 @@ export function registerTrials({ route, db, auth, audit, getIssuer, now = () => 
     return db.transaction(async (tx) => {
       await tx.query('SELECT id FROM capx_core.users WHERE id = $1 FOR UPDATE', [principal.userId])
       const row = await owned(tx, params.id, current, true)
-      const submittedAt = row.submitted_at ?? now()
+      const submittedAt = row.submitted_at ?? new Date(Math.max(now().getTime(), row.issued_at.getTime()))
       const graded = assess(row, body.answers, submittedAt)
       if (row.submitted_at) {
         const result = await resultView(tx, row.id)
