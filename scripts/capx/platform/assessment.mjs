@@ -74,6 +74,7 @@ export function assess(row, raw, submittedAt) {
     record: {
       id: row.id, assessmentId: entry.id, version: entry.version, kind: 'numeric',
       at: submittedAt.getTime(), passed, overtime, items, awards, demo: row.demo === true,
+      ...(row.viva_digest ? { vivaDigest: row.viva_digest } : {}),
       digest: digest(JSON.stringify({ trialId: row.id, assessmentId: entry.id, version: entry.version, answers })),
     },
   }

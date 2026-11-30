@@ -9,3 +9,13 @@ The platform suite covers strict configuration, migration replay, idempotent dem
 the four signed-in roles, bootstrap and authenticated CSRF, session expiry and revocation,
 principal authority, organization denial, and absent and injected Intelligence registrations.
 It makes real HTTP calls to a loopback listener backed by PostgreSQL.
+
+The journey suite uses the explicitly labelled fixture and the same production route
+registration as the app. It tests no key or seed in the response, denial across learners
+and sessions, wrong and overtime grading, concurrency, review binding and the retained
+signature, consent, share and revoke.
+
+Additive endpoints used by the experience include `GET /auth/csrf`,
+`GET /assessments/blueprints/:id`, `GET /trials/active/:id`, `GET /trials/:id`,
+`GET /workplace/:id`, and `POST /workplace/:id/actions`. Trial submit accepts an
+`Idempotency-Key` header or the equivalent `idempotencyKey` JSON field.

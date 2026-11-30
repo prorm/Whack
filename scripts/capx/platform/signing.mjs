@@ -40,16 +40,29 @@ export async function loadIssuer(env) {
   return createIssuer(createPrivateKey(await readFile(file)))
 }
 
-export function openReceipt(row) {
+export function verifySigned({ publicKey, keyId, signature, bytes }) {
   try {
-    const der = Buffer.from(row.public_key, 'base64url')
-    if (digest(der).slice(0, 20) !== row.key_id) return null
+    const der = Buffer.from(publicKey, 'base64url')
+    if (digest(der).slice(0, 20) !== keyId) return null
     const key = createPublicKey({ type: 'spki', format: 'der', key: der })
-    if (key.asymmetricKeyType !== 'ed25519' || !verify(null, Buffer.from(row.signed_record), key, Buffer.from(row.signature, 'base64url'))) return null
-    const record = JSON.parse(row.signed_record)
-    if (record.id !== row.id) return null
-    return record
+    if (key.asymmetricKeyType !== 'ed25519' || !verify(null, Buffer.from(bytes), key, Buffer.from(signature, 'base64url'))) return null
+    return JSON.parse(bytes)
   } catch {
     return null
   }
+}
+
+export function openReceipt(row) {
+  const record = verifySigned({ publicKey: row.public_key, keyId: row.key_id, signature: row.signature, bytes: row.signed_record })
+  return record?.id === row.id ? record : null
+}
+
+export function openReview(row, receipt) {
+  if (row.review_status !== 'approved' || row.review_digest !== receipt.digest || !row.attestation) return null
+  const keyId = row.attestation_key_id
+  const signature = row.attestation_signature
+  const publicKey = row.attestation_public_key
+  const record = verifySigned({ keyId, signature, publicKey, bytes: row.attestation })
+  if (record?.kind !== 'mentor-review' || record.trialId !== receipt.id || record.digest !== receipt.digest || record.decision !== 'approved') return null
+  return { record, keyId, signature, publicKey }
 }

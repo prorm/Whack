@@ -19,3 +19,12 @@
 - The platform returns one verified projection for the learner, assigned mentor, and consented employer. Public shares regrade from stored inputs. Historic SQLite byte sequences and URLs keep their original verification paths. Account mode blocks new legacy awards.
 - `capx:check` passed five tests against the independent PostgreSQL test database. The evidence checks include wrong and overtime answers, scoped consent, signed-byte tampering, regrade, and revocation.
 - The local legacy CodeLab runner continues only on a loopback development listener. CAPABLE X has no public arbitrary-code execution.
+
+## 2026-12-01 Learner Journey API
+
+- `platform/003_journey.sql` adds bound typed viva records and signed mentor attestations. The original assessment signature stays byte-for-byte intact.
+- The explicit local fixture supplies the frozen organization, role and course IDs. The real Intelligence entry wins whenever it is installed. The fixture never performs employer authoring or gate decisions.
+- The persisted Paylane ticket requires a correct log pin, a safe brief, an authored regression case that distinguishes the scripted suggestion, a passing corrected guard, and a written practice report.
+- The unseen Payments exam is session-bound, time-boxed and idempotent. Wrong and overtime attempts award nothing. The assigned mentor approves a versioned rubric against the exact passing digest.
+- Six `capx:check` tests pass. The HTTP journey test covers the workplace, blocked context, wrong and overtime attempts, cross-session denial, concurrent submission, signed mentor review, scoped employer coverage, sharing and revocation against PostgreSQL.
+- Next. Deliver the browser journey and shared shell. A production-isolated applied CodeLab item and the actual Intelligence integration are still outside the verified slice.

@@ -2,19 +2,21 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { assess } from './assessment.mjs'
 import { ApiError, forbidden, invalid, notFound, requireOrg, requireRole, uuid } from './errors.mjs'
 import { currentAwards, requestedCapabilities } from './registry.mjs'
-import { digest, openReceipt } from './signing.mjs'
+import { digest, openReceipt, openReview } from './signing.mjs'
 
 const activeRole = (role) => role?.status === 'published'
 const conflict = (message) => new ApiError(409, 'STALE_VERSION', message)
 const receiptSelect = `SELECT r.*, k.public_key, t.learner_id, t.blueprint_id,
-  m.status AS review_status, m.digest AS review_digest
+  m.status AS review_status, m.digest AS review_digest, m.attestation, m.attestation_key_id, m.attestation_signature,
+  a.public_key AS attestation_public_key
   FROM capx_core.receipts r JOIN capx_core.trials t ON t.id = r.id
   JOIN capx_core.issuer_keys k ON k.id = r.key_id
-  LEFT JOIN capx_core.mentor_reviews m ON m.trial_id = r.id`
+  LEFT JOIN capx_core.mentor_reviews m ON m.trial_id = r.id LEFT JOIN capx_core.issuer_keys a ON a.id = m.attestation_key_id`
 
 export function asReceiptDTO(row, record, allowed) {
   const capabilityIds = currentAwards(record).filter((id) => !allowed || allowed.has(id))
-  const reviewStatus = row.review_digest === record.digest ? row.review_status ?? 'none' : 'none'
+  let reviewStatus = row.review_digest === record.digest ? row.review_status ?? 'none' : 'none'
+  if (reviewStatus === 'approved' && !openReview(row, record)) reviewStatus = 'none'
   return {
     id: record.id, trialId: record.id, assessmentId: record.assessmentId, assessmentVersion: record.version, capabilityIds,
     passed: record.passed === true, level: reviewStatus === 'approved' && capabilityIds.length ? 'reviewer_verified' : 'system_assessed',
@@ -38,7 +40,7 @@ export function createEvidence({ db, config, roleFor, audit }) {
   }
 
   async function rowsFor(learnerId) {
-    const { rows } = await db.query(receiptSelect + ' WHERE t.learner_id = $1 ORDER BY r.issued_at DESC, r.id DESC', [learnerId])
+    const { rows } = await db.query(receiptSelect + ' WHERE t.learner_id = $1 ORDER BY t.issued_at DESC, r.issued_at DESC, r.id DESC', [learnerId])
     return rows
   }
 
@@ -144,7 +146,7 @@ export function createEvidence({ db, config, roleFor, audit }) {
     if (!uuid(id)) throw notFound()
     return db.transaction(async (tx) => {
       const { rows: [row] } = await tx.query(`SELECT r.*, k.public_key, t.learner_id, t.blueprint_id, t.blueprint_version,
-        t.private_items, t.answers, t.submitted_at, t.issued_at AS trial_issued_at, t.expires_at, u.demo
+        t.private_items, t.answers, t.submitted_at, t.issued_at AS trial_issued_at, t.expires_at, t.viva_digest, u.demo
         FROM capx_core.receipts r JOIN capx_core.trials t ON t.id = r.id
         JOIN capx_core.issuer_keys k ON k.id = r.key_id JOIN capx_core.users u ON u.id = t.learner_id
         WHERE r.id = $1 AND t.learner_id = $2 FOR UPDATE OF t`, [id, principal.userId])
@@ -177,15 +179,19 @@ export function createEvidence({ db, config, roleFor, audit }) {
   async function publicReceipt(token) {
     if (!/^[\w-]{43}$/.test(token)) throw notFound()
     const { rows: [row] } = await db.query(`SELECT r.*, k.public_key, s.revoked_at, s.expires_at,
-      m.status AS review_status, m.digest AS review_digest
+      m.status AS review_status, m.digest AS review_digest, m.attestation, m.attestation_key_id, m.attestation_signature,
+      a.public_key AS attestation_public_key
       FROM capx_core.evidence_shares s JOIN capx_core.receipts r ON r.id = s.receipt_id
       JOIN capx_core.issuer_keys k ON k.id = r.key_id LEFT JOIN capx_core.mentor_reviews m ON m.trial_id = r.id
+      LEFT JOIN capx_core.issuer_keys a ON a.id = m.attestation_key_id
       WHERE s.token_hash = $1`, [digest(token)])
     if (!row) throw notFound()
     if (row.revoked_at || row.expires_at <= new Date()) throw new ApiError(410, 'SHARE_REVOKED', 'This proof link is no longer active.')
     const record = openReceipt(row)
     if (!record) throw notFound()
-    return { receipt: { record, signature: row.signature, keyId: row.key_id }, publicKey: row.public_key, summary: asReceiptDTO(row, record) }
+    const review = openReview(row, record)
+    return { receipt: { record, signature: row.signature, keyId: row.key_id }, publicKey: row.public_key, summary: asReceiptDTO(row, record),
+      ...(review ? { review } : {}) }
   }
 
   return { getLearnerEvidence, getCandidateCoverage, roleById, grants, changeConsent, share, revoke, publicReceipt, rowsFor }

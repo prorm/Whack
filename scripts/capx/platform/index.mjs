@@ -4,13 +4,19 @@ import { openDatabase } from './db.mjs'
 import { ApiError, requireOrg, requireRole, unavailable, unauthorized } from './errors.mjs'
 import { discoverIntelligence, installIntelligence, intelligenceRoutes } from './intelligence.mjs'
 import { createEvidence } from './evidence.mjs'
+import { registerFixture } from './fixture.mjs'
 import { getAssessmentCatalog, getCapabilities, publicBlueprint } from './registry.mjs'
 import { createRouter, prefix, send } from './router.mjs'
+import { loadIssuer } from './signing.mjs'
+import { registerLearner } from '../experience/learner.mjs'
+import { registerMentor } from '../experience/mentor.mjs'
+import { registerTrials } from '../experience/trials.mjs'
+import { registerWorkplace } from '../experience/workplace.mjs'
 
 const absent = () => unavailable('MODULE_NOT_INSTALLED', 'The intelligence module is not installed in this build.')
 export const platformPath = (path) => path === '/health' || path === prefix || path.startsWith(prefix + '/')
 
-export async function createPlatform({ env = process.env, host = '127.0.0.1', port = 4173, db: connection, register, log = console } = {}) {
+export async function createPlatform({ env = process.env, host = '127.0.0.1', port = 4173, db: connection, register, issuer, now, log = console } = {}) {
   const config = settings(env, host, port)
   if (!config) return null
   const db = connection ?? openDatabase(env.DATABASE_URL)
@@ -18,13 +24,16 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
   const router = createRouter(auth, log)
   const { route, handle } = router
   let intelligence = null
+  let signing
+  const getIssuer = () => issuer ?? (signing ??= loadIssuer(env).catch((error) => { signing = undefined; throw error }))
   const audit = ({ principal, action, subjectId, details }, tx = db) =>
     tx.query('INSERT INTO capx_core.audit_events (actor_id, action, subject_id, details) VALUES ($1, $2, $3, $4)',
       [principal?.userId ?? null, action, subjectId ?? null, JSON.stringify(details ?? {})])
-  const roleFor = (id) => {
+  const intelligenceFor = () => {
     if (!intelligence) throw absent()
-    return intelligence.getRole(id)
+    return intelligence
   }
+  const roleFor = (id) => intelligenceFor().getRole(id)
   const evidence = createEvidence({ db, config, roleFor, audit })
   const services = {
     requireRole, requireOrg, getCapabilities, getAssessmentCatalog, audit,
@@ -42,10 +51,17 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
     },
   }
   const registration = register ?? await discoverIntelligence()
-  intelligence = registration
-    ? await installIntelligence(registration, { route: (method, path, handler) => route(method, path, ({ params, query, body, principal, requestId, headers }) => handler({ params, query, body, principal, requestId, headers })), db, services, env, log })
+  const fixture = !registration && config.fixture
+  const install = registration ?? (fixture ? registerFixture : null)
+  intelligence = install
+    ? await installIntelligence(install, { route: (method, path, handler) => route(method, path, ({ params, query, body, principal, requestId, headers }) => handler({ params, query, body, principal, requestId, headers })), db, services, env, log })
     : null
-  if (!intelligence) for (const [method, path] of intelligenceRoutes) route(method, path, () => { throw absent() })
+  if (!registration) {
+    for (const [method, path] of intelligenceRoutes) {
+      if (fixture && method === 'GET' && /^\/(roles|courses)(\b|$)/.test(path)) continue
+      route(method, path, () => { throw absent() })
+    }
+  }
 
   route('GET', '/auth/csrf', () => auth.bootstrap(), 'public')
   route('POST', '/auth/login', ({ headers, body, address }) => auth.login(headers, body, address), 'login')
@@ -67,12 +83,17 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
   route('POST', '/evidence/shares/:id/revoke', async ({ principal, params }) => ({ data: await evidence.revoke(principal, params.id) }))
   route('GET', '/public/receipts/:token', async ({ params }) => ({ data: await evidence.publicReceipt(params.token) }), 'public')
   route('GET', '/admin/analytics', async ({ principal }) => ({ data: await services.getAnalytics({ principal }) }))
+  const context = { route, db, evidence, audit, auth, getIssuer, now }
+  registerLearner({ ...context, optionalIntelligence: () => intelligence })
+  registerWorkplace(context)
+  registerTrials(context)
+  registerMentor({ ...context, intelligenceFor })
 
   async function health(request, response) {
     if (request.method !== 'GET') return send(response, 405, { ok: false, error: { code: 'METHOD', message: 'Use GET.' } })
     let database = 'ready'
     try { await db.query('SELECT 1 FROM capx_core.users LIMIT 1') } catch { database = 'unavailable' }
-    const status = { database, intelligence: intelligence ? 'ready' : 'not_installed', worker: 'not_configured', mode: config.demo ? 'demo' : 'standard' }
+    const status = { database, intelligence: fixture ? 'fixture' : intelligence ? 'ready' : 'not_installed', worker: 'not_configured', mode: config.demo ? 'demo' : 'standard' }
     if (database !== 'ready') return send(response, 503, { ok: false, error: { code: 'DATABASE_UNAVAILABLE', message: 'Run the migrations and ensure PostgreSQL is reachable.' } })
     return send(response, 200, { ok: true, data: status })
   }
