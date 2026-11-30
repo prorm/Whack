@@ -1,7 +1,7 @@
 /* Capability layer screens. Built only from the frame tokens in flux.css (.fx-root) so the learner seat (ink + gold)
    and the organization seat (.sp-light, paper + forest) both render correctly. */
 
-.os { display: grid; gap: 1.25rem; }
+.os { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
 .os-intro { display: flex; flex-wrap: wrap; gap: 1rem 2rem; justify-content: space-between; align-items: end; }
 .os-intro h1 { font-size: var(--cap-page-title); letter-spacing: -.04em; line-height: var(--cap-display-leading); max-width: 28ch; }
 .os .os-intro p { margin-top: 1rem; color: var(--muted); font-size: clamp(.95rem, 1.4vw, 1.05rem); max-width: 64ch; }

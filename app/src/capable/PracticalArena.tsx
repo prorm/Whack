@@ -4,7 +4,8 @@ import { useDelivery } from '../Chrome'
 import { routeParam } from '../router'
 import { ARENA_VERSION, PARTS, PART_LABEL, TERMINALS, TERMINAL_LABEL, TRACE_LIMIT,
   applyAction, arenaPassed, faultFor, replayArena, solveArena, type Action, type Measurement, type Mode, type Terminal } from './arena'
-import { capableRequest, errorText, newSeed, rememberReceipt, useLocal } from './client'
+import { capableRequest, errorText, newSeed, useLocal } from './client'
+import { addReceipt } from '../os/store'
 import type { Receipt, Ticket } from './proof'
 import { ArenaBrief } from './ArenaBrief'
 
@@ -72,7 +73,7 @@ export function PracticalArena() {
     setBusy(true); setNotice('')
     try {
       const receipt = await capableRequest<Receipt>('grade', { id: trial.ticket.id, trace: trial.trace })
-      rememberReceipt(receipt); setTrial({ ...pending, receipt })
+      addReceipt({ receipt, token: null }); setTrial({ ...pending, receipt })
     }
     catch (error) { setNotice(`${errorText(error)} Your trace is saved for retry.`) }
     finally { setBusy(false) }

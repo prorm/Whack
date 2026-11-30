@@ -74,26 +74,53 @@ export function useOs() {
 }
 
 /** Signed lab receipts: the server is the source of truth, the device keeps a copy for offline use. */
-let receipts: ProofItem[] = (() => { try { return JSON.parse(localStorage.getItem(RECORDS_KEY) ?? '[]') } catch { return [] } })()
+function cachedReceipts(): ProofItem[] {
+  try {
+    const items = JSON.parse(localStorage.getItem(RECORDS_KEY) ?? '[]')
+    return Array.isArray(items) ? items.filter(item => typeof item?.receipt?.record?.id === 'string') : []
+  } catch { return [] }
+}
+let receipts = cachedReceipts()
 const rsubs = new Set<() => void>()
-export function setReceipts(items: ProofItem[]) {
-  receipts = items
-  try { localStorage.setItem(RECORDS_KEY, JSON.stringify(items.slice(0, 40))) } catch { /* ignore */ }
+function setReceipts(items: ProofItem[]) {
+  receipts = items.slice(0, 40)
+  try { localStorage.setItem(RECORDS_KEY, JSON.stringify(receipts)) } catch { /* Keep the session copy. */ }
   rsubs.forEach((f) => f())
 }
+addEventListener('storage', event => {
+  if (event.storageArea === localStorage && (event.key === RECORDS_KEY || event.key === null)) {
+    receipts = cachedReceipts()
+    rsubs.forEach(f => f())
+  }
+})
 export function addReceipt(item: ProofItem) {
   if (!receipts.some((x) => x.receipt.record.id === item.receipt.record.id)) setReceipts([item, ...receipts])
 }
 export function setReceiptShare(id: string, token: string | null) {
   setReceipts(receipts.map((entry) => entry.receipt.record.id === id ? { ...entry, token } : entry))
 }
-let synced = false
+let pendingRefresh: Promise<void> | undefined
+export function refreshReceipts() {
+  if (pendingRefresh) return pendingRefresh
+  const snapshot = receipts
+  pendingRefresh = capableRequest<{ records: ProofItem[] }>('records', {}).then(({ records }) => {
+    if (!Array.isArray(records)) throw new Error('The server did not return a receipt list.')
+    // A trial or sharing change committed during this read takes precedence.
+    if (snapshot === receipts) setReceipts(records)
+  }).finally(() => { pendingRefresh = undefined })
+  return pendingRefresh
+}
+const subscribeReceipts = (f: () => void) => { rsubs.add(f); return () => { rsubs.delete(f) } }
+export const useCachedReceipts = () => useSyncExternalStore(subscribeReceipts, () => receipts)
 export function useReceipts() {
-  const items = useSyncExternalStore((f) => { rsubs.add(f); return () => { rsubs.delete(f) } }, () => receipts)
+  const items = useCachedReceipts()
   useEffect(() => {
-    if (demoActive() || synced || !navigator.onLine) return
-    synced = true
-    capableRequest<{ records: ProofItem[] }>('records', {}).then((r) => { if (r.records.length || !receipts.length) setReceipts(r.records) }, () => { synced = false })
+    const refresh = () => {
+      if (!demoActive() && navigator.onLine) void refreshReceipts().catch(() => {})
+    }
+    refresh()
+    addEventListener('online', refresh)
+    return () => removeEventListener('online', refresh)
   }, [])
   return items
 }

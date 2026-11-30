@@ -31,19 +31,18 @@ npm install --prefix app
 npm run demo --prefix app          # build + server (SQLite) on http://127.0.0.1:4173
 ```
 
-For the phone-verification demo, start the server on the network and open the app via the laptop's LAN IP:
+For a phone demo on the same network, start the server below and open the laptop’s LAN address. To verify signatures on the phone, serve the app over HTTPS. Localhost supports verification on the laptop.
 
 ```sh
 cd app && npm run build && node ../scripts/capable_server.mjs --port 4173 --host 0.0.0.0 --data .data/demo.sqlite
 ```
 
-`#/home?demo=seed` loads a labelled demo learner; `#/home?demo=reset` wipes this device.
+`#/home?demo=seed` loads a labelled demo learner. `#/home?demo=reset` clears course, revision, local Passport and employer demo progress. Signed lab receipts and their sharing controls remain available to the device that earned them.
 
 ## Verify
 
 ```sh
-npm run test:all --prefix app      # 97 tests: FLUX engine + curriculum, capability layer + AI Pair, server trials and signatures
-npm run lint --prefix app
+npm run check --prefix app         # run all test suites, lint, then build the production app
 ```
 
 ## Repository

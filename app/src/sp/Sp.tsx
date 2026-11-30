@@ -42,7 +42,8 @@ export function Shell({ children, light, bare }: { tab: string; children: ReactN
 export function SubNav({ label, items }: { label: string; items: { route: Route; text: string }[] }) {
   const here = location.hash.replace(/^#\/?/, '').split('?')[0]
   return <nav className="sp-subnav" aria-label={label}>
-    {items.map((i) => <a key={i.route} href={href(i.route)} aria-current={here === i.route ? 'page' : undefined}>{i.text}</a>)}
+    {items.map((i) => <a key={i.route} href={href(i.route)} aria-current={here === i.route ? 'page' : undefined}
+      ref={here === i.route ? (el) => { el?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) } : undefined}>{i.text}</a>)}
   </nav>
 }
 export const PROOF_NAV = [{ route: 'sp-passport', text: 'Skill evidence' }, { route: 'capable-proof', text: 'Signed lab receipts' }] satisfies { route: Route; text: string }[]
@@ -87,11 +88,13 @@ export function SpHome() {
   const pp = usePassport()
   const jobs = allJobs(pp.s)
   const invites = pp.s.invites.filter((i) => i.candidateId === 'me' && i.status === 'sent')
-  // reproducible demo: #/home?demo=seed loads the seeded learner, #/home?demo=reset wipes this device
   const demo = routeParam('demo')
   useEffect(() => {
-    if (demo === 'seed') { sessionStorage.clear(); seedDemo(); location.replace('#/home'); location.reload() }
-    if (demo === 'reset') { wipeDevice(); location.replace('#/home'); location.reload() }
+    if ((demo !== 'seed' && demo !== 'reset') || routeParam('demo') !== demo) return
+    if (demo === 'seed') { sessionStorage.removeItem('flux:session'); seedDemo() }
+    else wipeDevice()
+    history.replaceState(history.state, '', '#/home')
+    location.reload()
   }, [demo])
   return <Shell tab="learn">
     {invites.map((i) => { const j = jobs.find((x) => x.id === i.jobId); return j && <a key={i.id} className="sp-invite" href={href('sp-job', { id: j.id })}>
@@ -108,7 +111,7 @@ export function SpCourse() {
 
 function wipeDevice() {
   resetPassport(); resetCourse()
-  localStorage.removeItem('scrollproof:flux:v1'); sessionStorage.clear()
+  localStorage.removeItem('scrollproof:flux:v1'); sessionStorage.removeItem('flux:session')
   for (const k of Object.keys(localStorage)) if (k.startsWith('capable:os:')) localStorage.removeItem(k)
 }
 function DemoControls() {
@@ -117,8 +120,8 @@ function DemoControls() {
     <p className="fx-kicker">Demo controls</p>
     <p className="fx-fine">Load a seeded learner: lessons 1–4 finished, two proof attempts graded by the real grader (one pass, one fail with a named mistake), marked DEMO SEED. Nothing is reviewed or shared.</p>
     <div className="fx-row">
-      <button className="fx-btn" onClick={() => { sessionStorage.clear(); seedDemo(); location.reload() }}>Load demo learner</button>
-      <button className="fx-btn ghost" onClick={() => { if (!armed) return setArmed(true); wipeDevice(); location.reload() }}>{armed ? 'Tap again: erase everything on this device' : 'Reset demo'}</button>
+      <button className="fx-btn" onClick={() => { sessionStorage.removeItem('flux:session'); seedDemo(); location.reload() }}>Load demo learner</button>
+      <button className="fx-btn ghost" onClick={() => { if (!armed) return setArmed(true); wipeDevice(); location.reload() }}>{armed ? 'Confirm reset of demo progress' : 'Reset demo'}</button>
     </div>
   </section>
 }
@@ -429,14 +432,21 @@ function AttemptSharing({ record, canShare }: { record: EvidenceRecord; canShare
 // ---------------------------------------------------------------- public share link viewer
 export function SpView() {
   const t = routeParam('t') ?? ''
-  const [state, setState] = useState<{ status: 'loading' | 'ok' | 'revoked' | 'missing' | 'offline'; data?: { record: EvidenceRecord; regraded: boolean; at: number } }>({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  const [state, setState] = useState<{ status: 'loading' | 'ok' | 'revoked' | 'missing' | 'offline'; data?: { record: EvidenceRecord; regraded: boolean; at: number } }>(() => ({ status: t ? 'loading' : 'missing' }))
   useEffect(() => {
-    fetch(`/api/proof/public/${encodeURIComponent(t)}`).then(async (res) => {
+    if (!t) return
+    let active = true
+    fetch(`/api/proof/public/${encodeURIComponent(t)}`, { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then(async (res) => {
+      if (!active) return
       if (res.status === 410) return setState({ status: 'revoked' })
-      if (!res.ok) return setState({ status: 'missing' })
-      setState({ status: 'ok', data: await res.json() })
-    }).catch(() => setState({ status: 'offline' }))
-  }, [t])
+      if (res.status === 404) return setState({ status: 'missing' })
+      if (!res.ok) return setState({ status: 'offline' })
+      const data = await res.json()
+      if (active) setState({ status: 'ok', data })
+    }).catch(() => { if (active) setState({ status: 'offline' }) })
+    return () => { active = false }
+  }, [t, attempt])
   const r = state.data?.record
   return <div className="fx-root sp-root sp-light"><main className="sp-main sp-shared" id="sp-main">
     <header className="sp-shared-header">
@@ -445,8 +455,10 @@ export function SpView() {
     </header>
     {state.status === 'loading' && <p className="cap-state" role="status">Loading shared evidence…</p>}
     {state.status === 'revoked' && <div className="cap-state"><h2>The learner revoked this link.</h2><p>The server no longer serves this record.</p></div>}
-    {state.status === 'missing' && <div className="cap-state"><h2>No record at this link.</h2></div>}
-    {state.status === 'offline' && <div className="cap-state"><h2>The CAPABLE server is not reachable.</h2></div>}
+    {state.status === 'missing' && <div className="cap-state"><h2>No record at this link.</h2><p>{t ? 'The link may be mistyped or the record was never shared.' : 'This page opens a share link from a learner’s Proof Passport.'} <a href={href('capable-public')}>Verify a signed receipt</a> or <a href={href('home')}>open CAPABLE</a>.</p></div>}
+    {state.status === 'offline' && <div className="cap-state"><h2>Shared evidence is temporarily unavailable.</h2>
+      <button className="fx-btn" onClick={() => { setState({ status: 'loading' }); setAttempt(n => n + 1) }}>Try again</button>
+    </div>}
     {r && <section className="sp-panel sp-shared-record" aria-labelledby="shared-task">
       <header>
         <h2 id="shared-task">{r.taskLabel}</h2>

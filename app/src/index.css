@@ -297,6 +297,22 @@ h3 { margin: 10px 0 4px; font-size: 1.0625rem; }
 .ask input, .sheet input { max-width: 100%; }
 audio { min-height: 44px; width: 100%; }
 [tabindex="-1"]:focus { outline: none; }
+.route-state {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: clamp(1.25rem, 6vw, 5rem);
+  font-family: var(--cap-font);
+  background: var(--cap-paper);
+  color: var(--cap-ink);
+}
+.route-state button, .route-state a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cap-target);
+  padding-inline: 1rem;
+  color: var(--cap-forest);
+}
+.route-state button { background: var(--cap-gold); border-radius: var(--cap-control-radius); }
 @media (max-width: 24rem) {
   .ln-player .ln-top { flex-wrap: wrap; }
   .ln-player .ln-tools { flex-wrap: wrap; }

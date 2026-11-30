@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "start": "node ../scripts/capable_server.mjs",
     "lint": "oxlint",
+    "check": "npm run test:all && npm run lint && npm run build",
     "preview": "vite preview",
     "test:flux": "node --test \"src/flux/*.test.ts\" \"src/flux/learn/*.test.ts\"",
     "test:os": "node --test \"src/os/*.test.ts\"",

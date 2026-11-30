@@ -20,8 +20,13 @@
 .ln-demo { font-size: .62rem; padding: .1rem .35rem; border-radius: .3rem; background: rgba(255, 138, 31, .16); color: var(--o); border: 1px solid rgba(255, 138, 31, .45); }
 
 .ln-top { display: flex; justify-content: space-between; align-items: center; gap: .6rem; max-width: 1180px; margin: 0 auto; padding: .8rem 1rem; }
-.ln-back { color: var(--mute); text-decoration: none; font-weight: 600; font-size: .9rem; }
-.ln-tools { display: flex; gap: .4rem; }
+.ln-back { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mute); text-decoration: none; font-weight: 600; font-size: .9rem; }
+.ln-tools { display: flex; flex: none; gap: .4rem; }
+@media (max-width: 480px) {
+  /* phones: the back link becomes a round arrow button like the tools beside it */
+  .ln-player .ln-back { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 1px solid var(--edge); background: var(--glass); }
+  .ln-player .ln-back-full { display: none; }
+}
 .ln-tools button { width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 1px solid var(--edge); background: var(--glass); font-size: .9rem; }
 
 /* ---------------------------------------------------------------- the stage */

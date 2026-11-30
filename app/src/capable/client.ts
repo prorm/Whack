@@ -4,13 +4,6 @@ import type { Receipt } from './proof'
 
 export const RECORDS_KEY = 'capable:v2:records'
 export type ProofItem = { receipt: Receipt; token: string | null }
-export function rememberReceipt(receipt: Receipt) {
-  try {
-    const items: ProofItem[] = JSON.parse(localStorage.getItem(RECORDS_KEY) ?? '[]')
-    if (!items.some((item) => item.receipt.record.id === receipt.record.id))
-      localStorage.setItem(RECORDS_KEY, JSON.stringify([{ receipt, token: null }, ...items].slice(0, 40)))
-  } catch { /* The server remains the source of the signed record. */ }
-}
 
 export async function capableRequest<T>(path: string, body: unknown) {
   const response = await fetch(`/api/capable/${path}`, {

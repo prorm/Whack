@@ -20,5 +20,11 @@ export function Flux({ view }: { view: keyof typeof VIEWS }) {
       <View />
     </main>
   </div>
+  // Field Scar studio and review queue live inside the product shell, like every other page
+  if (view === 'studio' || view === 'queue') return <div className="fx-root" lang="en">
+    <Chrome />
+    <main id="sp-main" tabIndex={-1}><View /></main>
+    <div className="fx-grain" aria-hidden="true" />
+  </div>
   return <div className="fx-root"><View /><div className="fx-grain" aria-hidden="true" /></div>
 }

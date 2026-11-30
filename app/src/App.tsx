@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { OfflineCtx } from './Chrome'
 import { useOffline } from './offline'
-import { routeParam, useRoute } from './router'
+import { routeParam, useRoute, type Route } from './router'
 const Flux = lazy(() => import('./flux/Flux').then((m) => ({ default: m.Flux })))
 const Capable = lazy(() => import('./capable/Capable'))
 const OsPage = lazy(() => import('./os/ui/Pages'))
@@ -19,16 +19,43 @@ const Sp = {
   project: lazy(() => import('./flux/learn/Learn').then((m) => ({ default: m.Project }))),
 }
 // keyed by the full hash: a new param (another record, another skill) gets fresh component state
-const S = ({ v }: { v: keyof typeof Sp }) => { const C = Sp[v]; return <Suspense fallback={null}><C key={location.hash} /></Suspense> }
-const F = ({ v }: { v: 'solar' | 'pay' | 'reels' | 'ev' | 'studio' | 'queue' }) => <Suspense fallback={null}><Flux view={v} /></Suspense>
+const S = ({ v }: { v: keyof typeof Sp }) => { const C = Sp[v]; return <C /> }
+const F = ({ v }: { v: 'solar' | 'pay' | 'reels' | 'ev' | 'studio' | 'queue' }) => <Flux view={v} />
 const PITCH_SHORTCUTS: Record<string, string> = {
   Digit1: '#/demand?demo=pitch', Digit2: '#/ailab?demo=pitch',
   Digit3: '#/incident-reel?v=refund&demo=pitch', Digit4: '#/capable-proof?demo=pitch',
 }
 
-function Routes() {
-  const route = useRoute()
+const HOME_TITLE = 'CAPABLE | Build skills. Prove you can do the work.'
+const TITLES: Partial<Record<Route, string>> = {
+  'fl-course': 'Course map', 'fl-lesson': 'Lesson', 'fl-project': 'Project',
+  'flux-reels': 'Revise', 'incident-reel': 'Incident reel', 'sp-passport': 'Proof Passport', 'capable-proof': 'Signed lab receipts',
+  'capable-public': 'Verify proof', 'sp-view': 'Shared evidence', 'sp-jobs': 'Jobs', 'sp-job': 'Job', 'exchange': 'Opportunities',
+  'sp-assess': 'Proof check', 'sp-employer': 'Candidates & missions', 'demand': 'Demand intelligence', 'gps': 'Career GPS',
+  'sp-teach': 'Field Scar cards', 'capable-scars': 'Lab fault notes', 'codelab': 'CodeLab', 'datalab': 'DataLab', 'ailab': 'AI Pair',
+  'infralab': 'InfraLab', 'capable': 'Practical Arena', 'capable-forge': 'Solar Forge',
+  'flux-solar': 'The Cold Morning Killer', 'flux-pay': 'Charged Twice', 'flux-ev': 'The 9 PM Blackout',
+  'flux-studio': 'Capture studio', 'flux-queue': 'Master review queue',
+}
+
+class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return <main className="route-state"><h1>This page couldn’t open</h1>
+      <p>Reload to try again, or return to your courses.</p>
+      <div><button onClick={() => location.reload()}>Reload page</button> <a href="#/home">Back to Learn</a></div>
+    </main>
+  }
+}
+
+function Routes({ route }: { route: Route }) {
   const pitch = routeParam('demo') === 'pitch'
+  useEffect(() => {
+    const title = TITLES[route]
+    document.title = title ? `${title} · CAPABLE` : HOME_TITLE
+  }, [route])
   useEffect(() => {
     if (!pitch) return
     const jump = (event: KeyboardEvent) => {
@@ -41,7 +68,7 @@ function Routes() {
     return () => removeEventListener('keydown', jump)
   }, [pitch])
   useEffect(() => {
-    const heading = document.querySelector<HTMLElement>('main h1')
+    const heading = document.querySelector<HTMLElement>('h1') ?? document.querySelector<HTMLElement>('main')
     if (heading) {
       heading.tabIndex = -1
       heading.focus({ preventScroll: true })
@@ -49,9 +76,9 @@ function Routes() {
   }, [route])
   switch (route) {
     case 'capable': case 'capable-forge': case 'capable-scars': case 'capable-proof': case 'capable-public':
-      return <Suspense fallback={null}><Capable route={route} /></Suspense>
+      return <Capable route={route} />
     case 'gps': case 'demand': case 'codelab': case 'datalab': case 'ailab': case 'infralab': case 'exchange': case 'incident-reel':
-      return <Suspense fallback={null}><OsPage key={location.hash} route={route} /></Suspense>
+      return <OsPage route={route} />
     case 'sp-jobs': return <S v="jobs" />
     case 'sp-job': return <S v="job" />
     case 'sp-assess': return <S v="assess" />
@@ -74,9 +101,14 @@ function Routes() {
 
 export default function App() {
   const offline = useOffline()
+  const route = useRoute()
   return (
     <OfflineCtx.Provider value={offline}>
-      <Routes />
+      <PageBoundary key={location.hash}>
+        <Suspense fallback={<main className="route-state" aria-busy="true"><p role="status">Loading page…</p></main>}>
+          <Routes route={route} />
+        </Suspense>
+      </PageBoundary>
     </OfflineCtx.Provider>
   )
 }

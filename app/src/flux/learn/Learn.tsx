@@ -11,7 +11,7 @@ import { ROOFTOP, makeTask } from '../assess'
 import { workOrder } from '../physics'
 import { COURSE, LINES, near, type Lesson, type SceneSpec, type Step } from './course'
 import { COURSES, bundleOfLesson, courseById, lessonOf, type CourseBundle } from './courses'
-import { useCourse } from './courseStore'
+import { useCourse, type PayPolicy } from './courseStore'
 import VO from './vo.json'
 import { Hook, Pipe, Roof, StringScene, Thermo, TicketScene, Trace, Window, Glass, Vars } from './scenes'
 import { Charge, LedgerScene, Paise, PayHook, PayTicket, Refund } from './payscenes'
@@ -45,6 +45,7 @@ function music(on: boolean) {
 
 /** Plays one narration line. Muted / blocked audio falls back to a timer of the line's real length, so captions still run. */
 function useNarration(line: string | undefined, paused: boolean, onEnd: () => void, dur: Record<string, number> = DUR, lang: Lang = 'en') {
+  const muted = isMuted()
   const [progress, setProgress] = useState(0)
   const [done, setDone] = useState(!line)
   const end = useRef(onEnd); end.current = onEnd
@@ -64,7 +65,8 @@ function useNarration(line: string | undefined, paused: boolean, onEnd: () => vo
     if (!line || done) return
     const a = audio.current!
     const total = dur[line] ?? 5
-    let usingAudio = !isMuted()
+    let usingAudio = !muted
+    if (usingAudio && a.readyState && clock.current.t > 0) a.currentTime = clock.current.t
     if (!paused && usingAudio) void a.play().catch(() => { usingAudio = false })
     if (paused) a.pause()
     let id = 0
@@ -81,7 +83,7 @@ function useNarration(line: string | undefined, paused: boolean, onEnd: () => vo
     }
     id = requestAnimationFrame(tick)
     return () => { cancelAnimationFrame(id); a.pause() }
-  }, [line, paused, done])
+  }, [line, lang, muted, dur, paused, done])
   const replay = useCallback(() => { if (audio.current) audio.current.currentTime = 0; clock.current.t = 0; setDone(false); setProgress(0) }, [])
   return { progress, done, replay }
 }
@@ -240,7 +242,7 @@ export function LessonPlayer() {
     setLive(nx?.kind === 'play' && nx.control.kind === 'sliders' ? Object.fromEntries(nx.control.sliders.map((s) => [s.id, s.start])) : {})
   }
   const narr = useNarration(lineNow, paused, () => {
-    if (step.kind === 'say') setTimeout(next, 650)
+    if (step.kind === 'say') next()
     if (step.kind === 'play' && stage === 'success') setStage('ready')
   }, bundle.durations, lang)
   // Caption shows the chosen language where a translation exists, otherwise the English script.
@@ -250,7 +252,12 @@ export function LessonPlayer() {
   useEffect(() => { music(!muted && !complete); return () => music(false) }, [muted, complete])
   useEffect(() => { const on = () => setMute(isMuted()); addEventListener('flux:mute', on); return () => removeEventListener('flux:mute', on) }, [])
   useEffect(() => {
-    const on = (e: KeyboardEvent) => { if (e.code === 'Space' && (e.target as HTMLElement).tagName !== 'INPUT') { e.preventDefault(); setPaused((p) => !p) } }
+    const on = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('button, input, textarea, select, a, summary, [role="button"]'))) return
+      e.preventDefault()
+      setPaused(p => !p)
+    }
     addEventListener('keydown', on); return () => removeEventListener('keydown', on)
   }, [])
   // goal reached in a play step → success narration
@@ -262,7 +269,7 @@ export function LessonPlayer() {
   if (complete) return <LessonDone lesson={lesson} />
   return <div className="ln-root ln-player">
     <header className="ln-top">
-      <a href={`#/fl-course?course=${bundle.id}`} className="ln-back" aria-label="Back to the course">← {bundle.course.title}</a>
+      <a href={`#/fl-course?course=${bundle.id}`} className="ln-back" aria-label="Back to the course">←<span className="ln-back-full"> {bundle.course.title}</span></a>
       <div className="ln-tools">
         {offerLang && <LangSwitch lang={lang} onPick={setLang} />}
         <button onClick={() => setPaused(!paused)} aria-label={paused ? 'Play' : 'Pause'} aria-pressed={paused}>{paused ? '▶' : '❚❚'}</button>
@@ -270,6 +277,7 @@ export function LessonPlayer() {
         <button onClick={() => setMuted(!muted)} aria-label={muted ? 'Sound on' : 'Mute'}>{muted ? '🔇' : '🔊'}</button>
       </div>
     </header>
+    <h1 className="sr-only">Lesson {lesson.n}: {lesson.title}</h1>
     <Stage lesson={lesson} step={idx} idx={idx} chapter={chapter?.chapter ?? lesson.kicker} caption={capText} progress={lineNow ? narr.progress : 1}
       timings={lineNow && !translated ? bundle.words?.[lineNow] : undefined} duration={lineNow ? bundle.durations[lineNow] : undefined}>
       <SceneView view={view} live={live} progress={lineNow ? narr.progress : 1} />
@@ -345,7 +353,6 @@ function LessonDone({ lesson }: { lesson: Lesson }) {
 // ---------------------------------------------------------------- the payments capstone (design, device-graded)
 // Like solar's "design the roof": the learner designs the webhook handler's policy and it is graded deterministically
 // by payments.ts. This is a design capstone (practice); the signed, unseen proof is CodeLab, which it links to.
-type PayPolicy = { idempotent: boolean; creditCaptured: boolean; creditFailed: boolean; refuseOverBalance: boolean; backoffBase: number }
 const FRESH_POLICY: PayPolicy = { idempotent: false, creditCaptured: true, creditFailed: true, refuseOverBalance: false, backoffBase: 0 }
 const payChecks = (p: PayPolicy) => {
   const once = toPaise(PAY_SCENE.payment)
@@ -359,17 +366,19 @@ const payChecks = (p: PayPolicy) => {
 
 function PaymentsProject() {
   const course = useCourse()
-  const [pol, setPol] = useState<PayPolicy>(FRESH_POLICY)
-  const [note, setNote] = useState('')
-  const [done, setDone] = useState(false)
+  const saved = course.s.paymentsProject
+  const [pol, setPol] = useState<PayPolicy>(saved?.policy ?? FRESH_POLICY)
+  const [note, setNote] = useState(saved?.note ?? '')
+  const [done, setDone] = useState(Boolean(saved?.policy))
   const checks = payChecks(pol)
   const passed = checks.every((c) => c.ok)
   // Illustrate the chosen policy on the charged-twice scenario, straight from payments.ts.
   const retry: PayEvent[] = [{ id: 'evt_1', type: 'payment.captured', orderId: 'ORD-1', amount: PAY_SCENE.payment }, { id: 'evt_1', type: 'payment.captured', orderId: 'ORD-1', amount: PAY_SCENE.payment }]
   const charged = payProcess(retry, { idempotent: pol.idempotent }).creditedPaise
-  const submit = () => { setDone(true); course.saveProject({ recordId: `pay-capstone`, at: Date.now(), note: note.trim() }); sfx(passed ? 'powerup' : 'wrong', 0.5) }
+  const submit = () => { setDone(true); course.savePaymentsProject({ recordId: 'pay-capstone', at: Date.now(), note: note.trim(), policy: pol }); sfx(passed ? 'powerup' : 'wrong', 0.5) }
   return <div className="ln-root ln-project">
     <header className="ln-top"><a href="#/fl-course?course=pay-101" className="ln-back">← Backend & Payments</a></header>
+    <h1 className="sr-only">Capstone: design the webhook handler</h1>
     <div className="ln-dockwrap"><div className="ln-dock">
       <p className="ln-kick">Capstone · design the webhook handler <span className="ln-demo">DEMO</span></p>
       <h2 className="ln-q">A merchant's payment webhook handler. Set the four policies so money is never lost or doubled.</h2>
@@ -399,11 +408,12 @@ export function Project() {
 function SolarProject() {
   const pp = usePassport()
   const course = useCourse()
-  const [inv, setInv] = useState(-1)
-  const [strings, setStrings] = useState(1)
-  const [per, setPer] = useState(14)
-  const [note, setNote] = useState('')
-  const [rec, setRec] = useState<string | null>(course.s.project?.recordId ?? null)
+  const saved = pp.s.records.find(r => r.id === course.s.project?.recordId && r.assessmentId === 'proj.rooftop')
+  const [inv, setInv] = useState(Number(saved?.response.inv ?? -1))
+  const [strings, setStrings] = useState(Number(saved?.response.strings ?? 1))
+  const [per, setPer] = useState(Number(saved?.response.per ?? 14))
+  const [note, setNote] = useState(saved?.note ?? '')
+  const [rec, setRec] = useState<string | null>(saved?.id ?? null)
   const narr = useNarration(rec ? 'p_02' : 'p_01', false, () => {})
   const [muted] = useState(isMuted())
   useEffect(() => { music(!muted); return () => music(false) }, [muted])
@@ -416,6 +426,7 @@ function SolarProject() {
   const passed = rec && pp.s.records.find((r) => r.id === rec)?.outcomes['solar.design']?.pass
   return <div className="ln-root ln-project">
     <header className="ln-top"><a href="#/fl-course" className="ln-back">← {COURSE.title}</a></header>
+    <h1 className="sr-only">Project: {ROOFTOP.customer}’s rooftop</h1>
     <Stage lesson={lesson} step={0} idx={0} chapter="Design it yourself" caption={LINES[rec ? 'p_02' : 'p_01']} progress={narr.progress}>
       <Roof inv={Math.max(0, inv)} strings={strings} per={per} />
     </Stage>
@@ -494,12 +505,12 @@ export function CourseMap() {
           <em>{course.s.project ? 'Submitted · on your passport' : 'Goes on your Proof Passport'}</em>
         </a>
       </li>}
-      {bundle.id === 'pay-101' && <li className={`ln-node ${course.s.project ? 'done' : done === lessons.length ? 'open' : 'locked'} project`} style={{ ['--mood' as string]: '#5ce1ff' }}>
+      {bundle.id === 'pay-101' && <li className={`ln-node ${course.s.paymentsProject ? 'done' : done === lessons.length ? 'open' : 'locked'} project`} style={{ ['--mood' as string]: '#5ce1ff' }}>
         <span className="ln-dot">★</span>
-        <a className="ln-card" href={done === lessons.length || course.s.project ? '#/fl-project?course=pay-101' : undefined} aria-disabled={done < lessons.length && !course.s.project}>
+        <a className="ln-card" href={done === lessons.length || course.s.paymentsProject ? '#/fl-project?course=pay-101' : undefined} aria-disabled={done < lessons.length && !course.s.paymentsProject}>
           <span className="ln-kick">Capstone · design · 6 min</span><b>Design the webhook handler's policy</b>
           <span className="ln-pills"><i>Idempotency</i><i>Event types</i><i>Refund balance</i><i>Backoff</i></span>
-          <em>{course.s.project ? 'Submitted · practice design' : 'A design capstone (practice)'}</em>
+          <em>{course.s.paymentsProject ? 'Submitted · practice design' : 'A design capstone (practice)'}</em>
         </a>
       </li>}
       {hasProject ? <li className="ln-node proof" style={{ ['--mood' as string]: '#16c47f' }}>

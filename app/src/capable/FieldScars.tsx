@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { newId } from '../api'
 import { PARTS, PART_LABEL, faultFor, type Part } from './arena'
 import { capableRequest, errorText, newSeed, useLocal } from './client'
 
@@ -25,7 +26,7 @@ export function FieldScars() {
     if (!part || !notes.trim()) return
     let seed = newSeed()
     while (faultFor(seed) !== part) seed = newSeed()
-    setCases([{ id: crypto.randomUUID(), notes: notes.trim(), part, seed }, ...cases].slice(0, 20))
+    setCases([{ id: newId(), notes: notes.trim(), part, seed }, ...cases].slice(0, 20))
     setNotes(''); setPart(''); setMessage('Saved to this device’s practice library.')
   }
 

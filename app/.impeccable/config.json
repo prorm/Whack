@@ -8,6 +8,15 @@
         "value": "inter",
         "createdAt": "2026-11-24T15:43:14.014Z",
         "reason": "User asked FLUX Learn to match the FACELESS AI Day 4/6 house style, whose engine specifies Inter (UI) + JetBrains Mono; fonts copied from that engine"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/os/ui/os.css"
+        ],
+        "createdAt": "2026-11-29T14:55:53.102Z",
+        "reason": "Claude triage: os.css L291 is a neutral (--line-strong) quote rule on the viva transcript blockquote, a conventional quotation style rather than a coloured card accent; pre-existing (commit 0a9e460)"
       }
     ]
   }

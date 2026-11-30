@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useDelivery } from '../Chrome'
 import { go, routeParam } from '../router'
 import { SCENARIO_LABEL, type ScenarioId } from '../os/aipair'
-import { setReceipts, setReceiptShare } from '../os/store'
+import { refreshReceipts, setReceiptShare, useCachedReceipts } from '../os/store'
 import { VivaSummary } from '../os/ui/Viva'
 import { formatDuration } from '../os/viva'
 import { PART_LABEL, TERMINAL_LABEL, type Measurement } from './arena'
-import { capableRequest, errorText, RECORDS_KEY, useLocal, type ProofItem } from './client'
+import { capableRequest, errorText, useLocal, type ProofItem } from './client'
 import { verifySignature, type Receipt, type SharedProof } from './proof'
 import { confirmRevoke, confirmShare } from '../sp/passportPresentation'
 import type { ReactNode } from 'react'
@@ -113,30 +113,26 @@ function Share({ item, online, canShare, onShare }: { item: ProofItem; online: b
 }
 
 export function Passport2({ evidence }: { evidence?: (receipts: Receipt[]) => ReactNode } = {}) {
-  const [items, setItems] = useLocal<ProofItem[]>(RECORDS_KEY, [])
+  const items = useCachedReceipts()
   const [issuer, setIssuer] = useLocal<Issuer | null>('capable:v2:issuer', null)
   const [message, setMessage] = useState('')
   const [recordsLoaded, setRecordsLoaded] = useState(false)
   const [keyUnavailable, setKeyUnavailable] = useState(false)
   const [checked, setChecked] = useState<{ key: string; results: Map<Receipt, boolean> }>()
-  const sharingRevision = useRef(0)
   const { online } = useDelivery()
   const demo = routeParam('demo') === 'pitch'
   useEffect(() => {
     if (!online) return
     let active = true
-    const revision = sharingRevision.current
-    void capableRequest<{ records: ProofItem[] }>('records', {}).then((result) => {
-      if (!Array.isArray(result?.records)) throw new Error('The server did not return a receipt list.')
-      if (active && revision === sharingRevision.current) { setItems(result.records); setReceipts(result.records); setMessage('') }
-    }).catch((error) => { if (active) setMessage(errorText(error)) }).finally(() => { if (active) setRecordsLoaded(true) })
-    void fetch('/api/capable/key').then((response) => response.ok ? response.json() : null).then((key) => {
+    void refreshReceipts().then(() => { if (active) setMessage('') })
+      .catch((error) => { if (active) setMessage(errorText(error)) }).finally(() => { if (active) setRecordsLoaded(true) })
+    void fetch('/api/capable/key', { signal: AbortSignal.timeout(8000) }).then((response) => response.ok ? response.json() : null).then((key) => {
       if (!active) return
       if (typeof key?.publicKey === 'string' && typeof key?.keyId === 'string') { setIssuer(key); setKeyUnavailable(false) }
       else setKeyUnavailable(true)
     }, () => { if (active) setKeyUnavailable(true) })
     return () => { active = false }
-  }, [online, setItems, setIssuer])
+  }, [online, setIssuer])
   useEffect(() => {
     if (!issuer) return
     let active = true
@@ -159,9 +155,7 @@ export function Passport2({ evidence }: { evidence?: (receipts: Receipt[]) => Re
         {!items.length && (online && !recordsLoaded ? <p className="cap-state" role="status">Loading signed receipts…</p> : <div className="c2-review cap-state"><p>{message || !online ? 'No signed receipts available on this device.' : 'No signed receipts yet.'}</p><p>Finish a server-issued assessment to earn a receipt here.</p><div className="c2-actions"><a href="#/capable" className="c2-primary">Open Practical Arena</a><a href="#/capable-forge" className="c2-secondary">Open Solar Forge</a></div></div>)}
         {items.map((item) => <section className="c2-review" key={item.receipt.record.id}><Record receipt={item.receipt} nested={Boolean(evidence)} valid={signatures?.get(item.receipt) ?? (!issuer && (keyUnavailable || !online) ? false : null)} />
           {(item.receipt.record.passed || item.token) && <Share item={item} online={online} canShare={item.receipt.record.passed && signatures?.get(item.receipt) === true} onShare={(token) => {
-            sharingRevision.current += 1
             setReceiptShare(item.receipt.record.id, token)
-            setItems((current) => current.map((entry) => entry.receipt.record.id === item.receipt.record.id ? { ...entry, token } : entry))
           }} />}</section>)}
       </div>
       {!evidence && <section className="c2-opportunity"><div className="c2-section-heading"><h2>Solar installation apprentice</h2><span className="c2-small">DEMO opportunity</span></div>
@@ -174,7 +168,7 @@ export function Passport2({ evidence }: { evidence?: (receipts: Receipt[]) => Re
 
 type Phase = 'idle' | 'checking' | 'verified' | 'revoked' | 'missing' | 'invalid' | 'error'
 const STEPS = ['Fetched the receipt from the issuer', 'Fetched the issuer’s public key', 'Checked the Ed25519 signature in this browser', 'Confirmed the learner has not revoked the link'] as const
-const pause = (ms: number) => new Promise((done) => setTimeout(done, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms))
+const publicRead = (url: string) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) })
 
 export function PublicProof2() {
   const token = routeParam('t') ?? ''
@@ -186,43 +180,57 @@ export function PublicProof2() {
   const [done, setDone] = useState(0)
   const [message, setMessage] = useState('')
   const [checkedAt, setCheckedAt] = useState(0)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let active = true
     if (!validToken) return
     void (async () => {
       try {
-        const proof = await fetch(`/api/capable/public/${token}`, { cache: 'no-store' })
+        const proof = await publicRead(`/api/capable/public/${token}`)
         if (proof.status === 410) { if (active) setPhase('revoked'); return }
         if (proof.status === 404) { if (active) setPhase('missing'); return }
         const result = await proof.json()
         if (!proof.ok) throw new Error(result.error || 'Proof unavailable.')
         if (!active) return
-        setDone(1); await pause(350)
-        const key = await fetch('/api/capable/key', { cache: 'no-store' })
+        setDone(1)
+        const key = await publicRead('/api/capable/key')
         if (!key.ok) throw new Error('The issuing key is unavailable.')
         const signingKey: Issuer = await key.json()
         if (!active) return
-        setDone(2); await pause(350)
+        setDone(2)
         const valid = await verifySignature(result.receipt, signingKey.publicKey)
         if (!active) return
         if (!valid) { setPhase('invalid'); setMessage('The signature does not match this receipt. It was changed after signing, or signed by someone else.'); return }
-        setDone(3); await pause(350)
-        if (!active) return
         setDone(4); setShared(result); setPhase('verified'); setCheckedAt(Date.now())
       } catch (error) { if (active) { setPhase('error'); setMessage(errorText(error)) } }
     })()
     return () => { active = false }
-  }, [token, validToken])
+  }, [token, validToken, attempt])
   // While the page is open, keep asking whether the learner revoked the link, so revocation shows without a refresh.
   useEffect(() => {
     if (phase !== 'verified') return
-    const timer = setInterval(() => {
-      void fetch(`/api/capable/public/${token}`, { cache: 'no-store' }).then((response) => {
+    let active = true
+    let timer: ReturnType<typeof setTimeout>
+    const check = async () => {
+      try {
+        const response = await publicRead(`/api/capable/public/${token}`)
+        if (!active) return
         if (response.status === 410) setPhase('revoked')
-        else if (response.ok) setCheckedAt(Date.now())
-      }, () => {})
-    }, 4000)
-    return () => clearInterval(timer)
+        else if (response.status === 404) setPhase('missing')
+        else if (response.ok) {
+          setCheckedAt(Date.now())
+          timer = setTimeout(check, 4000)
+        } else throw new Error()
+      } catch {
+        if (active) {
+          setDone(3)
+          setPhase('error')
+          setMessage('Couldn’t confirm whether this link is still shared. Check your connection and try again.')
+        }
+      }
+    }
+    timer = setTimeout(check, 4000)
+    return () => { active = false; clearTimeout(timer) }
   }, [phase, token])
   function verifyInput(value: string) {
     let next = value.trim()
@@ -249,6 +257,9 @@ export function PublicProof2() {
           <p className="c2-small">{phase === 'verified' ? `Still live · checked ${new Date(checkedAt).toLocaleTimeString()}` : message}</p></div>
       </div>
       <ol>{STEPS.map((label, index) => <li key={label} className={index < done ? 'done' : index === done && phase === 'checking' ? 'now' : ''}>{label}</li>)}</ol>
+      {phase === 'error' && <button className="c2-secondary" onClick={() => {
+        setDone(0); setMessage(''); setPhase('checking'); setAttempt(n => n + 1)
+      }}>Try again</button>}
     </section>}
     {phase === 'revoked' && <section className="vf-revoked" role="alert">
       <b>Revoked</b>

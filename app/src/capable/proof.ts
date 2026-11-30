@@ -21,6 +21,7 @@ export type Receipt = { record: ArenaRecord | SolarRecord | CodeRecord | DataRec
 export type SharedProof = { receipt: Receipt; token: string; at: number }
 
 export async function verifySignature(receipt: Receipt, publicKey: string) {
+  if (!globalThis.crypto?.subtle) throw new Error('Open this link over HTTPS or on localhost so this browser can verify the signature.')
   try {
     const decode = (value: string) => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
     const bytes = decode(publicKey)
@@ -28,6 +29,11 @@ export async function verifySignature(receipt: Receipt, publicKey: string) {
     const id = Array.from(keyDigest, (n) => n.toString(16).padStart(2, '0')).join('').slice(0, 20)
     if (id !== receipt.keyId) return false
     const key = await crypto.subtle.importKey('spki', bytes, { name: 'Ed25519' }, false, ['verify'])
-    return crypto.subtle.verify('Ed25519', key, decode(receipt.signature), new TextEncoder().encode(JSON.stringify(receipt.record)))
-  } catch { return false }
+    return await crypto.subtle.verify('Ed25519', key, decode(receipt.signature), new TextEncoder().encode(JSON.stringify(receipt.record)))
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'NotSupportedError') {
+      throw new Error('Open this link in a browser that supports Ed25519 signature verification.')
+    }
+    return false
+  }
 }

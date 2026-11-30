@@ -5,6 +5,7 @@ import { VoiceJD } from './VoiceJD'
 import { demoActive, FILM_JD, filmMoment } from '../aarav'
 import { verifyAudit } from '../audit'
 import { useDelivery } from '../../Chrome'
+import { newId } from '../../api'
 import { capableRequest, errorText, useLocal, type ProofItem } from '../../capable/client'
 import { routeParam } from '../../router'
 import { blueprint, compileRequirement, diffBlueprint, fullText, simulationMatch, type Requirement } from '../compiler'
@@ -220,7 +221,7 @@ export function Demand() {
     if (!label || !roleName) return
     const existing = os.reqs.find((req) => organizationName(req.org).toLowerCase() === label.toLowerCase())
     const previous = os.s.added.find((req) => req.orgId === existing?.orgId && req.cluster === cluster && req.role.toLowerCase() === roleName.toLowerCase())
-    const id = previous?.id ?? `r-${crypto.randomUUID()}`
+    const id = previous?.id ?? `r-${newId()}`
     setPublished('o-' + id)
     os.publish({ id, orgId: existing?.orgId ?? id, org: `${label} (DEMO)`, role: roleName, text, cluster, at: Date.now() })
   }

@@ -7,7 +7,8 @@ import summit from './summit.jpg'
 import summitCovered from './summit-covered.jpg'
 import { FIELDS, FIELD_IDS, LABELS, SOLAR_VERSION, gradeSolar, nextIntervention, observedProfile, readProfile, sampleObservations, solarVariant, voltage,
   type Confidence, type LabelId, type MentorTool, type Observations, type Prediction, type Profile, type SolarAnswer } from './solar'
-import { base64, capableRequest, errorText, newSeed, normalizedPhoto, rememberReceipt, useLocal } from './client'
+import { base64, capableRequest, errorText, newSeed, normalizedPhoto, useLocal } from './client'
+import { addReceipt } from '../os/store'
 import { Mentor } from './Mentor'
 import type { Receipt, SolarTicket } from './proof'
 
@@ -181,7 +182,7 @@ function SolarChallenge({ trial, onTrial, onRetry, onBack, busy: starting, notic
     setBusy(true); setMessage('')
     try {
       const receipt = await capableRequest<Receipt>('grade', { id: ticket.id, answer })
-      rememberReceipt(receipt); onTrial({ ...pending, receipt })
+      addReceipt({ receipt, token: null }); onTrial({ ...pending, receipt })
     }
     catch (error) { setMessage(`${errorText(error)} Your answer is available for retry.`) }
     finally { setBusy(false) }

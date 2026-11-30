@@ -82,9 +82,14 @@ try {
   await waitText('Lamp on')
   await button('Verify practical').click()
   await waitText(/Saved on this device/)
+  const gps = await desktop.newPage()
+  await gps.goto(`${address}#/gps?intent=switch`)
+  await gps.getByText(/You already have evidence for 0 capabilities/).waitFor()
   await desktop.setOffline(false)
   await button('Verify saved trace').click()
   await waitText(/Server replay passed/)
+  await gps.getByText(/You already have evidence for 2 capabilities/).waitFor()
+  await gps.close()
   log('reloads offline, measures, repairs, saves, reconnects and replays a seeded L4 trial')
 
   await page.getByRole('link', { name: 'Open Proof Passport' }).click()
@@ -97,7 +102,7 @@ try {
   await visitor.getByText(/Ed25519 signature verified/).waitFor()
   await button('Revoke link').click()
   await visitor.reload()
-  await visitor.getByText(/learner revoked/).waitFor()
+  await visitor.getByText(/learner withdrew this proof/).waitFor()
   await visitor.close()
   log('signed receipt, QR, verifier in a separate browser context and revocation')
 
@@ -113,7 +118,7 @@ try {
   await button('Check prediction').click()
   await waitText('FLUX · Contrast reel')
   await button('Compare 25°C and −10°C').click()
-  await waitText('Above limit')
+  await waitText('Above voltage limit')
   await button('Try a recall check').click()
   await button('Falls').click()
   await waitText(/retrieval attempt was saved/)
@@ -142,7 +147,9 @@ try {
   await waitText('Demonstrated in simulation')
   log('blocked covered field, confidence-driven FLUX repair, Kannada caption, solar transfer grade and role evidence')
 
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Teach' }).click()
+  // Teach is not a main tab: experienced workers enter through the homepage door
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn' }).click()
+  await page.getByRole('link', { name: /Turn the mistake you made on site/ }).click()
   await page.getByRole('navigation', { name: 'Teach' }).getByRole('link', { name: 'Lab fault notes' }).click()
   await page.getByRole('textbox', { name: 'What went wrong?' }).fill('A loose neutral opened the return path in a training fixture.')
   await page.getByRole('combobox', { name: 'Confirm the fault template' }).selectOption('neutral')
@@ -155,7 +162,7 @@ try {
   for (const [name, hash] of [['arena-mobile', 'capable'], ['forge-mobile', 'capable-forge']]) {
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
     await mobile.goto(`${address}#/${hash}`)
-    await mobile.locator('.c2-main h1').waitFor()
+    await mobile.locator('main h1').waitFor()
     if (hash === 'capable') await mobile.locator('.c2-scene-label').first().waitFor()
     assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     await mobile.screenshot({ path: resolve(output, `${name}.png`), fullPage: true })
