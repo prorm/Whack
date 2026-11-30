@@ -1,18 +1,16 @@
 import { createServer } from 'node:http'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname, extname, resolve, sep } from 'node:path'
 import { loadEnvFile } from 'node:process'
 import { DatabaseSync } from 'node:sqlite'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
-import { makeTask } from '../app/src/flux/assess.ts'
-import { makeRecord } from '../app/src/flux/passport.ts'
 import { createGemini, makeBudget } from './capable_gemini.mjs'
 import { createNarration, NarrationError } from './capable_narration.mjs'
 import { createVoice } from './capable_voice.mjs'
 import { capableUpgrade } from './capable_upgrade.mjs'
-import EV_BLUEPRINT from '../app/src/flux/blueprints/ev_charger.json' with { type: 'json' }
+import { quickChecks } from './capable_quickcheck.mjs'
 
 const root = resolve(import.meta.dirname, '../app/dist')
 try { loadEnvFile(resolve(import.meta.dirname, '../.env')) } catch (error) { if (error.code !== 'ENOENT') throw error }
@@ -30,9 +28,6 @@ db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA synchronous = FULL;
   PRAGMA busy_timeout = 5000;
-  CREATE TABLE IF NOT EXISTS proof_share (
-    token TEXT PRIMARY KEY, device TEXT NOT NULL, payload TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL
-  );
 `)
 const modelData = resolve(import.meta.dirname, '../app/.data/capable-gemini.sqlite')
 await mkdir(dirname(modelData), { recursive: true })
@@ -40,28 +35,10 @@ const modelDb = new DatabaseSync(modelData)
 modelDb.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;')
 const upgrade = capableUpgrade(db, createGemini({ budget: makeBudget(modelDb, Number(process.env.CAPABLE_GEMINI_BUDGET_USD ?? process.env.MAX_TEST_BUDGET_USD ?? 4.75)) }), createVoice(modelDb))
 const narrate = createNarration(modelDb)
+const quick = quickChecks(db)
 
-const id = (value) => typeof value === 'string' && /^[a-z0-9:_-]{1,120}$/i.test(value)
 const tokenPattern = /^Bearer ([a-f0-9-]{36})$/i
 const hash = (value) => createHash('sha256').update(value).digest()
-const addShare = db.prepare('INSERT INTO proof_share (token, device, payload, at) VALUES (?, ?, ?, ?)')
-const revokeShare = db.prepare('UPDATE proof_share SET revoked = 1 WHERE token = ? AND device = ?')
-const readShare = db.prepare('SELECT payload, revoked, at FROM proof_share WHERE token = ?')
-const ASSESSMENTS = new Set(['quick.series', 'wo.solar-string', 'wo.ev-load', 'quick.idempotency', 'quick.backoff'])
-/** Re-grade a learner's record from its seed and raw answers. The client's grade is never trusted. */
-function regrade(record) {
-  if (!record || typeof record !== 'object' || !ASSESSMENTS.has(record.assessmentId) || !id(record.id) ||
-      !Number.isSafeInteger(record.seed) || record.seed < 1 || !Number.isSafeInteger(record.at) ||
-      !record.response || typeof record.response !== 'object' || !['live', 'demo_seed'].includes(record.source)) return null
-  const response = {}
-  for (const [k, v] of Object.entries(record.response)) {
-    if (typeof v !== 'string' || v.length > 48 || !/^[a-z]{1,12}$/i.test(k)) return null
-    response[k] = v
-  }
-  const task = makeTask(record.assessmentId, record.seed, EV_BLUEPRINT)
-  if (task.version !== record.version) return null
-  return makeRecord(task, response, record.at, record.id, record.source)
-}
 function json(response, status, body) {
   const encoded = JSON.stringify(body)
   response.setHeader('Content-Length', Buffer.byteLength(encoded))
@@ -104,21 +81,11 @@ async function api(request, response, pathname) {
     return json(response, status, payload)
   }
 
-  if (pathname === '/api/proof/share') {
-    const server = regrade(body.record)
-    if (!server) return json(response, 400, { error: 'Invalid evidence record.' })
-    if (JSON.stringify(server.outcomes) !== JSON.stringify(body.record.outcomes)) {
-      return json(response, 422, { error: 'The grade on this record does not match a fresh grade of its answers.' })
-    }
-    const token = randomUUID()
-    addShare.run(token, device, JSON.stringify(server), Date.now())
-    return json(response, 200, { token, regraded: true })
-  }
-  if (pathname === '/api/proof/revoke') {
-    const { token: shareToken } = body
-    if (typeof shareToken !== 'string' || !/^[a-f0-9-]{36}$/.test(shareToken)) return json(response, 400, { error: 'Invalid link.' })
-    const result = revokeShare.run(shareToken, device)
-    return result.changes ? json(response, 200, { revoked: true }) : json(response, 404, { error: 'Only the learner who created a link can revoke it.' })
+  // FLUX quick-checks: issued, graded and shared only by the server (capable_quickcheck.mjs).
+  const proof = /^\/api\/proof\/(start|grade|share|revoke)$/.exec(pathname)
+  if (proof) {
+    const [status, payload] = await quick.handle(proof[1], device, body)
+    return json(response, status, payload)
   }
   return json(response, 404, { error: 'Endpoint not found.' })
 }
@@ -195,10 +162,8 @@ createServer(async (request, response) => {
     }
     const shared = /^\/api\/proof\/public\/([a-f0-9-]{36})$/.exec(pathname)
     if (shared && request.method === 'GET') {
-      const row = readShare.get(shared[1])
-      if (!row) return json(response, 404, { error: 'No record at this link.' })
-      if (row.revoked) return json(response, 410, { error: 'The learner revoked this link.' })
-      return json(response, 200, { record: JSON.parse(row.payload), regraded: true, at: row.at })
+      const [status, payload] = quick.public(shared[1])
+      return json(response, status, payload)
     }
     if (pathname.startsWith('/api/')) await api(request, response, pathname)
     else await file(request, response, pathname === '/verify' ? '/' : pathname)

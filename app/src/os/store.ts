@@ -126,8 +126,9 @@ export function useReceipts() {
 }
 
 const asLike = (i: ProofItem): ReceiptLike => {
-  const r = i.receipt.record as unknown as ReceiptLike & { variant?: string; report?: string }
-  return { kind: r.kind, passed: r.passed, at: r.at, variant: r.variant, report: r.report }
+  const r = i.receipt.record as unknown as ReceiptLike
+  // `awards` is the server's signed list; tests, root cause and isolation let older receipts be recomputed by the same rules.
+  return { kind: r.kind, passed: r.passed, at: r.at, variant: r.variant, report: r.report, awards: r.awards, tests: r.tests, rootCause: r.rootCause, isolationProven: r.isolationProven }
 }
 
 /** Every proof source, folded into one capability evidence map. */

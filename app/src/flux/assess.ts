@@ -259,3 +259,6 @@ export function outcomes(task: Task, g: Graded): Record<string, { pass: boolean;
 export function misconception(id: string) {
   return MISCONCEPTION_TEXT[id] ?? (MISCONCEPTIONS as Record<string, { title: string; repair: string }>)[id] ?? { title: id, repair: '' }
 }
+
+/** The part of a task a learner sees before answering a server-issued check: no seed, answer key or worked solution. */
+export type LearnerTask = Omit<Task, 'seed' | 'key' | 'working'>

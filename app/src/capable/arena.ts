@@ -160,3 +160,11 @@ export function validTrace(trace: unknown): trace is Action[] {
       TERMINALS.includes(action.a) && TERMINALS.includes(action.b) && action.a !== action.b
   })
 }
+
+/** What a learner can observe on the bench after a trace: no seed, and the faulty part only once they have diagnosed it. */
+export type ArenaView = { state: ArenaState; lit: boolean; lampWatts: number; diagnosed: Part | null }
+export function arenaView(seed: number, trace: Action[]): ArenaView {
+  const state = replayArena(seed, trace)
+  const { lit, lampWatts } = solveArena(seed, state)
+  return { state, lit, lampWatts, diagnosed: state.diagnosed && !state.fixed ? faultFor(seed) : null }
+}

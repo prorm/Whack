@@ -1,6 +1,6 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomInt, randomUUID, sign } from 'node:crypto'
-import { ARENA_VERSION, arenaPassed, faultFor, replayArena, validTrace } from '../app/src/capable/arena.ts'
-import { gradeSolar, readProfile, SOLAR_VERSION, validSolarAnswer } from '../app/src/capable/solar.ts'
+import { ARENA_VERSION, arenaPassed, arenaView, faultFor, replayArena, supplyFor, validTrace } from '../app/src/capable/arena.ts'
+import { gradeSolar, readProfile, SOLAR_VERSION, solarVariant, validSolarAnswer } from '../app/src/capable/solar.ts'
 import { GeminiError } from './capable_gemini.mjs'
 import { VoiceError } from './capable_voice.mjs'
 import { spawn } from 'node:child_process'
@@ -56,6 +56,8 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
     );
   `)
   if (!db.prepare('PRAGMA table_info(capable_trial)').all().some((c) => c.name === 'issued_at')) db.exec('ALTER TABLE capable_trial ADD COLUMN issued_at INTEGER')
+  // The server's own log of a verified Practical Arena trial: each action is appended as the learner takes it.
+  if (!db.prepare('PRAGMA table_info(capable_trial)').all().some((c) => c.name === 'progress')) db.exec('ALTER TABLE capable_trial ADD COLUMN progress TEXT')
   const selectKey = db.prepare('SELECT secret FROM capable_issuer WHERE id=1')
   if (!selectKey.get()) {
     const { privateKey } = generateKeyPairSync('ed25519')
@@ -73,6 +75,7 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
   const last = db.prepare('SELECT seed FROM capable_trial WHERE device=? AND kind=? AND (kind != \'aicode\' OR profile IS NULL) ORDER BY rowid DESC LIMIT 1')
   const recent = db.prepare('SELECT receipt,share,revoked FROM capable_trial WHERE device=? AND receipt IS NOT NULL ORDER BY rowid DESC LIMIT 40')
   const finish = db.prepare('UPDATE capable_trial SET receipt=? WHERE id=? AND receipt IS NULL')
+  const saveProgress = db.prepare('UPDATE capable_trial SET progress=? WHERE id=? AND receipt IS NULL')
   const share = db.prepare('UPDATE capable_trial SET share=?,shared_at=?,revoked=0 WHERE id=?')
   const newPublic = db.prepare('INSERT INTO capable_share(token,trial,at) VALUES (?,?,?)')
   const revoke = db.prepare('UPDATE capable_trial SET revoked=1 WHERE id=?')
@@ -148,11 +151,22 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
         if (kind === 'aicode') return [201, { id, seed: 0, version, ticket: aiCodeTicket(verifiedVariant(seed), seed), ...timing, ...(demoCase ? { demoCase } : {}) }]
         if (kind === 'aitrade') return [201, { id, seed: 0, version, ticket: aiTradeTicket(seed) }]
         if (kind === 'data') return [201, { id, seed: 0, version, variant: DATA_VERIFIED, rows: ledgerFor(DATA_VERIFIED, seed) }]
-        return [201, { id, seed, version, ...(profile ? { profile } : {}) }]
+        // Arena and Solar keep their seed on the server too. Arena measurements are answered step by step (online);
+        // Solar sends only the givens, so the work order can still be answered offline and submitted later.
+        if (kind === 'arena') return [201, { id, seed: 0, version, supply: supplyFor(seed) }]
+        return [201, { id, seed: 0, version, profile, variant: solarVariant(profile, seed) }]
       }
-      if (!['grade', 'share', 'revoke', 'viva'].includes(path)) return [404, { error: 'Capability route not found.' }]
+      if (!['grade', 'share', 'revoke', 'viva', 'arena-step'].includes(path)) return [404, { error: 'Capability route not found.' }]
       const row = typeof body.id === 'string' && UUID.test(body.id) ? own.get(body.id, device) : null
       if (!row) return [404, { error: 'This assessment ticket was not issued to this learner.' }]
+      if (path === 'arena-step') {
+        if (row.kind !== 'arena') return [400, { error: 'Only Practical Arena trials take bench actions.' }]
+        if (row.receipt) return [409, { error: 'This trial is already graded.' }]
+        const trace = [...JSON.parse(row.progress ?? '[]'), body.action]
+        if (!validTrace(trace)) return [400, { error: 'Invalid bench action, or the 80-action limit is reached.' }]
+        saveProgress.run(JSON.stringify(trace), row.id)
+        return [200, arenaView(row.seed, trace)]
+      }
       if (path === 'viva') {
         if (!VIVA_MODE[row.kind]) return [400, { error: 'This trial has no viva.' }]
         if (row.receipt) return [409, { error: 'The trial is already graded. The viva has to come before grading.' }]
@@ -204,10 +218,12 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now } = {}
       const timeUsedMs = TIMED.has(row.kind) && row.issued_at ? Math.max(0, at - row.issued_at) : null
       let record
       if (row.kind === 'arena') {
-        if (row.version !== ARENA_VERSION || !validTrace(body.trace)) return [400, { error: 'Invalid practical action trace.' }]
-        const state = replayArena(row.seed, body.trace)
-        record = { ...base, kind: 'arena', fault: faultFor(row.seed), passed: arenaPassed(state), digest: digest(body.trace),
-          violations: state.violations, isolationProven: state.isolationProven, guesses: state.guesses, tested: state.tested, trace: body.trace, readings: state.readings }
+        // Graded on the trace the server recorded action by action, never on a trace the client sends at the end.
+        const trace = JSON.parse(row.progress ?? '[]')
+        if (row.version !== ARENA_VERSION || !validTrace(trace)) return [400, { error: 'Take at least one bench action before submitting.' }]
+        const state = replayArena(row.seed, trace)
+        record = { ...base, kind: 'arena', fault: faultFor(row.seed), passed: arenaPassed(state), digest: digest(trace),
+          violations: state.violations, isolationProven: state.isolationProven, guesses: state.guesses, tested: state.tested, trace, readings: state.readings }
       } else if (row.kind === 'code') {
         if (row.version !== CODE_VERSION) return [409, { error: 'This incident was issued by an older version of CodeLab. Take a new unseen incident.' }]
         if (!validService(body.files)) return [400, { error: 'Submit the six service files (under 12,000 characters in total).' }]

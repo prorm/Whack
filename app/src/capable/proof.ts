@@ -1,11 +1,15 @@
 import type { Action, Measurement, Part } from './arena.ts'
-import type { Profile, SolarAnswer } from './solar.ts'
+import type { Profile, SolarAnswer, SolarVariant } from './solar.ts'
 import type { Summary } from '../os/codelab.ts'
 import type { VivaRecord } from '../os/viva.ts'
 
 export type TrialKind = 'solar' | 'arena' | 'code' | 'data' | 'aicode' | 'aitrade'
+/** Verified tickets carry seed 0: the seed stays on the server. Practice tickets have a local seed and no id. */
 export type Ticket = { id: string | null; seed: number; version: number }
-export type SolarTicket = Ticket & { profile: Profile }
+/** `supply`: the only part of a verified Arena case the learner is told up front. */
+export type ArenaTicket = Ticket & { supply?: number }
+/** `variant`: the givens of a verified Solar work order (temperature, inverter limit, proposal). */
+export type SolarTicket = Ticket & { profile: Profile; variant?: SolarVariant }
 /** `awards`: the capabilities the server's graders say this receipt demonstrates (signed). Absent on older receipts. */
 type Base = { id: string; seed: number; version: number; at: number; passed: boolean; digest: string; awards?: string[] }
 export type ArenaRecord = Base & { kind: 'arena'; fault: Part; readings: Measurement[]; isolationProven: boolean; violations: number; guesses: number; tested: boolean; trace: Action[] }

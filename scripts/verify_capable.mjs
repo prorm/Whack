@@ -4,8 +4,8 @@ import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { faultFor, PART_LABEL, TERMINAL_LABEL, TEST_POINTS } from '../app/src/capable/arena.ts'
-import { solarVariant, voltage } from '../app/src/capable/solar.ts'
+import { PARTS, PART_LABEL, TERMINAL_LABEL, TEST_POINTS } from '../app/src/capable/arena.ts'
+import { voltage } from '../app/src/capable/solar.ts'
 
 const output = resolve(import.meta.dirname, '../outputs/capable-qa')
 await mkdir(output, { recursive: true })
@@ -60,19 +60,43 @@ try {
   await page.waitForFunction((before) => document.querySelector('[data-point=fixture]')?.getAttribute('style') !== before, beforeOrbit)
   log('home entry, offline precache, 3D raycast and orbit controls')
 
-  const trial = await start('Start verified trial')
-  await waitText('Verified trial')
+  // Practice runs entirely on the device, so it works after an offline reload.
   await desktop.setOffline(true)
   await page.reload()
   await page.getByRole('heading', { name: 'Practical Arena' }).waitFor()
-  await button('Unscrew cover').click()
+  await button('Close cover').waitFor() // the practice case opened by clicking the 3D cover is restored after reload
   await button('Breaker ON').click()
   await from('fuse-in', 'neutral')
   assert.match(await page.locator('.c2-meter-screen').innerText(), /0\.0/)
+  await desktop.setOffline(false)
+
+  // A verified trial is simulated on the server: the seed never reaches the browser, so the fault has to be found
+  // with the meter, and every bench action needs a connection.
+  const trial = await start('Start verified trial')
+  assert.equal(trial.seed, 0)
+  assert.equal(typeof trial.supply, 'number')
+  await waitText('Verified trial')
+  await desktop.setOffline(true)
+  await button('Unscrew cover').click()
+  await waitText(/needs a connection for each bench action/)
+  await desktop.setOffline(false)
+  // Each bench action is a server round trip: wait for its answer before reading the meter.
+  const step = async (act) => {
+    const answered = page.waitForResponse((r) => r.url().endsWith('/api/capable/arena-step'))
+    await act()
+    assert.equal((await answered).status(), 200)
+  }
+  await step(() => button('Unscrew cover').click())
+  await step(() => button('Breaker ON').click())
+  await step(() => from('fuse-in', 'neutral'))
+  assert.match(await page.locator('.c2-meter-screen').innerText(), /0\.0/)
   await button('Resistance Ω').click()
-  const part = faultFor(trial.seed)
-  await from(...TEST_POINTS[part])
-  assert.match(await page.locator('.c2-meter-screen').innerText(), /OL/)
+  let part = null
+  for (const candidate of PARTS) {
+    await step(() => from(...TEST_POINTS[candidate]))
+    if (/OL/.test(await page.locator('.c2-meter-screen').innerText())) { part = candidate; break }
+  }
+  assert.ok(part, 'one part reads open circuit')
   await shot('arena-diagnosis')
   await button('Repair').click()
   await button(`Repair ${PART_LABEL[part].toLowerCase()}`).click()
@@ -80,17 +104,15 @@ try {
   await button('Breaker OFF').click()
   await button('Run load test').click()
   await waitText('Lamp on')
-  await button('Verify practical').click()
-  await waitText(/Saved on this device/)
   const gps = await desktop.newPage()
   await gps.goto(`${address}#/gps?intent=switch`)
   await gps.getByText(/You already have evidence for 0 capabilities/).waitFor()
-  await desktop.setOffline(false)
-  await button('Verify saved trace').click()
+  await button('Verify practical').click()
   await waitText(/Server replay passed/)
+  await gps.reload()
   await gps.getByText(/You already have evidence for 2 capabilities/).waitFor()
   await gps.close()
-  log('reloads offline, measures, repairs, saves, reconnects and replays a seeded L4 trial')
+  log('practice works offline; a verified trial is run by the server, diagnosed by measurement and replayed from its own log')
 
   await page.getByRole('link', { name: 'Open Proof Passport' }).click()
   await waitText(/Ed25519 signature verified/)
@@ -137,7 +159,8 @@ try {
   await waitText(/practice caption is available/)
   await shot('solar-repair')
   const solar = await start('Start verified work order')
-  const test = solarVariant(solar.profile, solar.seed)
+  assert.equal(solar.seed, 0)
+  const test = solar.variant
   const max = Math.floor(test.ceiling / voltage(solar.profile, 1, test.temp))
   await page.getByRole('spinbutton', { name: 'Maximum modules within the voltage limit' }).fill(String(max))
   await page.getByRole('combobox', { name: /A coworker proposes/ }).selectOption(test.proposed > max ? 'exceeds' : 'within')

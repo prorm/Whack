@@ -52,7 +52,7 @@ export interface EvidenceRecord {
   working: string[]
   at: number
   /** 'demo_seed' records were produced by the real grader from scripted answers by the demo seed. */
-  source: 'live' | 'demo_seed'
+  source: 'live' | 'demo_seed' | 'server' | 'practice'
   /** Free text kept for trainer review (projects). Part of the fingerprint; never graded by code or AI. */
   note?: string
   fingerprint: string

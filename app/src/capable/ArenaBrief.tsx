@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { arenaWorkOrder, isWorkOrderLanguage, WORK_ORDER_LANGUAGES, type WorkOrderLanguage } from './arenaWorkOrder'
+import { arenaWorkOrderFor, isWorkOrderLanguage, WORK_ORDER_LANGUAGES, type WorkOrderLanguage } from './arenaWorkOrder'
 
 function BriefAudio({ src, language }: { src: string; language: WorkOrderLanguage }) {
   const player = useRef<HTMLAudioElement>(null)
@@ -15,9 +15,9 @@ function BriefAudio({ src, language }: { src: string; language: WorkOrderLanguag
     aria-label={`Play or replay work order in ${WORK_ORDER_LANGUAGES[language].label}`} onError={() => setFailed(true)} />
 }
 
-export function ArenaBrief({ seed, version, trialId }: { seed: number; version: number; trialId: string }) {
+export function ArenaBrief({ voltage, version, trialId }: { voltage: number; version: number; trialId: string }) {
   const [language, setLanguage] = useState<WorkOrderLanguage>('en')
-  const order = arenaWorkOrder(seed, version, language)
+  const order = arenaWorkOrderFor(voltage, version, language)
   return <section className="cap-state c2-arena-brief" aria-labelledby="arena-brief-heading">
     <h2 id="arena-brief-heading">Work order</h2>
     <label className="c2-field">

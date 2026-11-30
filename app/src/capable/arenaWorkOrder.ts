@@ -11,8 +11,13 @@ export function isWorkOrderLanguage(value: string): value is WorkOrderLanguage {
 }
 
 export function arenaWorkOrder(seed: number, version: number, language: WorkOrderLanguage, manifest: Record<string, Clip> = clips) {
-  if (!Number.isSafeInteger(seed) || seed < 1 || seed > 0xffffffff || version !== authored.arenaVersion) return null
-  const voltage = supplyFor(seed)
+  if (!Number.isSafeInteger(seed) || seed < 1 || seed > 0xffffffff) return null
+  return arenaWorkOrderFor(supplyFor(seed), version, language, manifest)
+}
+
+/** The work order for a supply voltage. Verified trials only know the voltage: the seed stays on the server. */
+export function arenaWorkOrderFor(voltage: number, version: number, language: WorkOrderLanguage, manifest: Record<string, Clip> = clips) {
+  if (!Number.isSafeInteger(voltage) || voltage < 225 || voltage > 236 || version !== authored.arenaVersion) return null
   const transcript = WORK_ORDER_LANGUAGES[language].template.replace('{voltage}', String(voltage))
   const key = `v${version}/${language}/${voltage}`
   const clip = manifest[key]

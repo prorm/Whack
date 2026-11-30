@@ -22,7 +22,9 @@ export function passportAttemptDetails(record: EvidenceRecord, records: Evidence
     : !intact(record) ? 'Record was edited after grading. Retake the assessment.'
     : outcomes.every(({ practice }) => practice) ? 'Practice only'
     : outcomes.every(({ latest }) => latest) ? 'Current attempt for its skills' : 'Superseded by a newer attempt: no longer counts for matching'
-  return { status, obsolete, outcomes, canShare: outcomes.some(({ currentProof }) => currentProof) }
+  // Only a check the server issued and graded can become a public link; anything graded on this device is practice.
+  const serverGraded = record.source === 'server'
+  return { status, obsolete, outcomes, serverGraded, canShare: serverGraded && outcomes.some(({ currentProof }) => currentProof) }
 }
 
 export function demoTrainerReviewLabel(attempt: EvidenceRecord | undefined) {

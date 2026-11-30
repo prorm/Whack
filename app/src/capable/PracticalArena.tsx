@@ -3,14 +3,17 @@ import { useFlux } from '../flux/store'
 import { useDelivery } from '../Chrome'
 import { routeParam } from '../router'
 import { ARENA_VERSION, PARTS, PART_LABEL, TERMINALS, TERMINAL_LABEL, TRACE_LIMIT,
-  applyAction, arenaPassed, faultFor, replayArena, solveArena, type Action, type Measurement, type Mode, type Terminal } from './arena'
+  arenaPassed, arenaView, faultFor, freshArena, type Action, type ArenaView, type Measurement, type Mode, type Terminal } from './arena'
 import { capableRequest, errorText, newSeed, useLocal } from './client'
 import { addReceipt } from '../os/store'
-import type { Receipt, Ticket } from './proof'
+import type { ArenaTicket, Receipt } from './proof'
 import { ArenaBrief } from './ArenaBrief'
 
 const Workbench = lazy(() => import('./Workbench'))
-type Trial = { ticket: Ticket; trace: Action[]; receipt?: Receipt; submitted?: boolean }
+/** Practice runs the circuit on this device. A verified trial is simulated on the server: every bench action is sent,
+ * logged and answered there (`view`), so the fault never reaches the browser. */
+type Trial = { ticket: ArenaTicket; trace: Action[]; view?: ArenaView; receipt?: Receipt; submitted?: boolean }
+const BLANK: ArenaView = { state: freshArena(), lit: false, lampWatts: 0, diagnosed: null }
 const practice = (seed = newSeed()): Trial => ({ ticket: { id: null, seed, version: ARENA_VERSION }, trace: [] })
 const mediaValue = (m: Measurement | undefined) => !m ? '—' : m.result === 'blocked' ? 'LOCK' : m.value === null ? 'OL' : m.value.toFixed(m.mode === 'ac' ? 1 : 2)
 const meterUnit = (mode: Mode) => mode === 'ac' ? 'V AC' : 'Ω'
@@ -28,29 +31,40 @@ export function PracticalArena() {
   const [notice, setNotice] = useState('')
   const [arc, setArc] = useState(0)
   const seed = trial.ticket.seed
-  const state = useMemo(() => replayArena(seed, trial.trace), [seed, trial.trace])
-  const result = useMemo(() => solveArena(seed, state), [seed, state])
+  const verifiedTrial = Boolean(trial.ticket.id)
+  // Trials issued before seeds stayed on the server cannot be graded any more.
+  const legacy = verifiedTrial && seed !== 0
+  const view = useMemo(() => verifiedTrial ? trial.view ?? BLANK : arenaView(seed, trial.trace), [verifiedTrial, trial.view, seed, trial.trace])
+  const { state, diagnosed } = view
+  const result = { lit: view.lit, lampWatts: view.lampWatts }
   const last = state.readings.at(-1)
-  const diagnosed = state.diagnosed && !state.fixed ? faultFor(seed) : null
-  const locked = busy || Boolean(trial.receipt || trial.submitted) || trial.trace.length >= TRACE_LIMIT
+  const locked = busy || legacy || Boolean(trial.receipt || trial.submitted) || trial.trace.length >= TRACE_LIMIT
   useEffect(() => { if (arc > 0) { const id = window.setTimeout(() => setArc(0), 320); return () => window.clearTimeout(id) } }, [arc])
 
-  function act(action: Action) {
+  async function act(action: Action) {
     if (locked) return
-    const next = applyAction(seed, state, action)
+    let nextView: ArenaView
+    if (verifiedTrial) {
+      if (!online) { setNotice('A verified trial needs a connection for each bench action: the server runs the circuit. Practice cases work offline.'); return }
+      setBusy(true); setNotice('')
+      try { nextView = await capableRequest<ArenaView>('arena-step', { id: trial.ticket.id, action }) }
+      catch (error) { setNotice(`${errorText(error)} The action was not recorded.`); return }
+      finally { setBusy(false) }
+    } else nextView = arenaView(seed, [...trial.trace, action])
+    const next = nextView.state
     if (next.violations > state.violations) {
       flux.grade('safety', false)
       flux.placeBet({ episode: 'arena-isolation', choice: action.kind, confidence: 1, correct: false, at: Date.now() })
       if (action.kind === 'repair' && state.breaker) setArc((n) => n + 1)
     }
     if (action.kind !== 'probe') setSelected(null)
-    setTrial({ ...trial, trace: [...trial.trace, action] })
+    setTrial({ ...trial, trace: [...trial.trace, action], ...(verifiedTrial ? { view: nextView } : {}) })
   }
 
   function tap(terminal: Terminal) {
     if (locked || !state.cover || tool !== 'meter') return
     if (!selected || selected === terminal) { setSelected(selected === terminal ? null : terminal); return }
-    act({ kind: 'probe', mode, a: selected, b: terminal })
+    void act({ kind: 'probe', mode, a: selected, b: terminal })
     setSelected(null)
   }
 
@@ -60,7 +74,7 @@ export function PracticalArena() {
 
   async function verified() {
     setBusy(true); setNotice('')
-    try { reset({ ticket: await capableRequest<Ticket>('start', { kind: 'arena' }), trace: [] }) }
+    try { reset({ ticket: await capableRequest<ArenaTicket>('start', { kind: 'arena' }), trace: [], view: BLANK }) }
     catch (error) { setNotice(errorText(error) + ' The practice case is still available.') }
     finally { setBusy(false) }
   }
@@ -72,7 +86,7 @@ export function PracticalArena() {
     if (!online) { setNotice('Saved on this device. Reconnect to verify the trace.'); return }
     setBusy(true); setNotice('')
     try {
-      const receipt = await capableRequest<Receipt>('grade', { id: trial.ticket.id, trace: trial.trace })
+      const receipt = await capableRequest<Receipt>('grade', { id: trial.ticket.id })
       addReceipt({ receipt, token: null }); setTrial({ ...pending, receipt })
     }
     catch (error) { setNotice(`${errorText(error)} Your trace is saved for retry.`) }
@@ -86,14 +100,15 @@ export function PracticalArena() {
   }
 
   const ready = arenaPassed(state)
-  const repair = (part: typeof PARTS[number]) => act({ kind: 'repair', part })
+  const repair = (part: typeof PARTS[number]) => void act({ kind: 'repair', part })
   const setMeter = (value: Mode) => { setMode(value); setSelected(null) }
   return <>
     <div className="c2-intro">
       <div><h1>Practical Arena</h1><p>Find the fault in a dark lamp circuit. Diagnose it with the multimeter, prove isolation, and test your repair under load.</p></div>
       <div className="c2-actions"><button className="c2-secondary" disabled={busy} onClick={newPractice}>New practice case</button><button className="c2-primary" disabled={busy || !online} onClick={() => void verified()}>{busy && !trial.submitted ? 'Opening…' : 'Start verified trial'}</button></div>
     </div>
-    {trial.ticket.id && <ArenaBrief seed={seed} version={trial.ticket.version} trialId={trial.ticket.id} />}
+    {trial.ticket.id && trial.ticket.supply && <ArenaBrief voltage={trial.ticket.supply} version={trial.ticket.version} trialId={trial.ticket.id} />}
+    {legacy && <p className="c2-notice" role="status">This verified trial was issued by an older version that sent its case to the browser. Start a new verified trial.</p>}
     <div className="c2-work-grid">
       <section className="c2-work" aria-label="3D lamp circuit workbench">
         <div className="c2-viewport">
@@ -102,16 +117,16 @@ export function PracticalArena() {
           <Suspense fallback={<p className="c2-viewport-fallback">Loading the workbench…</p>}>
             <Workbench state={state} watts={result.lampWatts} selected={selected} tool={tool} mode={mode} reading={last}
               probesAttached={trial.trace.at(-1)?.kind === 'probe'} diagnosed={diagnosed} locked={locked} onMode={setMeter}
-              onTerminal={tap} onCover={() => act({ kind: 'cover' })} onBreaker={() => act({ kind: 'breaker' })}
-              onSwitch={() => act({ kind: 'switch' })} onRepair={repair} />
+              onTerminal={tap} onCover={() => void act({ kind: 'cover' })} onBreaker={() => void act({ kind: 'breaker' })}
+              onSwitch={() => void act({ kind: 'switch' })} onRepair={repair} />
           </Suspense>
           <p className="c2-orbit">Drag to look around</p>
         </div>
         <div className="c2-tool-tray" aria-label="Workbench controls">
-          <button disabled={locked} onClick={() => act({ kind: 'cover' })}>{state.cover ? 'Close cover' : 'Unscrew cover'}</button>
-          <button disabled={locked} onClick={() => act({ kind: 'breaker' })}>Breaker <b>{state.breaker ? 'ON' : 'OFF'}</b></button>
-          <button disabled={locked} onClick={() => act({ kind: 'switch' })}>Wall switch <b>{state.switchOn ? 'ON' : 'OFF'}</b></button>
-          <button disabled={locked} onClick={() => act({ kind: 'test' })}>Run load test</button>
+          <button disabled={locked} onClick={() => void act({ kind: 'cover' })}>{state.cover ? 'Close cover' : 'Unscrew cover'}</button>
+          <button disabled={locked} onClick={() => void act({ kind: 'breaker' })}>Breaker <b>{state.breaker ? 'ON' : 'OFF'}</b></button>
+          <button disabled={locked} onClick={() => void act({ kind: 'switch' })}>Wall switch <b>{state.switchOn ? 'ON' : 'OFF'}</b></button>
+          <button disabled={locked} onClick={() => void act({ kind: 'test' })}>Run load test</button>
         </div>
       </section>
       <section className="c2-tools" aria-label="Tools and measurements">
@@ -132,7 +147,7 @@ export function PracticalArena() {
         </> : <>
           <p className="c2-small">Use a resistance reading to diagnose the part. The isolation gate checks the breaker and voltage measurement before repair.</p>
           <div className="c2-terminal-grid">{PARTS.map((part) => <button key={part} disabled={locked || !state.cover} onClick={() => repair(part)}>Repair {PART_LABEL[part].toLowerCase()}</button>)}</div>
-          {!trial.ticket.id && <button disabled={locked || !state.cover} onClick={() => act({ kind: 'bridge' })}>{state.bridged ? 'Remove simulated short' : 'Try a simulated short'}</button>}
+          {!trial.ticket.id && <button disabled={locked || !state.cover} onClick={() => void act({ kind: 'bridge' })}>{state.bridged ? 'Remove simulated short' : 'Try a simulated short'}</button>}
         </>}
       </section>
     </div>

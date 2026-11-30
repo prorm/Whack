@@ -69,7 +69,7 @@ export function Forge() {
   }
   useEffect(() => { window.scrollTo(0, 0) }, [stage])
 
-  if (stage === 'challenge' && trial) return <SolarChallenge key={trial.ticket.seed} trial={trial} onTrial={setTrial} onRetry={() => void challenge(Boolean(trial.ticket.id && online))} onBack={() => setStage(profile ? 'lab' : 'source')} busy={busy} notice={message} />
+  if (stage === 'challenge' && trial) return <SolarChallenge key={trial.ticket.id ?? trial.ticket.seed} trial={trial} onTrial={setTrial} onRetry={() => void challenge(Boolean(trial.ticket.id && online))} onBack={() => setStage(profile ? 'lab' : 'source')} busy={busy} notice={message} />
   if (stage === 'lab' && profile) return <>
     <div className="c2-intro"><div><h1>Cold-morning solar lab</h1><p>Keep the number of modules fixed. See how changing cell temperature moves string voltage against the inverter limit.</p></div><button className="c2-secondary" onClick={() => setStage('source')}>Back to Lens</button></div>
     <SolarLab profile={profile} />
@@ -167,8 +167,11 @@ function SolarChallenge({ trial, onTrial, onRetry, onBack, busy: starting, notic
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const { ticket, receipt } = trial
-  const test = solarVariant(ticket.profile, ticket.seed)
-  const grade = trial.answer ? gradeSolar(ticket.profile, ticket.seed, trial.answer) : null
+  // A verified ticket carries only its givens; its grade comes from the server's signed receipt. Practice grades locally.
+  const test = ticket.variant ?? solarVariant(ticket.profile, ticket.seed)
+  const signed = receipt?.record.kind === 'solar' ? receipt.record : null
+  const grade = signed ? { passed: signed.passed, panelCount: signed.panelCount, decision: signed.decision }
+    : trial.answer && !ticket.id ? gradeSolar(ticket.profile, ticket.seed, trial.answer) : null
   const value = Number(count)
   const available = !!proposal && Number.isSafeInteger(value) && value >= 1 && value <= 120
 

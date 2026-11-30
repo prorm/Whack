@@ -34,10 +34,16 @@ export const allJobs = (s: PassportState) => [...s.jobs, ...SEED_JOBS]
 
 export function usePassport() {
   const s = useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => state)
-  /** Grade + seal + store. Returns the record. */
-  const submit = useCallback((task: Task, response: Record<string, string>, note?: string) => {
-    const r = makeRecord(task, response, Date.now(), uid('att'), 'live', note)
+  /** Grade + seal + store on this device. Device-graded records are practice: only server-graded checks can be shared. */
+  const submit = useCallback((task: Task, response: Record<string, string>, note?: string, source: EvidenceRecord['source'] = 'live') => {
+    const r = makeRecord(task, response, Date.now(), uid('att'), source, note)
     set({ ...state, records: [...state.records, r] })
+    return r
+  }, [])
+  /** Keep a record the server issued and graded (its id is the server ticket). */
+  const addServerRecord = useCallback((r: EvidenceRecord) => {
+    if (r.source !== 'server') throw new Error('Only server-graded records are added here.')
+    set({ ...state, records: [...state.records.filter((x) => x.id !== r.id), r] })
     return r
   }, [])
   const review = useCallback((recordId: string, v: Omit<Review, 'attemptId' | 'fingerprint'>) => {
@@ -59,7 +65,7 @@ export function usePassport() {
   const invite = useCallback((i: Omit<Invite, 'id' | 'at' | 'status'>) => set({ ...state, invites: [...state.invites.filter((x) => !(x.jobId === i.jobId && x.candidateId === i.candidateId)), { ...i, id: uid('inv'), at: Date.now(), status: 'sent' }] }), [])
   const answerInvite = useCallback((id: string, status: Invite['status']) => set({ ...state, invites: state.invites.map((x) => x.id === id ? { ...x, status } : x) }), [])
   const reset = useCallback(() => set(blank()), [])
-  return { s, submit, review, share, unshare, setGoal, addJob, toggleShortlist, invite, answerInvite, reset }
+  return { s, submit, addServerRecord, review, share, unshare, setGoal, addJob, toggleShortlist, invite, answerInvite, reset }
 }
 
 // ---------------------------------------------------------------- demo seed (reproducible)

@@ -6,7 +6,7 @@ import { Chrome, useDelivery } from '../Chrome'
 import { request } from '../api'
 import { routeParam, type Route } from '../router'
 import { CONCEPT_NAMES } from '../flux/Episode'
-import { misconception } from '../flux/assess'
+import { misconception, type LearnerTask } from '../flux/assess'
 import { CHECKLIST, LEVELS, intact, latestFor, levelOf, statusOf, visibleTo, type CheckId, type EvidenceRecord, type Level } from '../flux/passport'
 import { allJobs, resetPassport, seedDemo, taskFor, usePassport } from '../flux/passportStore'
 import { COMPETENCIES, SEED_JOBS, byId, matchJob, needsSupervision, type CompetencyId, type Job, type Match } from '../flux/skills'
@@ -217,30 +217,57 @@ export function SpAssess() {
   const comp = byId(cid)
   const a = comp.assessment
   const demoVariant = cid === 'solar.cold-max' && routeParam('demo') === 'work-order'
+  const { online } = useDelivery()
   const [seed, setSeed] = useState(() => demoVariant ? 8301 : 1 + Math.floor(Math.random() * 999_999))
   const [fixedVariant, setFixedVariant] = useState(demoVariant)
-  const task = useMemo(() => a ? taskFor(a.id, seed) : null, [a, seed])
+  // Online, the server issues the check (seed and answer key stay there) and grades it once. Offline, or for the fixed
+  // demo variant, the task is generated and graded on this device as practice, which can never be shared as proof.
+  const [issued, setIssued] = useState<{ ticket: string; task: LearnerTask } | null>(null)
+  const [issueError, setIssueError] = useState('')
+  const [round, setRound] = useState(0)
+  const server = online && !fixedVariant
+  useEffect(() => {
+    if (!a || !server) return
+    let live = true
+    request<{ ticket: string; task: LearnerTask }>('/api/proof/start', { assessmentId: a.id })
+      .then((next) => { if (live) { setIssued(next); setIssueError('') } })
+      .catch((error: Error) => { if (live) setIssueError(error.message) })
+    return () => { live = false }
+  }, [a, server, round])
+  const practiceTask = useMemo(() => a ? taskFor(a.id, seed) : null, [a, seed])
+  const task = server ? issued?.task ?? null : practiceTask
   const [ans, setAns] = useState<Record<string, string>>({})
   const [rec, setRec] = useState<EvidenceRecord | null>(null)
-  if (!a || !task) return <Shell tab="jobs"><h1 className="sp-h1">{comp.title}</h1><p className="sp-warn">{comp.inPerson}</p></Shell>
-  const submit = (e: FormEvent) => { e.preventDefault(); setRec(pp.submit(task, ans)) }
+  const [grading, setGrading] = useState(false)
+  if (!a) return <Shell tab="jobs"><h1 className="sp-h1">{comp.title}</h1><p className="sp-warn">{comp.inPerson}</p></Shell>
+  if (!task) return <Shell tab="jobs"><h1 className="sp-h1">{comp.title}</h1><p role="status">{issueError ? `${issueError} Reconnect to take the server check.` : 'Issuing an unseen check…'}</p></Shell>
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!server || !issued) { setRec(pp.submit(practiceTask!, ans, undefined, 'practice')); return }
+    setGrading(true)
+    try { setRec(pp.addServerRecord((await request<{ record: EvidenceRecord }>('/api/proof/grade', { ticket: issued.ticket, response: ans })).record)) }
+    catch (error) { setIssueError((error as Error).message) }
+    finally { setGrading(false) }
+  }
   const longLog = task.givens.length > 4
   const covered = Object.keys(rec?.outcomes ?? {}) as CompetencyId[]
   return <Shell tab="jobs">
     {back ? <a className="sp-back" href={href('flux-reels', { goal: back })}>← Back to my feed</a> : <a className="sp-back" href={href('sp-passport')}>← Back to Proof Passport</a>}
     <p className="fx-kicker">Proof check · {a.label} · v{a.version}</p>
     <h1 className="sp-h1">{comp.title}</h1>
-    <p className="fx-sub">{fixedVariant ? 'Fixed demo variant' : 'A fresh task'} generated from seed {seed}. The grader checks your answers against the rules of the task.</p>
+    <p className="fx-sub">{server ? 'A fresh task issued by the server. Its seed and answer key stay on the server, and it is graded there once.'
+      : `${fixedVariant ? 'Fixed demo variant' : 'Offline practice'} generated on this device from seed ${seed}. Practice is never shared as proof.`}</p>
     <div className="fx-ticket">
       <header><b>{task.label}</b><span>DEMO task</span></header>
       <p className="sp-story">{task.story}</p>
       {longLog ? <ol className="sp-log">{task.givens.map((g) => <li key={g.label}><code>{g.value}</code></li>)}</ol>
         : <dl>{task.givens.map((g) => <Fragment key={g.label}><dt>{g.label}</dt><dd>{g.value}</dd></Fragment>)}</dl>}
     </div>
-    <form onSubmit={submit}>
+    <form onSubmit={(e) => void submit(e)}>
       <div className="fx-inputs">{task.asks.map((q) => <label key={q.id}>{q.label} ({q.unit})
         <input inputMode="decimal" value={ans[q.id] ?? ''} disabled={!!rec} onChange={(e) => setAns({ ...ans, [q.id]: e.target.value })} aria-describedby={rec ? `fb-${q.id}` : undefined} /></label>)}</div>
-      {!rec && <button className="fx-cta in sp-wide" disabled={task.asks.some((q) => !ans[q.id]?.trim())}>Submit for grading</button>}
+      {!rec && <button className="fx-cta in sp-wide" disabled={grading || task.asks.some((q) => !ans[q.id]?.trim())}>{grading ? 'Grading on the server…' : 'Submit for grading'}</button>}
+      {issueError && issued && <p className="fx-mis" role="alert">{issueError}</p>}
     </form>
     {rec && <section className={`fx-result ${Object.values(rec.outcomes).every((o) => o?.pass) ? 'ok' : 'bad'}`} role="status">
       {task.asks.map((q) => <p key={q.id} id={`fb-${q.id}`}><b>{q.label}: {rec.perAsk[q.id] ? '✓' : `✗ → ${rec.key[q.id]}`}</b></p>)}
@@ -255,7 +282,7 @@ export function SpAssess() {
           : <a className="fx-btn ghost" href={href('flux-reels', { goal: back })}>Practise with repair reels</a>)}
         <button className="fx-btn ghost" onClick={() => {
           const nextSeed = (seed + Math.floor(Math.random() * 999_998)) % 999_999 + 1
-          setSeed(nextSeed); setFixedVariant(false); setAns({}); setRec(null)
+          setSeed(nextSeed); setFixedVariant(false); setAns({}); setRec(null); setIssued(null); setRound((n) => n + 1)
         }}>New unseen task</button>
       </div>
     </section>}
@@ -418,12 +445,12 @@ function AttemptSharing({ record, canShare }: { record: EvidenceRecord; canShare
     })}</ul>}
     {!activePublic && <button className="fx-cta in" disabled={busy || !online || !canShare} onClick={() => void change(async () => {
       if (!online || !canShare) throw new Error('Sharing is unavailable for this attempt.')
-      const token = await confirmShare(() => request('/api/proof/share', { record }), true)
+      const token = await confirmShare(() => request('/api/proof/share', { ticket: record.id }), true)
       pp.share('public-link', [record.id], token)
       return 'Share link created.'
     })}>Create share link</button>}
     {!online && <p>Reconnect to create or revoke a public link.</p>}
-    {online && !activePublic && !canShare && <p>A public link requires a current, passing unseen assessment.</p>}
+    {online && !activePublic && !canShare && <p>{record.source === 'server' ? 'A public link requires a current, passing unseen assessment.' : 'This attempt was graded on this device, so it is practice. Take the server-issued check to create a shareable link.'}</p>}
     <p role="status">{status}</p>
     {error && <p className="fx-mis" role="alert">{error}</p>}
   </section>

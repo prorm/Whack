@@ -133,21 +133,35 @@ test('counterfactual has two independently graded checks and both decision outco
 test('server binds a trial to its device and signs only what it replayed', async () => {
   const db = new DatabaseSync(':memory:')
   const api = capableUpgrade(db, {})
+  const seedOf = (id) => db.prepare('SELECT seed FROM capable_trial WHERE id=?').get(id).seed
   const [, ticket] = await api.handle('start', 'learner', { kind: 'arena' })
   const [, next] = await api.handle('start', 'learner', { kind: 'arena' })
-  assert.notEqual(faultFor(ticket.seed), faultFor(next.seed))
-  const trace = clearTrace(faultFor(ticket.seed))
-  assert.equal((await api.handle('grade', 'other', { id: ticket.id, trace }))[0], 404)
-  assert.equal((await api.handle('grade', 'learner', { id: ticket.id, trace: [{ kind: 'cover', passes: true }] }))[0], 400)
-  const [, receipt] = await api.handle('grade', 'learner', { id: ticket.id, trace, passed: false, seed: 5 })
-  assert.equal(receipt.record.passed, true)
+  assert.equal(ticket.seed, 0, 'the seed (and so the fault) never leaves the server')
+  assert.equal(ticket.supply, supplyFor(seedOf(ticket.id)))
+  assert.notEqual(faultFor(seedOf(ticket.id)), faultFor(seedOf(next.id)))
+  const trace = clearTrace(faultFor(seedOf(ticket.id)))
+  assert.equal((await api.handle('arena-step', 'other', { id: ticket.id, action: trace[0] }))[0], 404)
+  assert.equal((await api.handle('arena-step', 'learner', { id: ticket.id, action: { kind: 'cover', passes: true } }))[0], 400)
+  let view
+  for (const action of trace) {
+    const [status, body] = await api.handle('arena-step', 'learner', { id: ticket.id, action })
+    assert.equal(status, 200)
+    view = body
+  }
+  assert.equal(view.lit, true)
+  assert.equal(view.state.fixed, true)
+  const [, receipt] = await api.handle('grade', 'learner', { id: ticket.id, trace: [{ kind: 'cover' }], passed: false, seed: 5 })
+  assert.equal(receipt.record.passed, true, 'the server grades the trace it recorded step by step, not one the client sends at the end')
   assert.deepEqual(receipt.record.trace, trace)
+  assert.deepEqual(receipt.record.awards, ['safe-isolation', 'fault-diagnosis'])
+  assert.equal((await api.handle('arena-step', 'learner', { id: ticket.id, action: { kind: 'cover' } }))[0], 409)
   const [, key] = api.public('/api/capable/key')
   assert.equal(await verifySignature(receipt, key.publicKey), true)
   assert.equal(await verifySignature({ ...receipt, record: { ...receipt.record, passed: false } }, key.publicKey), false)
   const [, retry] = await api.handle('grade', 'learner', { id: ticket.id, trace: [{ kind: 'cover' }] })
   assert.deepEqual(retry, receipt)
-  const [, failed] = await api.handle('grade', 'learner', { id: next.id, trace: [{ kind: 'cover' }] })
+  await api.handle('arena-step', 'learner', { id: next.id, action: { kind: 'cover' } })
+  const [, failed] = await api.handle('grade', 'learner', { id: next.id })
   assert.equal(failed.record.passed, false)
   assert.equal(failed.record.isolationProven, false)
   assert.equal((await api.handle('share', 'learner', { id: next.id }))[0], 409)
@@ -158,6 +172,19 @@ test('server binds a trial to its device and signs only what it replayed', async
   assert.notEqual(second.token, first.token)
   assert.equal(api.public(`/api/capable/public/${first.token}`)[0], 410)
   assert.equal(api.public(`/api/capable/public/${second.token}`)[0], 200)
+  db.close()
+})
+
+test('no trial is issued with its seed: hidden state stays on the server for every lab', async () => {
+  const db = new DatabaseSync(':memory:')
+  const api = capableUpgrade(db, {})
+  for (const kind of ['arena', 'code', 'data', 'aicode', 'aitrade']) {
+    const [status, ticket] = await api.handle('start', 'learner', { kind })
+    assert.equal(status, 201)
+    assert.equal(ticket.seed, 0, kind)
+  }
+  const [, solar] = await api.handle('start', 'learner', { kind: 'solar', profile: ridge })
+  assert.equal(solar.seed, 0)
   db.close()
 })
 
@@ -210,7 +237,10 @@ test('server grades solar against the issued profile and returns the same receip
   const api = capableUpgrade(db, {})
   assert.equal((await api.handle('start', 'learner', { kind: 'solar', profile: { moduleVoc: 49 } }))[0], 400)
   const [, ticket] = await api.handle('start', 'learner', { kind: 'solar', profile: ridge })
-  const task = solarVariant(ridge, ticket.seed)
+  // The learner answers from the givens alone (works offline); the seed stays on the server.
+  const task = ticket.variant
+  const seed = db.prepare('SELECT seed FROM capable_trial WHERE id=?').get(ticket.id).seed
+  assert.deepEqual(task, solarVariant(ridge, seed))
   const max = Math.floor(task.ceiling / voltage(ridge, 1, task.temp))
   const answer = { panels: max, proposal: task.proposed > max ? 'exceeds' : 'within' }
   const [, receipt] = await api.handle('grade', 'learner', { id: ticket.id, profile: { ...ridge, moduleVoc: 80 }, answer })
