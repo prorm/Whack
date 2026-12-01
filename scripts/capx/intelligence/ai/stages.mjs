@@ -11,6 +11,16 @@ const URLISH = /https?:\/\/|www\.|javascript:/i
 const NEGATION = /\b(?:not (?:required|needed|necessary)|no need|don't need|do not need|without|optional|nice to have|not a must)\b/i
 const MISCONCEPTION = /^mc\.[a-z0-9-]{2,50}$/
 
+/** Approved blueprints and every capability they require. A blueprint can appear in several catalog entries. */
+function approvedBlueprints(assessments) {
+  const map = new Map()
+  for (const item of assessments.filter((entry) => entry.status === 'approved')) {
+    const set = map.get(item.blueprintId) ?? new Set()
+    for (const test of item.tests) if (test.required) set.add(test.capabilityId)
+    map.set(item.blueprintId, set)
+  }
+  return map
+}
 const sha = (value) => createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex')
 const unitsOf = (course) => course.modules.flatMap((module) => module.units)
 function textIssues(value, where) {
@@ -56,8 +66,7 @@ const A2 = {
       roleTitle: role.title,
       units: unitsOf(course).map((unit) => ({ unitId: unit.id, title: unit.title, capabilityIds: unit.capabilityIds, prerequisiteIds: unit.prerequisiteIds ?? [],
         currentObjectives: unit.objectives, validation: unit.validation })),
-      approvedAssessments: assessments.filter((item) => item.status === 'approved').map((item) => ({ blueprintId: item.blueprintId,
-        capabilityIds: item.tests.filter((test) => test.required).map((test) => test.capabilityId) })),
+      approvedAssessments: [...approvedBlueprints(assessments)].map(([blueprintId, ids]) => ({ blueprintId, capabilityIds: [...ids].sort() })),
       allowedVerbs: MEASURABLE_VERBS,
     }
   },
@@ -65,8 +74,7 @@ const A2 = {
     const errors = []
     const units = new Map(unitsOf(course).map((unit) => [unit.id, unit]))
     const seen = new Set()
-    const approved = new Map(assessments.filter((item) => item.status === 'approved').map((item) => [item.blueprintId,
-      new Set(item.tests.filter((test) => test.required).map((test) => test.capabilityId))]))
+    const approved = approvedBlueprints(assessments)
     for (const [index, proposal] of output.units.entries()) {
       const where = `units[${index}]`
       const unit = units.get(proposal.unitId)

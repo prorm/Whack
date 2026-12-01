@@ -174,6 +174,18 @@ test('fixture mode runs every stage through the same parse and validation path a
   assert.equal(a9.semantic.spec.facts.wait.lastDelay, '8 s')
 })
 
+test('A2 evidence links accept a blueprint that several catalog entries share', async () => {
+  const { getAssessmentCatalog } = await import('../../../scripts/capx/platform/registry.mjs')
+  const catalog = getAssessmentCatalog()
+  assert.ok(catalog.filter((item) => item.blueprintId === 'test.pay-101').length > 1, 'the platform catalog repeats test.pay-101')
+  const { course } = buildCourse({ role: { ...paylane, requirements: compiled.requirements }, capabilities, assessments: catalog, version: 1, courseId: 'course-pay-101' })
+  const client = createAiClient({ store: createMemoryAiStore(), config: loadAiConfig({ CAPX_AI_MODE: 'fixture' }, { now }) })
+  const result = await client.invoke({ stage: 'A2', context: { role: paylane, course, assessments: catalog } })
+  assert.equal(result.status, 'succeeded', JSON.stringify(result.errors))
+  const unit = result.output.units.find((item) => item.unitId.endsWith('payments-idempotency'))
+  assert.match(unit.objectives[0].evidence, /^assessment:test\.pay-/)
+})
+
 test('malformed, inventive, injected and overclaiming outputs are repaired once, then rejected', async () => {
   const base = { sourceText: compiled.sourceText, capabilities, compiledCapabilityIds: compiled.capabilityIds }
   const store = createMemoryAiStore()
@@ -270,7 +282,10 @@ test('the orchestrator runs durable AI stages in fixture mode, attaches proposal
 
   const analysis = await post(rolePath + '/ai-analysis', employer, { expectedVersion: 1 })
   assert.equal(analysis.data.mode, 'fixture', JSON.stringify(analysis))
-  assert.ok(analysis.data.accepted.length > 0 && analysis.data.accepted.every((item) => item.status === 'pending_employer_confirmation'))
+  assert.ok(analysis.data.workUnits.length > 0 && analysis.data.workUnits.every((item) => item.status === 'pending_employer_confirmation'))
+  assert.ok(analysis.data.proposals.length > 0, 'validated mappings become selectable proposals')
+  const stored = (await db.query("SELECT compilation->'semanticProposals' AS p FROM capx_intel.role_versions WHERE role_id='role-paylane-backend' AND version=1")).rows[0].p
+  assert.ok(stored.every((item) => item.status === 'pending_review' && item.provenance === 'semantic_proposal'))
   assert.equal((await get('/employer/roles/role-paylane-backend', employer)).data.status, 'draft', 'analysis never confirms anything')
 
   await post(rolePath + '/confirm', employer, { expectedVersion: 1, comment: 'Synthetic confirmation.' })

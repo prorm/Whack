@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { newId } from '../../api'
 import type { Api } from '../platform/contract'
 import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, stamp, useAction, useRemote } from './shared'
 
+const RevisionReels = lazy(() => import('./Motion').then((module) => ({ default: module.RevisionReels })))
+
 interface Card { id: string; title: string; question: string; options: string[]; expectedVersion: number; dueAt: string }
 interface Settings { desiredRetention: number; dailyLimit: number }
-interface Queue { items: Card[]; settings: Settings; reviewedToday: number; workload: { date: string; count: number }[]; algorithm: string }
+interface Queue { items: Card[]; settings: Settings; reviewedToday: number; workload: { date: string; count: number }[]; algorithm: string; learnedConcepts?: string[] }
 interface Feedback { correct: boolean; dueAt: string; explanation: string }
 const ratings = ['Again', 'Hard', 'Good', 'Easy']
 
@@ -68,6 +70,10 @@ export function Revision({ api }: { api: Api }) {
       {data.items.length > 0 ? <div className="cx-revision-feed" tabIndex={0} aria-label="Scrollable revision cards">
         {data.items.map((card) => <ReviewCard api={api} card={card} key={`${card.id}:${card.expectedVersion}`} next={queue.reload} />)}
       </div> : <Panel title="No cards currently due"><ActionLink href="#/flux-reels" secondary>Open FLUX revision reels</ActionLink></Panel>}
+      <Panel title="Revision reels">
+        <p>Short reels revisit concepts you have already practised. They pause for a prediction. They never award anything or change your schedule.</p>
+        <Suspense fallback={<Message>Loading reels…</Message>}><RevisionReels learnedConcepts={data.learnedConcepts ?? []} /></Suspense>
+      </Panel>
     </>}
   </>
 }

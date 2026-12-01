@@ -1,7 +1,7 @@
-export type WorkspacePage = 'learner' | 'mentor' | 'employer' | 'admin' | 'courses' | 'gps' | 'workplace' | 'test' | 'passport' | 'exchange' | 'proof' | 'reels'
+export type WorkspacePage = 'learner' | 'mentor' | 'employer' | 'admin' | 'courses' | 'gps' | 'workplace' | 'test' | 'passport' | 'exchange' | 'proof' | 'reels' | 'motion'
 export type WorkspaceRoute = { page: WorkspacePage; id?: string; legacy?: boolean }
 
-const pages = new Set<WorkspacePage>(['learner', 'mentor', 'employer', 'admin', 'courses', 'gps', 'workplace', 'test', 'passport', 'exchange', 'proof'])
+const pages = new Set<WorkspacePage>(['learner', 'mentor', 'employer', 'admin', 'courses', 'gps', 'workplace', 'test', 'passport', 'exchange', 'proof', 'motion'])
 const aliases: Record<string, WorkspacePage> = {
   gps: 'gps', path: 'gps', exchange: 'exchange', 'sp-jobs': 'exchange', 'sp-job': 'exchange',
   'sp-passport': 'passport', 'capable-proof': 'passport', 'sp-employer': 'employer', demand: 'employer',

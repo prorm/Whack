@@ -61,5 +61,12 @@ function offlinePrecache(): Plugin {
 
 export default defineConfig({
   plugins: [react(), offlinePrecache()],
+  resolve: {
+    // The interactive lesson player renders the same trusted Remotion scene components as the MP4 renderer.
+    // One copy of React and Remotion is shared between the app and those components.
+    alias: { '@motion': join(import.meta.dirname, '../remotion/src/motion') },
+    dedupe: ['react', 'react-dom', 'remotion'],
+  },
+  server: { fs: { allow: [join(import.meta.dirname, '..')] } },
 })
 

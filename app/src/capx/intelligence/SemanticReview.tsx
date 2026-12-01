@@ -12,6 +12,15 @@ export interface SemanticRequirement {
   level: Requirement['level'];
 }
 
+interface Analysis {
+  mode: string;
+  reason?: string | null;
+  workUnits: { action: string; capabilityId: string; quote: string; start: number; end: number; priority: string; level: string; agreement: string }[];
+  proposals: SemanticRequirement[];
+  pending: { term: string; quote: string; start: number; reason: string }[];
+  rejected: unknown[];
+}
+
 interface Opinion {
   mode: string;
   reason?: string;
@@ -32,6 +41,7 @@ export function SemanticReview({ api, role, capabilities, selected, onSelect }: 
   onSelect: (requirements: SemanticRequirement[]) => void;
 }) {
   const [opinion, setOpinion] = useState<Opinion>();
+  const [analysis, setAnalysis] = useState<Analysis>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const request = useRef<AbortController | null>(null);
@@ -64,7 +74,44 @@ export function SemanticReview({ api, role, capabilities, selected, onSelect }: 
     onSelect(fields ? [...rest, { ...proposal, ...fields }] : rest);
   }
 
-  return <details className="ci-semantic-review"><summary>Semantic review</summary>
+  async function analyse() {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    setError('');
+    try {
+      const result = await api<Analysis>(`/employer/roles/${encodeURIComponent(role.id)}/ai-analysis`, {
+        method: 'POST', body: { expectedVersion: role.version }, signal: controller.signal,
+      });
+      if (!controller.signal.aborted) {
+        setAnalysis(result);
+        setOpinion({ mode: result.mode, reason: result.reason ?? undefined, proposals: result.proposals, rejected: result.rejected });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setError(errorText(error));
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  return <details className="ci-semantic-review"><summary>Semantic review and AI requirement analysis</summary>
+    <div className="ci-semantic-controls">
+      <p>Run the A1 requirement analyst over the sanitized source. It proposes work units with exact quotes; nothing is added until you select it and confirm.</p>
+      <button type="button" className="ci-secondary" disabled={loading} onClick={() => void analyse()}>
+        <Icon name="layers" size={16} />{loading ? 'Analysing…' : 'Run AI requirement analysis'}
+      </button>
+    </div>
+    {analysis && <div className="ci-semantic-result" aria-live="polite">
+      <div className="ci-actions"><Badge tone={analysis.mode === 'live' ? 'mint' : analysis.mode === 'fixture' ? 'purple' : analysis.mode === 'cached' ? 'blue' : 'amber'}>
+        {analysis.mode === 'fixture' ? 'Synthetic fixture · not a model' : readable(analysis.mode)}</Badge>
+        <span className="ci-row-note">{analysis.workUnits.length} work units · {analysis.pending.length} awaiting validation · {analysis.rejected.length} rejected by validators</span></div>
+      {analysis.reason && <p>{analysis.reason}</p>}
+      {analysis.workUnits.length > 0 && <ul className="ci-semantic-proposals">{analysis.workUnits.slice(0, 12).map(unit => <li key={unit.capabilityId + unit.start}>
+        <strong>{unit.action}</strong> → {capabilities.get(unit.capabilityId)?.title ?? unit.capabilityId} <Badge tone={unit.agreement === 'matches_compiler' ? 'neutral' : 'amber'}>{unit.agreement === 'matches_compiler' ? 'Matches compiler' : 'New: needs your review'}</Badge>
+        <p><q>{unit.quote}</q> <span className="ci-data">{unit.start}–{unit.end} · {unit.priority} · {unit.level}</span></p></li>)}</ul>}
+      {analysis.pending.length > 0 && <><h4>Awaiting validation</h4><ul>{analysis.pending.map(item => <li key={item.term + item.start}><q>{item.quote}</q>: {item.reason}</li>)}</ul></>}
+    </div>}
     <div className="ci-semantic-controls">
       <p>Request advisory mappings for the current sanitized source. Only suggestions you select are included in your confirmation.</p>
       <button type="button" className="ci-secondary" disabled={loading} onClick={() => void ask()}>

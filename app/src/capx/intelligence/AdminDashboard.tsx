@@ -103,6 +103,88 @@ function exportRows(rows: RecordData[]) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
+const modeTone = (mode: string) => mode === 'live' ? 'mint' : mode === 'cached' ? 'blue' : mode === 'fixture' ? 'purple' : mode === 'unavailable' ? 'amber' : 'neutral';
+
+/** Per-stage provider configuration and recent invocations. Fixture and cached results are labelled; no replay is shown as live. */
+function AiOperations({ api, refresh }: Pick<IntelligenceProps, 'api'> & { refresh: number }) {
+  const config = useRequest<RecordData>(api, '/admin/ai/config', refresh);
+  const calls = useRequest<Page<RecordData>>(api, '/admin/ai/invocations?limit=25', refresh);
+  const stages = records(config.data?.stages);
+  const rows = itemsOf(calls.data);
+  return <section className="ci-region">
+    <SectionHeading title="AI stages" detail="Each stage uses its own configured model. Without a configured model, a verified price record and live mode, a stage never calls a provider.">
+      {typeof config.data?.mode === 'string' && <Badge tone={modeTone(String(config.data.mode))}>{`Mode · ${readable(String(config.data.mode))}`}</Badge>}
+    </SectionHeading>
+    {config.error ? <Feedback error>{errorText(config.error)}</Feedback> : null}
+    {stages.length > 0 && <div className="ci-table-wrap"><table className="ci-table"><caption>Stage configuration</caption>
+      <thead><tr><th scope="col">Stage</th><th scope="col">Model setting</th><th scope="col">Tier</th><th scope="col">State</th><th scope="col">Reserve per call</th></tr></thead>
+      <tbody>{stages.map(stage => <tr key={stringValue(stage, 'stage')}>
+        <th scope="row">{stringValue(stage, 'stage')} · {stringValue(stage, 'promptId')}<br /><small>{stringValue(stage, 'promptVersion')}</small></th>
+        <td><code>{stringValue(stage, 'modelEnv')}</code><br /><small>{stringValue(stage, 'model') || 'not set'}</small></td>
+        <td>{readable(stringValue(stage, 'tier'))}</td>
+        <td><Badge tone={modeTone(stringValue(stage, 'mode'))}>{readable(stringValue(stage, 'mode'))}</Badge>{stringValue(stage, 'reason') && <><br /><small>{stringValue(stage, 'reason')}</small></>}</td>
+        <td>{usd(numberValue(stage, 'reservationMicrodollars'))}</td>
+      </tr>)}</tbody></table></div>}
+    {config.data && <p className="ci-inline-note">ElevenLabs narration and transcription: {readable(String(shape(config.data.elevenLabs)?.mode ?? 'disabled'))}. {String(shape(config.data.elevenLabs)?.reason ?? '')}</p>}
+    <div className="ci-table-wrap"><table className="ci-table"><caption>Recent invocations</caption>
+      <thead><tr><th scope="col">Stage</th><th scope="col">Mode</th><th scope="col">Result</th><th scope="col">Model</th><th scope="col">Latency</th><th scope="col">Reserved</th><th scope="col">Recorded</th></tr></thead>
+      <tbody>{rows.length ? rows.map(row => {
+        const reserved = records(row.reservations).reduce((sum, item) => sum + (numberValue(item, 'microdollars') ?? 0), 0);
+        const masked = strings(row.redactionCategories);
+        return <tr key={stringValue(row, 'id')}>
+          <th scope="row">{stringValue(row, 'stage')}<br /><small>{stringValue(row, 'promptVersion')}</small></th>
+          <td><Badge tone={modeTone(stringValue(row, 'mode'))}>{readable(stringValue(row, 'mode'))}</Badge></td>
+          <td>{readable(stringValue(row, 'status'))}{stringValue(row, 'reason') && <><br /><small>{stringValue(row, 'reason')}</small></>}{masked.length > 0 && <><br /><small>Masked: {masked.join(', ')}</small></>}</td>
+          <td><small>{stringValue(row, 'model') || '—'}</small></td>
+          <td>{numberValue(row, 'latencyMs') ?? '—'} ms</td>
+          <td>{reserved ? usd(reserved) : '—'}</td>
+          <td>{formatDate(stringValue(row, 'createdAt'))}</td>
+        </tr>;
+      }) : <tr><td colSpan={7}>No AI invocations recorded yet.</td></tr>}</tbody></table></div>
+  </section>;
+}
+
+/** Durable per-stage runs for one pipeline. Proposals attach to open review gates; reviewers decide. */
+function AiStageRuns({ api, jobId, status, refresh, onChanged }: Pick<IntelligenceProps, 'api'> & { jobId: string; status: string; refresh: number; onChanged: () => void }) {
+  const runs = useRequest<Page<RecordData>>(api, `/admin/pipelines/${encodeURIComponent(jobId)}/stages`, refresh);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice>();
+  const items = itemsOf(runs.data);
+  async function run() {
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      const result = await api<RecordData>(`/admin/pipelines/${encodeURIComponent(jobId)}/ai-stages`, { method: 'POST', body: {} });
+      setNotice({ message: 'AI stages finished: ' + records(result.outcomes).map(item => `${stringValue(item, 'stage')} ${readable(stringValue(item, 'status'))}${stringValue(item, 'mode') ? ' (' + stringValue(item, 'mode') + ')' : ''}`).join(' · ') });
+      onChanged();
+    } catch (error) {
+      setNotice({ message: errorText(error), error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+  function preview(spec: unknown) {
+    try { sessionStorage.setItem('capx:motion-draft', JSON.stringify(spec)); } catch { /* Preview needs session storage. */ }
+    location.hash = '#/motion/draft';
+  }
+  return <div className="ci-stage-runs">
+    <h4>AI stages</h4>
+    <p className="ci-inline-note">Advisory proposals for the human reviewers of G2 to G5. They never change the course, publish, register a test or award anything.</p>
+    {status === 'review' && <button type="button" className="ci-secondary" disabled={busy} onClick={() => void run()}>{busy ? 'Running AI stages…' : 'Run AI stages'}</button>}
+    {notice && <Feedback error={notice.error}>{notice.message}</Feedback>}
+    {items.length > 0 && <ul className="ci-stage-list">{items.map(item => {
+      const outputs = records(item.output);
+      const spec = outputs.find(output => shape(output.spec))?.spec;
+      return <li key={stringValue(item, 'stage')}>
+        <strong>{stringValue(item, 'stage')}</strong> <Badge tone={tone(stringValue(item, 'status'))}>{readable(stringValue(item, 'status'))}</Badge>
+        {stringValue(item, 'mode') && <Badge tone={modeTone(stringValue(item, 'mode'))}>{readable(stringValue(item, 'mode'))}</Badge>}
+        {stringValue(item, 'detail') && <small> {stringValue(item, 'detail')}</small>}
+        {spec ? <button type="button" className="ci-secondary" onClick={() => preview(spec)}>Preview motion draft</button> : null}
+      </li>;
+    })}</ul>}
+  </div>;
+}
+
 function BudgetSummary({ api, refresh }: Pick<IntelligenceProps, 'api'> & { refresh: number }) {
   const result = useRequest<RecordData>(api, '/admin/budget', refresh);
   if (result.loading && !result.data) return <Skeleton />;
@@ -444,6 +526,7 @@ export function AdminDashboard({ session, api }: IntelligenceProps) {
       {view === 'gates' && <GateArtifacts payload={record.reviewPayload} />}
       {view === 'gates' && record.kind === 'G3' && ['pending', 'changes_requested'].includes(status) &&
         <ResourceDiscovery key={stringValue(record, 'id')} api={api} gate={record} onChanged={() => setRefresh(value => value + 1)} />}
+      {view === 'pipelines' && stringValue(record, 'id') && <AiStageRuns api={api} jobId={stringValue(record, 'id')} status={status} refresh={refresh} onChanged={() => setRefresh(value => value + 1)} />}
       {view === 'pipelines' && status === 'review' && <button type="button" className="ci-secondary" onClick={() => {
         changeView('gates');
         setQuery(stringValue(record, 'roleId'));
@@ -463,6 +546,7 @@ export function AdminDashboard({ session, api }: IntelligenceProps) {
       <Icon name={item.icon} size={16} />{item.title}</button>)}</nav>
     {notice && <Feedback error={notice.error}>{notice.message}</Feedback>}
     {view === 'runs' && <BudgetSummary api={api} refresh={refresh} />}
+    {view === 'runs' && <AiOperations api={api} refresh={refresh} />}
     {view === 'settings' && <Settings api={api} refresh={refresh} busy={busy} mutate={mutate} />}
     {heading && <section className="ci-region">
       <SectionHeading title={heading.heading} detail={heading.detail}>

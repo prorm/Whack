@@ -28,10 +28,12 @@
   "dependencies": {
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "@remotion/player": "4.0.546",
     "pg": "8.23.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "remotion": "4.0.546",
     "three": "^0.187.0",
     "ts-fsrs": "5.4.2"
   },

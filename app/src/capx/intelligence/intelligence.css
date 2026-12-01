@@ -335,3 +335,9 @@
 @media (prefers-reduced-motion: reduce) {
   .capx-intel *, .capx-intel *::before, .capx-intel *::after { animation-duration: .01ms; transition-duration: .01ms; scroll-behavior: auto; }
 }
+
+.capx-intel .ci-stage-runs { border-top: 1px solid var(--ci-border, #333d4a); margin-top: 1rem; padding-top: 1rem; display: grid; gap: .6rem; }
+.capx-intel .ci-stage-runs h4 { margin: 0; }
+.capx-intel .ci-stage-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.capx-intel .ci-stage-list li { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.capx-intel .ci-table small { color: var(--ci-muted, #a5aebb); }

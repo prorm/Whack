@@ -234,7 +234,7 @@ export const NumberLine: React.FC<SceneProps> = ({ spec, props, duration }) => {
       <div style={{ position: "absolute", left, top: y, width: capW, height: barH, borderRadius: 14, background: "rgba(90,173,255,0.16)", border: `2px solid ${C.blue}` }} />
       <div style={{ position: "absolute", left, top: y, width: firstW, height: barH, borderRadius: "14px 0 0 14px", background: "rgba(61,245,200,0.32)", borderRight: firstW > 0 ? `3px solid ${C.signal}` : undefined }} />
       {label(`Refunded ${formatPaise(first)}`, left + 16, y + barH / 2 - 18, C.text, t2 + 24)}
-      <div style={{ position: "absolute", left: left + px(first), top: y + barH + 18, width: px(remaining) * ramp(f, t3, t3 + 28), height: 16,
+      <div style={{ position: "absolute", left: left + px(first), top: y + barH + 18, width: px(remaining) * ramp(f, t3, t3 + 28), height: 16, opacity: f >= t3 + 2 ? 1 : 0,
         borderLeft: `3px solid ${C.signal}`, borderRight: `3px solid ${C.signal}`, borderBottom: `3px solid ${C.signal}`, borderRadius: "0 0 8px 8px" }} />
       {label(`Left ${formatPaise(remaining)}`, left + px(first) + px(remaining) / 2, y + barH + 46, C.signal, t3 + 18, "center")}
       <div style={{ position: "absolute", left: left + px(capture) - 2, top: y - 30, width: 4, height: barH * 2 + 200, background: C.amber, opacity: ramp(f, t3, t3 + 20) * (0.6 + 0.4 * Math.sin(f / 5)) }} />

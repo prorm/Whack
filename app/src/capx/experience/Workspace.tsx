@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { CapxError, login, logout, refreshSession, sessionApi } from '../platform/api'
 import type { Api, FeatureProps, Role, Session } from '../platform/contract'
 import { loadIntelligence } from '../platform/intelligence'
@@ -14,6 +14,8 @@ import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, errorText, p
 import { Workplace } from './Workplace'
 import './workspace.css'
 
+const MotionLessonPage = lazy(() => import('./Motion'))
+
 interface Health {
   mode: 'legacy' | 'standard' | 'demo'
   database: string
@@ -23,7 +25,7 @@ interface Health {
 const labels: Record<Role, string> = { learner: 'Learner', employer: 'Employer', mentor: 'Mentor', admin: 'Administrator' }
 const heading: Record<WorkspaceRoute['page'], string> = {
   learner: 'Workspace', mentor: 'Review queue', employer: 'Employer workspace', admin: 'Administration',
-  courses: 'Courses', gps: 'Career GPS', workplace: 'Workplace', test: 'Unseen assessment', passport: 'Proof Passport', exchange: 'Opportunities', proof: 'Verify proof', reels: 'Revise',
+  courses: 'Courses', gps: 'Career GPS', workplace: 'Workplace', test: 'Unseen assessment', passport: 'Proof Passport', exchange: 'Opportunities', proof: 'Verify proof', reels: 'Revise', motion: 'Motion lessons',
 }
 const learnerNav = [['learner', 'Overview'], ['courses', 'Courses'], ['gps', 'Career GPS'], ['exchange', 'Opportunities'], ['passport', 'Proof Passport']]
 const navigate = (hash: string) => { if (hash.startsWith('#/')) location.hash = hash }
@@ -72,7 +74,8 @@ function Intelligence({ page, session, api, routeParams, fixture }: { page: 'emp
 function Content({ route, api, session, health }: { route: WorkspaceRoute; api: Api; session: Session; health?: Health }) {
   const { page, id } = route
   const owner = page === 'mentor' || page === 'employer' || page === 'admin' ? page : 'learner'
-  if (session.role !== owner) {
+  // Motion lessons are learning material; mentors and administrators open them to review G4 media.
+  if (page !== 'motion' && session.role !== owner) {
     return <><PageHeading title="This workspace needs a different role" />
       <Message>You are signed in as {labels[session.role].toLowerCase()}.</Message>
       <ActionLink href={`#/${session.role}`}>Open my workspace</ActionLink></>
@@ -88,6 +91,7 @@ function Content({ route, api, session, health }: { route: WorkspaceRoute; api: 
     case 'test': return <Assessment api={api} id={id ?? paymentsTest} />
     case 'passport': return <Passport api={api} />
     case 'reels': return <Revision api={api} />
+    case 'motion': return <Suspense fallback={<Message>Loading the lesson player…</Message>}><MotionLessonPage id={id} /></Suspense>
     default: return <Message error>This page is unavailable.</Message>
   }
 }

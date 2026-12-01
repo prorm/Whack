@@ -131,7 +131,8 @@ export interface ResourceDTO {
   licence: string | null
   status: 'published' | 'unavailable'
   notes?: { summary: string; takeaways: string[]; lookFor: string[]; pitfall: string }
-  media?: { kind: 'youtube' | 'mp4' | 'interactive' | 'storyboard'; url?: string; videoId?: string; captionsUrl?: string; transcript?: string }
+  media?: { kind: 'youtube' | 'mp4' | 'interactive' | 'storyboard'; url?: string; videoId?: string; captionsUrl?: string; transcript?: string
+    posterUrl?: string; lessonId?: string; specHash?: string; interactiveRoute?: string; narration?: string }
   provenance: string
 }
 

@@ -96,10 +96,13 @@ export function registerReviews({ route, db }) {
     const remaining = Math.max(0, config.dailyLimit - today.done)
     const items = rows.slice(0, remaining).flatMap((row) => {
       const quiz = question(row)
-      return quiz ? [{ id: row.id, title: topics[row.concept_id].title, question: quiz[0], options: quiz[1],
+      return quiz ? [{ id: row.id, conceptId: row.concept_id, title: topics[row.concept_id].title, question: quiz[0], options: quiz[1],
         expectedVersion: row.version, dueAt: row.due_at.toISOString() }] : []
     })
-    return { data: { items, nextCursor: null, settings: config, reviewedToday: today.done, workload, algorithm: 'FSRS-6 · ts-fsrs 5.4.2' } }
+    // Concepts the learner has already met in practice or assessment. Revision reels are offered only for these.
+    const { rows: learned } = await db.query('SELECT DISTINCT concept_id FROM capx_core.review_cards WHERE learner_id = $1 ORDER BY concept_id', [principal.userId])
+    return { data: { items, nextCursor: null, settings: config, reviewedToday: today.done, workload, algorithm: 'FSRS-6 · ts-fsrs 5.4.2',
+      learnedConcepts: learned.map((row) => row.concept_id) } }
   })
 
   route('POST', '/learner/reviews/settings', async ({ principal, body }) => {

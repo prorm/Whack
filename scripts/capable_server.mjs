@@ -13,6 +13,7 @@ import { quickChecks } from './capable_quickcheck.mjs'
 import { loadVault, provable } from './codelab_exams.mjs'
 import { loadEnvironment, localDemoPageRedirect } from './capx/platform/config.mjs'
 import { createPlatform, legacyAuthError, platformDisabled, platformPath } from './capx/platform/index.mjs'
+import { createMotionMedia } from './capx/motion_media.mjs'
 
 const root = resolve(import.meta.dirname, '../app/dist')
 loadEnvironment()
@@ -25,6 +26,7 @@ const latency = Number(option('--latency', '0'))
 const metrics = args.includes('--metrics')
 const failMedia = args.includes('--fail-media')
 const platform = await createPlatform({ host, port })
+const motionMedia = createMotionMedia()
 if (data !== ':memory:') await mkdir(dirname(data), { recursive: true })
 const db = new DatabaseSync(data)
 db.exec(`
@@ -119,11 +121,26 @@ const contentTypes = {
   '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.vtt': 'text/vtt; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2',
 }
 const compressedFiles = new Map()
-async function file(request, response, pathname) {
+async function motion(request, response, pathname) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return json(response, 405, { error: 'Method unavailable.' })
-  const path = resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname))
-  if (!path.startsWith(root + sep)) return json(response, 404, { error: 'File not found.' })
-  const info = await stat(path).catch(() => null)
+  const result = await motionMedia.resolve(pathname)
+  if (result.json) {
+    response.setHeader('Cache-Control', 'no-cache')
+    return json(response, result.status, result.json)
+  }
+  if (result.text !== undefined) {
+    const body = Buffer.from(result.text)
+    response.writeHead(200, { 'Content-Type': result.type, 'Content-Length': body.length, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
+    return response.end(request.method === 'HEAD' ? undefined : body)
+  }
+  return file(request, response, pathname, result.file)
+}
+
+async function file(request, response, pathname, resolved) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return json(response, 405, { error: 'Method unavailable.' })
+  const path = resolved?.path ?? resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname))
+  if (!resolved && !path.startsWith(root + sep)) return json(response, 404, { error: 'File not found.' })
+  const info = resolved?.info ?? await stat(path).catch(() => null)
   if (!info?.isFile()) return json(response, 404, { error: 'File not found.' })
   const headers = {
     'Content-Type': contentTypes[extname(path)] ?? 'application/octet-stream',
@@ -202,6 +219,7 @@ createServer(async (request, response) => {
       const [status, payload] = quick.public(shared[1])
       return json(response, status, payload)
     }
+    if (motionMedia.matches(pathname)) return await motion(request, response, pathname)
     if (pathname.startsWith('/api/')) await api(request, response, pathname)
     else await file(request, response, pathname === '/verify' ? '/' : pathname)
   } catch (error) {

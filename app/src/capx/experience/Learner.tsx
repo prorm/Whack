@@ -159,6 +159,20 @@ type StudyProgress = {
 const approvedUrl = (value: string | undefined) => value && (/^(https?:\/\/|#\/)/i.test(value)
   || (/^\/(?:media|assets)\//.test(value) && !value.includes('..'))) ? value : undefined
 
+/** A compiled motion lesson: the rendered MP4 when this server has a render of the exact spec, the interactive player always. */
+function RenderedVideo({ media, language }: { media: NonNullable<CourseDTO['modules'][number]['units'][number]['resources'][number]['media']>; language: string }) {
+  const [failed, setFailed] = useState(false)
+  const interactive = approvedUrl(media.interactiveRoute)
+  return <div className="cx-stack">
+    {failed ? <Message>The rendered video is not available on this server. The interactive version plays the same reviewed lesson.</Message>
+      : <video controls preload="metadata" src={approvedUrl(media.url)} poster={approvedUrl(media.posterUrl)} onError={() => setFailed(true)}>
+        {approvedUrl(media.captionsUrl) && <track kind="captions" src={approvedUrl(media.captionsUrl)} srcLang={language} label="Captions" default />}
+      </video>}
+    {interactive && <ActionLink href={interactive} secondary>Open the interactive version</ActionLink>}
+    {media.narration === 'silent-captions' && <p>Silent explainer with captions and a transcript. Narration is not recorded.</p>}
+  </div>
+}
+
 export function Courses({ api, id, userId }: { api: Api; id?: string; userId: string }) {
   const detail = useRemote<CourseDTO>(api, id ? `/courses/${id}` : null, { refreshOnFocus: true })
   const list = useRemote<{ items: CourseDTO[] }>(api, id ? null : '/courses')
@@ -235,9 +249,7 @@ export function Courses({ api, id, userId }: { api: Api; id?: string; userId: st
             {resource.notes && <p>{resource.notes.summary}</p>}
             {resource.media?.kind === 'youtube' && /^[\w-]{11}$/.test(resource.media.videoId ?? '') && <iframe
               title={resource.title} src={`https://www.youtube-nocookie.com/embed/${resource.media.videoId}`} loading="lazy" allowFullScreen />}
-            {resource.media?.kind === 'mp4' && approvedUrl(resource.media.url) && <video controls preload="metadata" src={approvedUrl(resource.media.url)}>
-              {approvedUrl(resource.media.captionsUrl) && <track kind="captions" src={approvedUrl(resource.media.captionsUrl)} srcLang={resource.language} default />}
-            </video>}
+            {resource.media?.kind === 'mp4' && approvedUrl(resource.media.url) && <RenderedVideo media={resource.media} language={resource.language} />}
             {resource.media?.transcript && <details><summary>Transcript</summary><p>{resource.media.transcript}</p></details>}
             {approvedUrl(resource.canonicalUrl) && <a href={approvedUrl(resource.canonicalUrl)} onClick={() => saveLane(unit.id, lane, resource.id)}>
               {saved?.openedResourceIds.includes(resource.id) ? 'Reopen source' : 'Open source'}</a>}

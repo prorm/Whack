@@ -132,3 +132,20 @@
 @media (prefers-reduced-motion: reduce) {
   .cx-root *, .cx-root *::before, .cx-root *::after { scroll-behavior: auto !important; }
 }
+
+/* Educational Motion lessons */
+.cx-motion { display: grid; gap: .75rem; margin: 1rem 0; }
+.cx-motion-stage { width: 100%; max-height: 78vh; border-radius: var(--cx-radius); overflow: hidden; border: 1px solid var(--cx-border); background: #05060a; }
+.cx-motion-compact .cx-motion-stage { width: min(100%, 360px); margin: 0 auto; }
+.cx-motion-tools { flex-wrap: wrap; gap: .75rem; }
+.cx-motion-predict { border: 1px solid var(--cx-warn); border-radius: var(--cx-radius); padding: 1rem 1.25rem; background: var(--cx-panel-raised); display: grid; gap: .6rem; }
+.cx-motion-predict h3 { margin: 0; color: var(--cx-warn); }
+.cx-note { color: var(--cx-muted); font-size: .86rem; }
+.cx-range { display: grid; gap: .4rem; }
+.cx-range input { width: 100%; }
+.cx-transcript { white-space: pre-wrap; font-size: .9rem; color: var(--cx-muted); max-height: 24rem; overflow: auto; }
+.cx-reel-feed { display: grid; grid-auto-flow: row; gap: 1rem; max-height: 80vh; overflow-y: auto; scroll-snap-type: y mandatory; padding-right: .25rem; }
+.cx-reel-item { scroll-snap-align: start; border: 1px solid var(--cx-border); border-radius: var(--cx-radius); padding: 1rem; background: var(--cx-panel); }
+.cx-reel-item h3 { margin-top: 0; }
+.cx-unit video, .cx-motion video { width: 100%; max-height: 70vh; border-radius: var(--cx-radius); background: #000; }
+@media (prefers-reduced-motion: reduce) { .cx-reel-feed { scroll-behavior: auto; } }

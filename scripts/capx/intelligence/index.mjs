@@ -83,8 +83,24 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
     const capabilities = await services.getCapabilities();
     const result = await ai.invoke({ stage: 'A1', courseId: row.course_id ?? row.id, context: {
       sourceText: row.compilation.sourceText, capabilities, compiledCapabilityIds: row.compilation.capabilityIds ?? [] } });
+    // Accepted mappings become selectable proposals for this exact draft version, like the semantic second opinion.
+    const proposals = (result.semantic?.accepted ?? []).map(({ capabilityId, quote, start, end, confidence, priority, level }) =>
+      ({ capabilityId, quote, span: { start, end }, confidence, priority, level }));
+    const checked = validateSemanticProposal({ requirements: proposals }, row.compilation.sourceText, capabilities);
+    if (checked.accepted.length) {
+      await db.transaction(async tx => {
+        const latest = await roleRow(tx, row.id, { lock: true });
+        if (!latest || latest.version !== row.version || latest.status !== 'draft') fail(409, 'VERSION_CONFLICT', 'This role changed while the analysis was running.');
+        const existing = latest.compilation.semanticProposals ?? [];
+        const keys = new Set(existing.map(item => item.capabilityId + ':' + item.span?.start + ':' + item.span?.end));
+        const merged = [...existing, ...checked.accepted.filter(item => !keys.has(item.capabilityId + ':' + item.span.start + ':' + item.span.end))];
+        await tx.query("UPDATE capx_intel.role_versions SET compilation=jsonb_set(compilation,'{semanticProposals}',$3::jsonb) WHERE role_id=$1 AND version=$2",
+          [row.id, row.version, json(merged)]);
+      });
+    }
     return { mode: result.mode, status: result.status, reason: result.reason ?? null, invocationId: result.invocationId,
-      accepted: result.semantic?.accepted ?? [], pending: result.semantic?.pending ?? [], rejected: result.semantic?.rejected ?? [], errors: result.errors ?? [] };
+      workUnits: result.semantic?.accepted ?? [], proposals: checked.accepted.map(({ capabilityId, quote, span, confidence, priority, level }) => ({ capabilityId, quote, span, confidence, priority, level })),
+      pending: result.semantic?.pending ?? [], rejected: [...(result.semantic?.rejected ?? []), ...checked.rejected], errors: result.errors ?? [] };
   });
   add('GET', '/admin/ai/config', ({ principal }) => {
     operationsScope(principal);
