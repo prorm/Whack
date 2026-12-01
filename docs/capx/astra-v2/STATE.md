@@ -27,3 +27,9 @@ Human quality gates, a held-out interval review and the timed rehearsal are pend
 - Next human action is to open the Beacon G2–G4 materials with the assigned mentor and review the selected curriculum, clips, assignment and motion. Independent review of the unseen Beacon family is required before any proof-bearing release.
 
 See the phase reports and the known limitations for scope that is partial, conditional or still pending.
+
+## Reel engine (branch `codex/reel-engine`, worktree `D:/Whackiest26-reel-engine`)
+
+- Spec: [10_REEL_ENGINE.md](10_REEL_ENGINE.md). Report: `reports/astra-v2/REEL_ENGINE_REPORT.md`.
+- M0 baseline done (read-only, no paid calls). Motion 6/6, FLUX 52/52, both typechecks clean, renderer works locally, all 5 Payments and 3 Beacon hashes reproduce.
+- Waiting at HUMAN GATE H0 (M3 spend, writer set, narration path, live env). M1 (contracts, no models) is next and does not need H0.
