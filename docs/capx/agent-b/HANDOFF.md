@@ -32,12 +32,12 @@ With intelligence absent, its HTTP endpoints return `MODULE_NOT_INSTALLED`. A pr
 entry that fails to import or violates the server service interface fails startup visibly.
 Module registration is exercised with an injected contract stub in the integration tests.
 
-Integrate from `capable-x/experience` at base `75a41b9b4ecd50ad69c4750ec10b697e97b5638d`
-on a clean integration branch when the Intelligence source is available. Check the combined
-diff against the contract's ownership boundaries, start with `CAPX_FIXTURE_MODE=0`, and
-exercise actual registration, migration replay, role compilation, publication, and the
-learner-to-proof journey on a disposable test database. The fixture run does not exercise
-real authoring, provider budgets, or publication decisions.
+`capable-x/integration` combines Experience `e1c0a09` and Intelligence `8959533` from
+base `75a41b9b4ecd50ad69c4750ec10b697e97b5638d`. Start it with `CAPX_FIXTURE_MODE=0`.
+The integrated suite exercises actual registration, migration replay, role compilation,
+publication, and the learner-to-proof journey on a disposable test database.
+`capx:seed` initializes both modules for a development loopback database. The demo mentor's
+explicit Paylane assignment is stored in `capx_core.mentor_role_assignments`.
 
 Record the Experience and Intelligence Git SHAs before migration. Back up PostgreSQL and
 retain both issuer keys and the legacy SQLite files during an upgrade. Migrations apply
@@ -59,13 +59,13 @@ independently verified isolation runtime is available.
 
 ## Published course learning
 
-The enrollment pins a published course version. Moving to another edition requires
-the current version and copies lane preferences for stable unit IDs. Notes remain
-private to their learner. One practice checkpoint adapter accepts a server-only object
-with `id` and an `items` array. Each item has `id`, `question`, `options` containing
-`{id,label}`, `correctOptionId`, and optional `feedback` and `misconceptionId`.
-The content-rendering DTO omits keys. Validate this adapter against the actual
-Intelligence implementation when it is available.
+The enrollment pins a published course version. Older published editions remain accessible
+after they become stale. Moving to another edition requires the current enrollment version
+and copies lane preferences for stable unit IDs. Notes remain private to their learner.
+The private checkpoint adapter accepts the standalone fixture's choice items and the
+Intelligence module's authored prompts, choices, deterministic short answers, and separate
+self-review prompts. Practice grading uses only supported deterministic items. The rendered
+DTO omits answer keys, private variants, and grading internals.
 
 The account queue runs FSRS-6 with `ts-fsrs` 5.4.2. Historical FLUX recall remains
 available as a device-local fixed-ladder feed. A reset never deletes the issuer key.

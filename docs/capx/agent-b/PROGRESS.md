@@ -58,3 +58,13 @@
 
 - Reproduced the sign-in failure at `localhost:4173`. The same seeded credentials succeeded at `127.0.0.1:4173`. In demo mode, the alternate loopback page address now redirects to the configured origin before authentication.
 - Chrome verified the redirect with the service worker active, followed by sign-in and sign-out. Offline FLUX practice still opened from the cache. All eight CAPABLE X tests passed, and the production build succeeded.
+
+## 2026-12-01 Intelligence Integration
+
+- Published Experience `e1c0a09` to `origin/capable-x/experience`. Combined it with `origin/codex/capable-x-intelligence` at `8959533` on `capable-x/integration`. Both start from `75a41b9`. The integration keeps the frozen module entry points, DTOs and route ownership.
+- `platform/006_intelligence_review_assignments.sql` scopes publication reviews by mentor and role. The demo seed assigns the Paylane mentor, authorizes the synthetic administrator for Intelligence operations, and seeds the real Intelligence module. Existing demo passwords are retained.
+- Learner checkpoints now consume the published module's private format and display safe short-answer and choice prompts. Learners can continue to study a pinned edition after a new one publishes. The employer invitation form sends an explicit time and message to the existing consent-protected API.
+- The combined PostgreSQL test verifies real role compilation and redaction, G1 and assigned review gates, two course publications, pending-role drift, pinned course progress, signed evidence, scoped employer consent, invitations, revocation, and scoped demo reset. The local database was backed up before the additive migration and reseed.
+- `check` passed all 127 legacy tests, lint with warnings, and the Vite build. `capx:check` passed all nine tests. The Intelligence command passed 37 tests, including PostgreSQL cases, with the standalone browser case skipped in favor of the merged Chrome run. The assessment validator passed 384 seeded numeric variants.
+- Chrome verified the merged demo on desktop and at 360 px, including employer confirmation, mentor gates, publication, course enrollment and checkpoint grading, offline practice and lane sync, the full workplace-to-signed-proof flow, the consented dossier, and a delivered in-app invitation. Screenshots are in ignored `outputs/capx-qa/`.
+- The normal preview at `http://127.0.0.1:4173/#/courses/course-pay-101` uses the real Intelligence module with synthetic data. Backend & Payments v1 is published there. Production applied CodeLab still requires a private approved incident and an isolated runner. Live providers and public HTTPS were outside this loopback run.

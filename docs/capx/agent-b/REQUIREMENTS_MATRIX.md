@@ -1,19 +1,18 @@
 # CAPABLE X Readiness Matrix
 
-Base `75a41b9b4ecd50ad69c4750ec10b697e97b5638d`. Scope is the Experience and Platform branch.
-The fixture exercises the frozen seam. The Intelligence source and a production-isolated
-CodeLab runner must be verified separately.
+Base `75a41b9b4ecd50ad69c4750ec10b697e97b5638d`. Scope is the integrated Experience,
+Platform, and Intelligence demo. The production-isolated CodeLab runner is tracked separately.
 
 | # | Acceptance scenario | Status | Evidence or dependency |
 | --- | --- | --- | --- |
 | 1 | Fresh database boot | PASS | Compose PostgreSQL 16, `capx:migrate`, and the independent test database |
 | 2 | Four roles sign in | PASS | PostgreSQL platform integration suite |
 | 3 | Authorization, tenant scope, CSRF | PASS | Role forgery, missing CSRF, expired and revoked sessions, organization and trial denials |
-| 4 | Employer compile and redaction | BLOCKED | Actual Intelligence module absent. Legacy compiler tests pass separately. |
-| 5 | Unknown employer requirements | BLOCKED | The legacy graph tests cover this. Actual Intelligence publication is unavailable. |
-| 6 | Three-employer comparison | PASS | Three published fixture profiles, shared-capability intersection and employer branches |
-| 7 | G1–G5 review and publication | BLOCKED | Mentor seams and versioned decisions wired. Actual Intelligence gates are unavailable. |
-| 8 | Published and pinned course version | PASS | Real fixture enrollment persisted. Actual market-driven publication of a newer version is unverified. |
+| 4 | Employer compile and redaction | PASS | Actual Intelligence compiler through the account HTTP router. The synthetic email is removed. |
+| 5 | Unknown employer requirements | PASS | The real draft keeps an unknown tool requirement in awaiting validation. |
+| 6 | Three-employer comparison | PASS | Three published demo roles, shared-capability intersection and employer branches |
+| 7 | G1–G5 review and publication | PASS | The employer confirms G1. The assigned mentor reviews G2, G3 and G5. G4 reports that no generated video is configured in this demo. |
+| 8 | Published and pinned course version | PASS | Two editions publish through the real pipeline. The previous edition remains usable until the learner opts in. |
 | 9 | Diagnostic and prior-skill skip | PASS | Independent server-issued diagnostic awards only retries. Course indicates already-proven foundational units. |
 | 10 | Lane and progress persistence | PASS | Course API test and browser checkpoint, note and lane flow |
 | 11 | Offline practice | PASS | Cached FLUX lesson and queued lane update checked in the browser |
@@ -25,13 +24,13 @@ CodeLab runner must be verified separately.
 | 17 | Exact evidence | PASS | Current versions, per-family pass rules, and six seed sweeps with 64 cases each |
 | 18 | Retry detaches review | PASS | Mentor checks the latest issued attempt and the exact digest. Stale decision rejected. |
 | 19 | Assigned mentor approval | PASS | The review is bound and signed separately from the original assessment |
-| 20 | Passport, learner and employer coverage agree | PASS | Canonical PostgreSQL projection and consented fixture dossier |
+| 20 | Passport, learner and employer coverage agree | PASS | Canonical PostgreSQL projection and consented dossier through the real employer module |
 | 21 | Consent denied then scoped access | PASS | Cross-organization denial and capability-scoped consent in PostgreSQL |
 | 22 | Revocation and tamper rejection | PASS | HTTP 410 and Ed25519 verification against a modified copy in Chrome |
-| 23 | Market delta updates GPS | BLOCKED | Version-pinned progress can transition. Actual Intelligence role-version change is unavailable. |
+| 23 | Market delta updates GPS | PASS | A published Docker and CI/CD update exposes new gaps while retaining the original signed proof. |
 | 24 | Pending and hazardous awards excluded | PASS | Registry rejects unsupported proof. Compatibility leaves legacy records historical. |
 | 25 | FSRS review and mistake queue | PASS | FSRS-6 deterministic tests and a wrong checkpoint creates a card |
-| 26 | Admin pipelines and budget | BLOCKED | Platform administration is available. The Intelligence pipeline is absent. |
+| 26 | Admin pipelines and budget | PASS | The merged Admin runs and publishes a job. The Intelligence PostgreSQL tests cover the cost ledger. |
 | 27 | Course source attribution | PASS | Curated fixture credits and published-resource fields. External source vetting is unverified. |
 | 28 | Zero paid calls | PASS | Fixture, grade, practice and review do not invoke a provider |
 | 29 | Responsive and keyboard smoke | PASS | Chrome desktop and 360px mobile cases. A full accessibility audit is unverified. |
@@ -40,14 +39,11 @@ CodeLab runner must be verified separately.
 | 32 | Tests, lint and build | PASS | `check`, `capx:check`, `capx:assessment-check` and Chrome smoke |
 
 The HTTP suite also covers enrollment-only voting, accepted answers, assigned mentor
-community moderation, and internal invitations. The live readiness target remains
-unverified until the Intelligence module, a private applied exam, and the target
-isolated execution environment are available.
+community moderation, and internal invitations. The checks use labeled demo roles and
+a local database. A production applied exam and its execution environment require separate verification.
 
 ## Remaining scope
 
-- P0 integration. Verify the real Intelligence routes, migration order, employer redaction,
-  governance gates, course version changes, and learner replanning in the merged app.
 - P0 applied assessment. Approve a private incident family, verify a non-root isolated
   runner in the target deployment, and connect that versioned assessment to the account
   evidence registry before enabling production CodeLab proof.
@@ -59,8 +55,7 @@ isolated execution environment are available.
 ## SRS traceability
 
 - Sections 4.1, 4.2 and 4.8 use the frozen Intelligence seams. This branch adapts existing
-  capability IDs and supports fixture role comparison. Production compile and market publication
-  remain Intelligence responsibilities.
+  capability IDs and supports real compilation, three-role comparison and governed market publication.
 - Sections 4.3 and 4.4 have a PostgreSQL learner dashboard, requirement gaps, prior skill
   diagnostics, published study lanes, preserved FLUX practice and FSRS-backed revision.
 - Sections 4.5 and 4.6 have a version-locked numeric registry, private trial state, and a

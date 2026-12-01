@@ -4,6 +4,8 @@ import { queueMistake } from './reviews.mjs'
 
 const lanes = ['watch', 'read', 'explain', 'practice']
 const confidence = ['not_sure', 'probably', 'sure']
+const normalizeRecall = (value) => value.trim().toLowerCase().replace(/\s+/g, ' ')
+const missedTopics = { 'payments-idempotency': 'quick.idempotency', retries: 'quick.backoff' }
 const conflict = (message) => new ApiError(409, 'STALE_VERSION', message)
 const courseVersion = (value) => {
   const version = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value
@@ -12,17 +14,18 @@ const courseVersion = (value) => {
 }
 
 export function registerCourses({ route, db, intelligenceFor, auth }) {
-  async function published(id, version) {
+  async function published(id, version, allowPinned = false) {
     if (typeof id !== 'string' || id.length > 120) throw invalid('Choose a course.')
     const course = await intelligenceFor().getPublishedCourse(id, version)
-    if (course?.id !== id || course.status !== 'published' || (version !== undefined && course.version !== version)) throw notFound()
+    if (course?.id !== id || !(course.status === 'published' || (allowPinned && course.status === 'stale'))
+      || (version !== undefined && course.version !== version)) throw notFound()
     return course
   }
 
   async function placement(principal, input, requireEnrollment = true) {
     requireRole(principal, ['learner'])
     const version = courseVersion(input.version)
-    const course = await published(input.courseId, version)
+    const course = await published(input.courseId, version, requireEnrollment)
     const unit = course.modules.flatMap((module) => module.units).find(({ id }) => id === input.unitId)
     if (!unit) throw notFound()
     if (requireEnrollment && !(await db.query('SELECT 1 FROM capx_core.enrollments WHERE learner_id = $1 AND course_id = $2 AND course_version = $3',
@@ -34,14 +37,32 @@ export function registerCourses({ route, db, intelligenceFor, auth }) {
     const placementResult = await placement(principal, input)
     const { unit, version } = placementResult
     if (unit.checkpointId !== id) throw notFound()
-    const specification = await intelligenceFor().getUnitCheckpoint(unit.id, version)
-    if (!specification || specification.id !== id || !Array.isArray(specification.items) || !specification.items.length || specification.items.length > 20
-      || specification.items.some((item) => typeof item.id !== 'string' || typeof item.question !== 'string' || !Array.isArray(item.options)
-        || item.options.length < 2 || !item.options.every((option) => typeof option.id === 'string' && typeof option.label === 'string')
-        || !item.options.some((option) => option.id === item.correctOptionId))) {
+    const authored = await intelligenceFor().getUnitCheckpoint(unit.id, version)
+    if (authored?.id !== id || !Array.isArray(authored.items) || !authored.items.length || authored.items.length > 20) {
       throw unavailable('CHECKPOINT_UNAVAILABLE', 'A supported authored checkpoint is unavailable for this unit.')
     }
-    return { ...placementResult, specification }
+    const items = []
+    const reflections = []
+    for (const item of authored.items) {
+      const question = item.question ?? item.prompt
+      const expected = authored.answers?.[item.id]
+      const misconceptionId = unit.capabilityIds.map((capability) => missedTopics[capability]).find(Boolean) ?? item.misconceptionId
+      if (typeof item.id !== 'string' || typeof question !== 'string') continue
+      if (item.type === 'free_recall' && item.evaluation === 'deterministic' && typeof expected === 'string' && expected) {
+        items.push({ id: item.id, question, options: [], expectedText: expected, feedback: authored.answers.feedback, misconceptionId })
+      } else if (item.evaluation === 'self_review') {
+        reflections.push(question)
+      } else if (Array.isArray(item.options)) {
+        const options = item.options.map(({ id, label, text }) => ({ id, label: label ?? text }))
+        const correctOptionId = item.correctOptionId ?? expected
+        if (options.length >= 2 && options.every((option) => typeof option.id === 'string' && typeof option.label === 'string')
+          && options.some((option) => option.id === correctOptionId)) {
+          items.push({ id: item.id, question, options, correctOptionId, feedback: item.feedback ?? authored.answers?.feedback, misconceptionId })
+        }
+      }
+    }
+    if (!items.length) throw unavailable('CHECKPOINT_UNAVAILABLE', 'A supported authored checkpoint is unavailable for this unit.')
+    return { ...placementResult, specification: { id, items, reflections } }
   }
 
   route('GET', '/learner/enrollments', async ({ principal }) => {
@@ -78,7 +99,7 @@ export function registerCourses({ route, db, intelligenceFor, auth }) {
 
   route('GET', '/learner/progress', async ({ principal, query }) => {
     requireRole(principal, ['learner'])
-    const course = await published(query.courseId, courseVersion(query.version))
+    const course = await published(query.courseId, courseVersion(query.version), true)
     const params = [principal.userId, course.id, course.version]
     const { rows: items } = await db.query(`SELECT unit_id AS "unitId", lane, opened_resource_ids AS "openedResourceIds",
       last_seen_at AS "updatedAt" FROM capx_core.unit_progress WHERE learner_id = $1 AND course_id = $2 AND course_version = $3`, params)
@@ -108,6 +129,7 @@ export function registerCourses({ route, db, intelligenceFor, auth }) {
     return { data: {
       id: specification.id,
       items: specification.items.map(({ id, question, options }) => ({ id, question, options: options.map(({ id, label }) => ({ id, label })) })),
+      reflections: specification.reflections,
       passPercent: 80,
     } }
   })
@@ -117,10 +139,16 @@ export function registerCourses({ route, db, intelligenceFor, auth }) {
     const key = body.idempotencyKey
     if (typeof key !== 'string' || !/^[\w-]{12,100}$/.test(key)) throw invalid('Include a checkpoint submission key.')
     if (!body.answers || typeof body.answers !== 'object' || Array.isArray(body.answers)) throw invalid('Answer every checkpoint question.')
+    const answers = Object.create(null)
     const result = specification.items.map((item) => {
       const answer = body.answers[item.id]
-      if (!item.options.some(({ id }) => id === answer?.optionId) || !confidence.includes(answer?.confidence)) throw invalid('Choose an answer and confidence for every checkpoint question.')
-      return { id: item.id, correct: answer.optionId === item.correctOptionId, confidence: answer.confidence,
+      const text = item.expectedText !== undefined
+      if (!confidence.includes(answer?.confidence) || (text
+        ? typeof answer.text !== 'string' || !answer.text.trim() || answer.text.length > 200
+        : !item.options.some(({ id }) => id === answer.optionId))) throw invalid('Provide an answer and confidence for each checkpoint question.')
+      answers[item.id] = { ...(text ? { text: answer.text.trim() } : { optionId: answer.optionId }), confidence: answer.confidence }
+      const correct = text ? normalizeRecall(answer.text) === normalizeRecall(item.expectedText) : answer.optionId === item.correctOptionId
+      return { id: item.id, correct, confidence: answer.confidence,
         ...(typeof item.feedback === 'string' ? { feedback: item.feedback } : {}) }
     })
     const correct = result.filter((item) => item.correct).length
@@ -128,17 +156,15 @@ export function registerCourses({ route, db, intelligenceFor, auth }) {
     await auth.rateLimit(`checkpoint:${principal.userId}`, 40, 600)
     return db.transaction(async (tx) => {
       const id = randomUUID()
-      const answers = Object.fromEntries(specification.items.map((item) => [item.id, {
-        optionId: body.answers[item.id].optionId, confidence: body.answers[item.id].confidence,
-      }]))
       const saved = await tx.query(`INSERT INTO capx_core.checkpoint_attempts
         (id, learner_id, course_id, course_version, unit_id, checkpoint_id, answers, result, attempt_key)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (learner_id, attempt_key) DO NOTHING`,
       [id, principal.userId, course.id, version, unit.id, params.id, JSON.stringify(answers), JSON.stringify(summary), key])
       if (!saved.rowCount) {
         const { rows: [original] } = await tx.query(`SELECT result FROM capx_core.checkpoint_attempts
-          WHERE learner_id = $1 AND attempt_key = $2 AND checkpoint_id = $3 AND answers = $4`,
-        [principal.userId, key, params.id, JSON.stringify(answers)])
+          WHERE learner_id = $1 AND attempt_key = $2 AND checkpoint_id = $3 AND answers = $4
+            AND course_id = $5 AND course_version = $6 AND unit_id = $7`,
+        [principal.userId, key, params.id, JSON.stringify(answers), course.id, version, unit.id])
         if (!original) throw conflict('This submission key is already used.')
         return { data: original.result }
       }

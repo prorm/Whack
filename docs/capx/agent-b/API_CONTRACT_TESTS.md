@@ -15,6 +15,11 @@ registration as the app. It tests no key or seed in the response, denial across 
 and sessions, wrong and overtime grading, concurrency, review binding and the retained
 signature, consent, share and revoke.
 
+The merged journey runs via the same `capx:check` command when Intelligence is installed.
+The configured loopback test database role needs `CREATEDB` for the disposable integrated
+case. It verifies the real employer compiler, assigned gates, two releases, retained progress,
+signed evidence, consent, invitations, and demo reset through same-origin account HTTP.
+
 Additive endpoints used by the experience include `GET /auth/csrf`,
 `GET /assessments/blueprints/:id`, `GET /trials/active/:id`, `GET /trials/:id`,
 `GET /workplace/:id`, and `POST /workplace/:id/actions`. Trial submit accepts an

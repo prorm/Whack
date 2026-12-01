@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { ApiError, forbidden, invalid, notFound, requireOrg, requireRole, uuid } from '../platform/errors.mjs'
+import { adminScopes } from '../platform/seed.mjs'
 
 const demoEmails = ['demo-ananya@capable.test', 'demo-employer@capable.test', 'demo-mentor@capable.test', 'demo-admin@capable.test']
 
@@ -63,9 +64,12 @@ export function registerOperations({ route, db, evidence, audit, auth, config, o
         AND 'platform:admin' = ANY(scopes) AND disabled_at IS NULL AND demo = $2 LIMIT 1`, [params.id, target.demo])).rowCount) {
         throw new ApiError(409, 'LAST_ADMIN', 'Keep at least one enabled administrator in this account group.')
       }
-      const scopes = body.role === 'admin' ? ['platform:admin'] : body.role === 'mentor' ? ['review:assigned'] : []
+      const scopes = body.role === 'admin' ? adminScopes : body.role === 'mentor' ? ['review:assigned'] : []
       if (body.role !== 'employer') await tx.query('DELETE FROM capx_core.memberships WHERE user_id = $1', [params.id])
-      if (body.role !== 'mentor') await tx.query('DELETE FROM capx_core.mentor_assignments WHERE mentor_id = $1', [params.id])
+      if (body.role !== 'mentor') {
+        await tx.query('DELETE FROM capx_core.mentor_assignments WHERE mentor_id = $1', [params.id])
+        await tx.query('DELETE FROM capx_core.mentor_role_assignments WHERE mentor_id = $1', [params.id])
+      }
       await tx.query('UPDATE capx_core.users SET role = $1, scopes = $2, role_version = role_version + 1 WHERE id = $3', [body.role, scopes, params.id])
       await tx.query('UPDATE capx_core.sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [params.id])
       await audit({ principal, action: 'admin.role_change', subjectId: params.id, details: { from: target.role, to: body.role } }, tx)

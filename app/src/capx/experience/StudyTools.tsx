@@ -5,11 +5,12 @@ import { Badge, LoadState, Message, useAction, useRemote } from './shared'
 
 interface Placement { courseId: string; version: number; unitId: string }
 type Confidence = 'not_sure' | 'probably' | 'sure'
-type Answer = { optionId?: string; confidence?: Confidence }
+type Answer = { optionId?: string; text?: string; confidence?: Confidence }
 interface Checkpoint {
   id: string
   passPercent: number
   items: { id: string; question: string; options: { id: string; label: string }[] }[]
+  reflections?: string[]
 }
 interface Result {
   passed: boolean
@@ -42,18 +43,21 @@ function UnitCheckpoint({ api, id, placement, onProgress }: { api: Api; id: stri
     }}>
       {items.map((item) => <fieldset className="cx-fieldset" key={item.id} disabled={action.busy || !!result}>
         <legend>{item.question}</legend>
-        {item.options.map((option) => <label className="cx-check" key={option.id}><input type="radio" name={`${id}-${item.id}`}
-          checked={answers[item.id]?.optionId === option.id} onChange={() => edit(item.id, { optionId: option.id })} /><span>{option.label}</span></label>)}
+        {item.options.length ? item.options.map((option) => <label className="cx-check" key={option.id}><input type="radio" name={`${id}-${item.id}`}
+          checked={answers[item.id]?.optionId === option.id} onChange={() => edit(item.id, { optionId: option.id })} /><span>{option.label}</span></label>)
+          : <label>Your short answer<input maxLength={200} value={answers[item.id]?.text ?? ''} onChange={(e) => edit(item.id, { text: e.target.value })} /></label>}
         <label className="cx-field">How sure are you?<select value={answers[item.id]?.confidence ?? ''}
           onChange={(e) => edit(item.id, { confidence: e.target.value as Confidence })}>
           <option value="">Select confidence</option><option value="not_sure">Not sure</option><option value="probably">Probably</option><option value="sure">Sure</option>
         </select></label>
       </fieldset>)}
       {action.error && <Message error>{action.error}</Message>}
-      {!result ? <button className="cx-button cx-primary" disabled={action.busy || !items.every((item) => answers[item.id]?.optionId && answers[item.id]?.confidence)}>
+      {!result ? <button className="cx-button cx-primary" disabled={action.busy || !items.every((item) => (answers[item.id]?.optionId || answers[item.id]?.text?.trim()) && answers[item.id]?.confidence)}>
         Check recall</button> : <>
         <div className="cx-tags"><Badge tone={result.passed ? 'good' : 'warn'}>{result.correct}/{result.total} correct</Badge><Badge>Practice</Badge></div>
         <ul>{result.items.map((item) => <li key={item.id}>{item.feedback ?? (item.correct ? 'Correct.' : 'Review this concept.')}</li>)}</ul>
+        {!!checkpoint.data.reflections?.length && <details><summary>Review on your own</summary>
+          <ul>{checkpoint.data.reflections.map((prompt) => <li key={prompt}>{prompt}</li>)}</ul></details>}
         {!result.passed && <div className="cx-actions"><a href="#/reels">Open revision</a>
           <button className="cx-button cx-secondary" type="button" onClick={() => { setAnswers({}); setResult(undefined); setKey(newId()) }}>Retry checkpoint</button></div>}
       </>}

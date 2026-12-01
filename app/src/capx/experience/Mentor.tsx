@@ -73,8 +73,9 @@ function Gates({ api }: { api: Api }) {
       {loaded.data.items.map((item) => <option key={item.id} value={item.id}>{item.kind} · {item.title}</option>)}</select></label>
     {gate && <><p>{gate.summary}</p><label className="cx-field">Decision notes<textarea value={comment} onChange={(e) => setComment(e.target.value)} /></label>
       {action.error && <Message error>{action.error}</Message>}
+      <details><summary>Review materials</summary><pre>{JSON.stringify(gate.reviewPayload, null, 2)}</pre></details>
       <div className="cx-actions">{(['approved', 'changes_requested', 'rejected'] as const).map((decision) =>
-        <button className="cx-button cx-secondary" key={decision} disabled={action.busy}
+        <button className="cx-button cx-secondary" key={decision} disabled={action.busy || !comment.trim()}
           onClick={() => decide(decision)}>{decision.replaceAll('_', ' ')}</button>)}</div></>}
   </Panel>
 }

@@ -35,7 +35,7 @@ test('the alternate loopback address redirects demo page loads to the configured
   assert.equal(localDemoPageRedirect(settings({ ...env, CAPX_DEMO_MODE: '0' }, '127.0.0.1', 4173), request('localhost:4173'), page), null)
 })
 
-async function serverFor(db, register) {
+async function serverFor(db, register = null) {
   let platform
   const server = createServer((request, response) => {
     const url = new URL(request.url, origin)

@@ -45,7 +45,7 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
     getCandidateCoverage: evidence.getCandidateCoverage,
     async getMentorAssignments(principal) {
       requireRole(principal, ['mentor'])
-      const { rows } = await db.query('SELECT learner_id AS "learnerId" FROM capx_core.mentor_assignments WHERE mentor_id = $1 ORDER BY learner_id', [principal.userId])
+      const { rows } = await db.query('SELECT role_id AS "roleId" FROM capx_core.mentor_role_assignments WHERE mentor_id = $1 ORDER BY role_id', [principal.userId])
       return rows
     },
     async getAnalytics({ principal }) {
@@ -54,7 +54,7 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
       return counts
     },
   }
-  const registration = register ?? await discoverIntelligence()
+  const registration = register === undefined ? await discoverIntelligence() : register
   const fixture = !registration && config.fixture
   const install = registration ?? (fixture ? registerFixture : null)
   intelligence = install

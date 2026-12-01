@@ -33,7 +33,7 @@ export function ActionLink({ href, children, secondary = false }: { href: string
   return <a className={`cx-button ${secondary ? 'cx-secondary' : 'cx-primary'}`} href={href}>{children}</a>
 }
 
-export function useRemote<T>(api: Api, path: string | null) {
+export function useRemote<T>(api: Api, path: string | null, { refreshOnFocus = false } = {}) {
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState<{ path: string; revision: number; data?: T; error?: string }>()
   useEffect(() => {
@@ -49,8 +49,12 @@ export function useRemote<T>(api: Api, path: string | null) {
     if (!path) return
     const revalidate = () => setRevision((value) => value + 1)
     window.addEventListener('online', revalidate)
-    return () => window.removeEventListener('online', revalidate)
-  }, [path])
+    if (refreshOnFocus) window.addEventListener('focus', revalidate)
+    return () => {
+      window.removeEventListener('online', revalidate)
+      if (refreshOnFocus) window.removeEventListener('focus', revalidate)
+    }
+  }, [path, refreshOnFocus])
   const active = result?.path === path ? result : undefined
   return { data: active?.data, error: active?.error, pending: path !== null && active?.revision !== revision,
     reload: () => setRevision((value) => value + 1) }

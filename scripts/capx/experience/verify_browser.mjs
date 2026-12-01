@@ -9,8 +9,10 @@ loadEnvironment()
 const base = process.env.CAPX_BROWSER_URL ?? 'http://127.0.0.1:4174'
 const origin = new URL(base)
 if (!['127.0.0.1', 'localhost'].includes(origin.hostname)) throw new Error('Run the journey smoke on a local test database and listener.')
+if (origin.origin === process.env.APP_ORIGIN) throw new Error('Use a separate fixture listener. This smoke resets the demo accounts.')
 const health = await (await fetch(base + '/health')).json()
-assert.equal(health.data?.intelligence, 'fixture')
+const merged = health.data?.intelligence === 'ready'
+assert.ok(health.data?.mode === 'demo' && (merged || health.data.intelligence === 'fixture'))
 assert.ok(process.env.CAPX_DEMO_PASSWORD, 'Seed the separate browser test database first.')
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright')
 const browser = await chromium.launch({ channel: 'chrome' })
@@ -31,6 +33,38 @@ async function move(role, title) {
   await learner.getByRole('heading', { name: title, exact: true }).waitFor()
 }
 
+async function publishDemoCourse() {
+  await move('employer', 'Employer Command Center')
+  await learner.getByRole('heading', { name: 'Capability map', exact: true }).waitFor()
+  await shot('07-employer.png')
+  await learner.setViewportSize({ width: 360, height: 780 })
+  assert.ok(await learner.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await learner.setViewportSize({ width: 1440, height: 900 })
+  await button('Review requirements').click()
+  await button('Confirm reviewed requirements').click()
+  await button('Stage curriculum').click()
+  await learner.getByText(/curriculum queued/i).first().waitFor()
+  await move('admin', 'Intelligence Operations')
+  await button('Run ready jobs').click()
+  await button('Publish').waitFor()
+  await shot('08-admin.png')
+  await move('mentor', 'Review queue')
+  await button('Publication gates').click()
+  const select = learner.getByRole('combobox', { name: 'Select a gate', exact: true })
+  for (const label of ['G2 · Curriculum outline', 'G3 · Practice checkpoints and resources', 'G5 · Assessment specification']) {
+    await select.selectOption({ label })
+    await learner.getByLabel('Decision notes', { exact: true }).fill('Reviewed the fictional course, resources and assessment scope.')
+    const decision = learner.waitForResponse((response) => response.url().endsWith('/decision') && response.request().method() === 'POST')
+    await button('approved').click()
+    assert.ok((await decision).ok(), label)
+    await select.getByRole('option', { name: label, exact: true }).waitFor({ state: 'detached' })
+  }
+  await move('admin', 'Intelligence Operations')
+  const publication = learner.waitForResponse((response) => response.url().endsWith('/action') && response.request().method() === 'POST')
+  await button('Publish').click()
+  assert.ok((await publication).ok())
+}
+
 try {
   await go('#/admin')
   await learner.getByLabel('Email', { exact: true }).fill('demo-admin@capable.test')
@@ -40,6 +74,7 @@ try {
   await learner.getByLabel('Type reset demo', { exact: true }).fill('reset demo')
   await button('Reset demo').click()
   await learner.getByText('Demo reset complete.', { exact: true }).waitFor()
+  if (merged) await publishDemoCourse()
   await button('Sign out').click()
   await learner.getByRole('heading', { name: 'Sign in to your workspace' }).waitFor()
 
@@ -57,7 +92,7 @@ try {
   await learner.setViewportSize({ width: 1440, height: 900 })
 
   await go('#/gps')
-  for (const name of [/Paylane · Backend Engineer/, /KiranaCart · Checkout Backend Engineer/, /Metro Ledger · Settlement Backend Engineer/]) {
+  for (const name of [/^Paylane · /, /^KiranaCart · /, /^Metro Ledger · /]) {
     await learner.getByRole('checkbox', { name }).check()
   }
   await learner.getByText('Shared requirements', { exact: true }).waitFor()
@@ -65,23 +100,31 @@ try {
   await go('#/courses/course-pay-101')
   await button('Enroll in this course').click()
   await learner.getByText('Enrolled in version 1', { exact: true }).waitFor()
-  const unit = learner.locator('article').filter({ has: learner.getByRole('heading', { name: 'Charged twice', exact: true }) })
+  const course = (await (await learner.request.get(base + '/api/capx/v1/courses/course-pay-101')).json()).data
+  const idempotency = course.modules.flatMap(({ units }) => units).find(({ capabilityIds, checkpointId }) => checkpointId && capabilityIds.includes('payments-idempotency'))
+  assert.ok(idempotency)
+  const unit = learner.locator('article').filter({ has: learner.getByRole('heading', { name: idempotency.title, exact: true }) })
   await unit.getByRole('button', { name: 'Study notes' }).click()
   await unit.getByLabel('Private study note').fill('Use the event identifier to detect a repeated delivery.')
   await unit.getByRole('button', { name: 'Save note' }).click()
   await unit.getByText('Note saved.', { exact: true }).waitFor()
   await unit.getByRole('button', { name: 'Recall checkpoint' }).click()
-  await unit.getByRole('radio', { name: 'The order ID' }).check()
-  await unit.getByRole('combobox').selectOption('sure')
+  if (merged) {
+    await unit.getByLabel('Your short answer', { exact: true }).fill('The order ID')
+    await unit.getByRole('radio', { name: /Share a conclusion/ }).check()
+  } else {
+    await unit.getByRole('radio', { name: 'The order ID' }).check()
+  }
+  for (const confidence of await unit.getByRole('combobox').all()) await confidence.selectOption('sure')
   await unit.getByRole('button', { name: 'Check recall' }).click()
-  await unit.getByText('0/1 correct', { exact: true }).waitFor()
+  await unit.getByText(merged ? '0/2 correct' : '0/1 correct', { exact: true }).waitFor()
   await desktop.setOffline(true)
   await unit.getByRole('button', { name: 'practice', exact: true }).click()
   await learner.getByText(/study updates waiting to sync/).waitFor()
   await desktop.setOffline(false)
   await learner.getByText(/study updates waiting to sync/).waitFor({ state: 'hidden' })
   const courseProgress = await (await learner.request.get(base + '/api/capx/v1/learner/progress?courseId=course-pay-101&version=1')).json()
-  assert.equal(courseProgress.data.items.find(({ unitId }) => unitId === 'unit-pay-idempotency').lane, 'practice')
+  assert.equal(courseProgress.data.items.find(({ unitId }) => unitId === idempotency.id).lane, 'practice')
 
   await go('#/workplace/role-paylane-backend')
   await button('Accept ticket').click()
@@ -138,10 +181,23 @@ try {
   await learner.getByRole('checkbox', { name: 'retries', exact: true }).check()
   await button('Save sharing choices').click()
   await learner.getByText('Sharing preferences saved.', { exact: true }).waitFor()
-  await move('employer', 'Employer workspace')
-  const dossier = learner.getByRole('listitem').filter({ hasText: 'Ananya (DEMO)' })
-  await dossier.getByText('Simulation and scoped evidence complete', { exact: true }).waitFor()
+  if (merged) {
+    await move('employer', 'Employer Command Center')
+    await button('Candidates').click()
+    await learner.getByRole('button', { name: /^Ananya \(DEMO\)/ }).click()
+    await learner.getByRole('heading', { name: 'Ananya (DEMO)', exact: true }).waitFor()
+    await learner.getByText('Idempotent payment handling, Retries, timeouts & backoff', { exact: true }).waitFor()
+    await learner.getByLabel('Proposed interview time').fill(new Date(Date.now() + 86_400_000).toISOString().slice(0, 16))
+    await learner.getByLabel('Invitation message').fill('DEMO interview about the payments work sample.')
+    await button('Invite to interview').click()
+    await learner.getByText(/Interview invitation recorded for Ananya/).waitFor()
+  } else {
+    await move('employer', 'Employer workspace')
+    const dossier = learner.getByRole('listitem').filter({ hasText: 'Ananya (DEMO)' })
+    await dossier.getByText('Simulation and scoped evidence complete', { exact: true }).waitFor()
+  }
   await move('learner', 'Build the skills your next role needs')
+  if (merged) await learner.getByText(/DEMO interview about the payments work sample\./).waitFor()
   await go('#/passport')
   await learner.getByText('Mentor review signed', { exact: true }).first().waitFor()
   await shot('04-passport.png')
@@ -185,7 +241,10 @@ try {
   assert.ok(await practice.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await offline.close()
   assert.deepEqual(errors, [])
-  console.log('CAPABLE X browser journey verified on desktop and mobile.')
+  console.log(`CAPABLE X browser journey verified on desktop and mobile (${merged ? 'merged Intelligence' : 'fixture'}).`)
+} catch (error) {
+  await shot('00-failed-step.png').catch(() => {})
+  throw error
 } finally {
   await browser.close()
 }

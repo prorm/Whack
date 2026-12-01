@@ -128,7 +128,7 @@ function ConsentPanel({ api, role }: { api: Api; role: RoleDTO }) {
 }
 
 export function Career({ api, roleId }: { api: Api; roleId?: string }) {
-  const gap = useRemote<Gaps>(api, roleId ? `/learner/roles/${roleId}/gaps` : null)
+  const gap = useRemote<Gaps>(api, roleId ? `/learner/roles/${roleId}/gaps` : null, { refreshOnFocus: true })
   const roles = useRemote<{ items: RoleDTO[] }>(api, roleId ? null : '/roles')
   const catalog = useRemote<CapabilityDTO[]>(api, roleId ? '/capabilities' : null)
   const data = gap.data
@@ -160,7 +160,7 @@ const approvedUrl = (value: string | undefined) => value && (/^(https?:\/\/|#\/)
   || (/^\/(?:media|assets)\//.test(value) && !value.includes('..'))) ? value : undefined
 
 export function Courses({ api, id, userId }: { api: Api; id?: string; userId: string }) {
-  const detail = useRemote<CourseDTO>(api, id ? `/courses/${id}` : null)
+  const detail = useRemote<CourseDTO>(api, id ? `/courses/${id}` : null, { refreshOnFocus: true })
   const list = useRemote<{ items: CourseDTO[] }>(api, id ? null : '/courses')
   const enrollment = useRemote<{ items: { courseId: string; version: number }[] }>(api, id ? '/learner/enrollments' : null)
   const pinned = enrollment.data?.items.find((item) => item.courseId === id)?.version

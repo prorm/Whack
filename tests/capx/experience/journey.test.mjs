@@ -7,6 +7,8 @@ import { passwordHash } from '../../../scripts/capx/platform/auth.mjs'
 import { loadEnvironment } from '../../../scripts/capx/platform/config.mjs'
 import { migrate, openDatabase } from '../../../scripts/capx/platform/db.mjs'
 import { createPlatform } from '../../../scripts/capx/platform/index.mjs'
+import { discoverIntelligence } from '../../../scripts/capx/platform/intelligence.mjs'
+import { adminScopes, seedDemo } from '../../../scripts/capx/platform/seed.mjs'
 import { createIssuer, verifySigned } from '../../../scripts/capx/platform/signing.mjs'
 import { examTasks } from '../../../scripts/capx/platform/assessment.mjs'
 import { blueprint } from '../../../scripts/capx/platform/registry.mjs'
@@ -81,7 +83,7 @@ test('Paylane practice, unseen exam, mentor attestation and public proof use rea
     await db.query('DELETE FROM capx_core.resource_flags WHERE learner_id=ANY($1)', [[users.learner.id, users.other.id, users.community.id]])
     await db.close()
   })
-  platform = await createPlatform({ db, issuer: createIssuer(generateKeyPairSync('ed25519').privateKey), now: () => time,
+  platform = await createPlatform({ db, register: null, issuer: createIssuer(generateKeyPairSync('ed25519').privateKey), now: () => time,
     env: { DATABASE_URL: 'test only', SESSION_SECRET: randomUUID(), CAPX_DEMO_MODE: '1', CAPX_FIXTURE_MODE: '1', APP_ORIGIN: origin, NODE_ENV: 'test' } })
 
   const learner = client(origin)
@@ -235,3 +237,144 @@ test('Paylane practice, unseen exam, mentor attestation and public proof use rea
   assert.equal(newReceipt.receipt.reviewStatus, 'pending')
   assert.equal((await mentor.get('/mentor/queue')).items[0].id, retry.id)
 })
+
+test('the merged app publishes a reviewed course, grades scoped proof and preserves it through role drift',
+  { skip: !url && 'Set CAPX_TEST_DATABASE_URL.' }, async (t) => {
+    const registration = await discoverIntelligence()
+    if (!registration) return t.skip('The Intelligence module is required for the merged workflow.')
+    assert.notEqual(url, process.env.DATABASE_URL)
+    const target = new URL(url)
+    assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname))
+    const management = openDatabase(url)
+    const name = 'capx_merge_' + randomUUID().replaceAll('-', '')
+    t.after(() => management.close())
+    await management.query(`CREATE DATABASE ${name}`)
+    target.pathname = '/' + name
+    const db = openDatabase(target.href)
+    let platform
+    const server = createServer((req, res) => void (req.url === '/health' ? platform.health(req, res) : platform.handle(req, res, new URL(req.url, origin))))
+    t.after(async () => {
+      if (server.listening) await new Promise((resolve) => server.close(resolve))
+      await db.close()
+      const cleanup = openDatabase(url)
+      try { await cleanup.query(`DROP DATABASE ${name}`) } finally { await cleanup.close() }
+    })
+    const applied = await migrate(db)
+    assert.ok(applied.indexOf('platform/006_intelligence_review_assignments.sql') < applied.indexOf('intelligence/001_domain.sql'))
+    assert.deepEqual(await migrate(db), [])
+    const users = await seedDemo(db, password)
+    const otherMentor = randomUUID()
+    await db.query(`INSERT INTO capx_core.users (id,email,display_name,password_hash,role)
+      VALUES ($1,$2,'Unassigned mentor',$3,'mentor')`, [otherMentor, `${otherMentor}@capable.test`, await passwordHash(password)])
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const origin = `http://127.0.0.1:${server.address().port}`
+    platform = await createPlatform({ db, issuer: createIssuer(generateKeyPairSync('ed25519').privateKey),
+      env: { DATABASE_URL: 'disposable', SESSION_SECRET: randomUUID(), CAPX_DEMO_MODE: '1', CAPX_FIXTURE_MODE: '0', APP_ORIGIN: origin, NODE_ENV: 'test' } })
+    const bootstrap = { userId: users.admin, role: 'admin', scopes: adminScopes, orgIds: [], demo: true }
+    assert.deepEqual(await platform.intelligence.seedDemo({ principal: bootstrap }), await platform.intelligence.seedDemo({ principal: bootstrap }))
+    const admin = client(origin), employer = client(origin), mentor = client(origin), learner = client(origin), unassigned = client(origin), viewer = client(origin)
+    await admin.login('demo-admin@capable.test')
+    await employer.login('demo-employer@capable.test')
+    await mentor.login('demo-mentor@capable.test')
+    await learner.login('demo-ananya@capable.test')
+    await unassigned.login(`${otherMentor}@capable.test`)
+    assert.equal((await viewer.get('/health')).intelligence, 'ready')
+
+    const root = `/employer/roles/${roleId}`
+    const courseId = 'course-pay-101'
+    assert.equal((await employer.get(root)).status, 'draft')
+    assert.equal((await employer.request('/employer/roles/role-kiranacart-backend')).status, 404)
+    assert.equal((await learner.request(`/courses/${courseId}`)).status, 404)
+    const compiled = await employer.get(root + '/compile', { expectedVersion: 1,
+      sourceText: (await employer.get(root)).sourceText + '\nOptional: operate a Temporal cluster. Contact demo.invalid@example.test.' })
+    assert.ok(compiled.awaitingValidation.some(({ label }) => /temporal/i.test(label)))
+    assert.doesNotMatch(JSON.stringify(compiled), /demo\.invalid@example\.test/)
+
+    async function publish(version) {
+      assert.equal((await employer.get(root + '/confirm', { expectedVersion: version })).status, 'confirmed')
+      const { pipeline } = await employer.get(root + '/generate', { expectedVersion: version })
+      const path = `/admin/pipelines/${pipeline.id}/action`
+      const review = await admin.get(path, { action: 'run', expectedVersion: pipeline.version })
+      assert.equal(review.status, 'review')
+      assert.equal((await admin.request(path, { action: 'publish', expectedVersion: review.version })).error.code, 'GATES_REQUIRED')
+      const gates = (await mentor.get('/mentor/gates')).items
+      assert.deepEqual(gates.map(({ kind }) => kind).sort(), ['G2', 'G3', 'G5'])
+      assert.deepEqual((await unassigned.get('/mentor/gates')).items, [])
+      for (const gate of gates) {
+        const decisionPath = `/mentor/gates/${encodeURIComponent(gate.id)}/decision`
+        const decision = { expectedVersion: gate.version, decision: 'approved', comment: 'Synthetic integration review.' }
+        assert.equal((await unassigned.request(decisionPath, decision)).status, 404)
+        assert.equal((await mentor.get(decisionPath, decision)).status, 'approved')
+        assert.equal((await mentor.request(decisionPath, decision)).status, 409)
+      }
+      assert.equal((await admin.get(path, { action: 'publish', expectedVersion: review.version })).status, 'published')
+    }
+
+    await publish(compiled.version)
+    const first = await learner.get(`/courses/${courseId}`)
+    assert.doesNotMatch(JSON.stringify(first), /"answers"|"variants"|"correctOptionId"/)
+    assert.equal((await learner.get('/roles')).items.length, 3)
+    const unit = first.modules.flatMap(({ units }) => units).find(({ capabilityIds }) => capabilityIds.includes('payments-idempotency'))
+    assert.ok(unit?.checkpointId)
+    const placement = { courseId, version: first.version, unitId: unit.id }
+    const query = new URLSearchParams(placement)
+    await learner.get('/learner/enrollments', { courseId, version: first.version })
+    await learner.get('/learner/progress', { ...placement, lane: 'practice' })
+    const checkpointPath = `/learner/checkpoints/${unit.checkpointId}`
+    const checkpoint = await learner.get(`${checkpointPath}?${query}`)
+    assert.doesNotMatch(JSON.stringify(checkpoint), /"answers"|"variants"|"correctOptionId"|"expectedText"/)
+    const authored = await platform.intelligence.getUnitCheckpoint(unit.id, first.version)
+    const checkpointAnswers = Object.fromEntries(checkpoint.items.map(({ id, options }) => [id, {
+      confidence: 'sure', ...(options.length ? { optionId: authored.answers[id] } : { text: authored.answers[id] }),
+    }]))
+    assert.equal((await learner.get(`${checkpointPath}/attempts`, { ...placement, answers: checkpointAnswers, idempotencyKey: randomUUID() })).passed, true)
+    assert.deepEqual((await learner.get('/learner/evidence')).provenCapabilityIds, [])
+
+    const workPath = `/workplace/${roleId}`
+    let work = await learner.get(workPath)
+    for (const [action, details] of [
+      ['accept', {}], ['pin', { lineId: 'cause' }], ['brief', { contextIds: ['ticket', 'log', 'handler', 'rules'], brief: 'Test sequential refunds against the remaining balance.' }],
+      ['test', { capturePaise: 64000, firstRefundPaise: 20000, secondRefundPaise: 50000, expectedStatus: 422 }], ['fix', { guard: 'balance' }],
+      ['report', { report: 'The guard ignored earlier refunds. The cumulative case distinguishes the handlers and the corrected guard checks the remaining balance.' }],
+    ]) work = await learner.get(workPath + '/actions', { action, expectedVersion: work.version, ...details })
+    assert.equal(work.stage, 'done')
+    const trial = await learner.get('/trials/start', { blueprintId, confirmed: true })
+    const { rows: [secretTrial] } = await db.query('SELECT private_items FROM capx_core.trials WHERE id=$1', [trial.id])
+    const answers = Object.fromEntries(examTasks(blueprint(blueprintId), secretTrial.private_items).map(({ task }) => [task.assessmentId,
+      Object.fromEntries(task.asks.map(({ id }) => [id, String(task.key[id])]))]))
+    await learner.get(`/trials/${trial.id}/viva`, { text: 'Deduplicate by event ID before crediting the wallet.' })
+    const { receipt } = await learner.get(`/trials/${trial.id}/submit`, { answers, idempotencyKey: randomUUID() })
+    assert.deepEqual(receipt.capabilityIds, ['payments-idempotency', 'retries'])
+    const record = (await mentor.get('/mentor/queue')).items[0]
+    await mentor.get(`/mentor/reports/${trial.id}/decision`, { digest: receipt.digest, expectedVersion: record.expectedVersion,
+      decision: 'approved', checklist: Object.fromEntries(record.criteria.map(({ id }) => [id, true])), comment: 'Synthetic review of the regression.' })
+    assert.deepEqual((await employer.get(root + '/candidates')).items, [])
+    await learner.get('/learner/consents', { roleId, expectedVersion: 0, capabilityIds: receipt.capabilityIds })
+    const [candidate] = (await employer.get(root + '/candidates')).items
+    assert.deepEqual(candidate.coveredCapabilityIds.sort(), [...receipt.capabilityIds].sort())
+    const invitation = await employer.get(root + '/invitations', { learnerId: candidate.learnerId,
+      proposedAt: new Date(Date.now() + 86_400_000).toISOString(), message: 'Synthetic interview invitation.' })
+    assert.equal((await learner.get('/learner/invitations')).items[0].id, invitation.id)
+    const share = await learner.get(`/evidence/${trial.id}/share`, {})
+    const publicPath = '/public/receipts/' + share.publicShareUrl.split('/').at(-1)
+    assert.equal((await viewer.get(publicPath)).receipt.signature, receipt.signature)
+
+    const drift = await employer.get(root + '/update', { expectedVersion: first.version, appendDockerCi: true })
+    assert.ok(drift.diff.addedIds.includes('containers'))
+    assert.equal((await learner.get(`/courses/${courseId}`)).version, first.version)
+    await publish(drift.version)
+    assert.equal((await learner.get(`/courses/${courseId}?version=${first.version}`)).status, 'stale')
+    assert.equal((await learner.get(`/learner/progress?${query}`)).items[0].lane, 'practice')
+    assert.equal((await learner.get(`${checkpointPath}?${query}`)).id, checkpoint.id)
+    await learner.get('/learner/enrollments', { courseId, version: drift.version, expectedVersion: first.version })
+    assert.equal((await learner.get(`/learner/progress?${new URLSearchParams({ ...placement, version: drift.version })}`)).items[0].lane, 'practice')
+    const gaps = await learner.get(`/learner/roles/${roleId}/gaps`)
+    assert.ok(gaps.requirements.some(({ capabilityId, evidenceStatus }) => capabilityId === 'containers' && evidenceStatus !== 'proven'))
+    assert.ok(gaps.requirements.some(({ capabilityId, evidenceStatus }) => capabilityId === 'payments-idempotency' && evidenceStatus === 'proven'))
+    assert.equal((await viewer.get(publicPath)).receipt.signature, receipt.signature)
+    await learner.get(`/evidence/shares/${share.id}/revoke`, {})
+    assert.equal((await viewer.request(publicPath)).status, 410)
+    await admin.get('/demo/reset', { confirmation: 'reset demo' })
+    assert.equal((await employer.request(root)).status, 401)
+  })

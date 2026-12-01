@@ -1,12 +1,13 @@
 # CAPABLE X Local Demo Runbook
 
-## Start the fixture workspace
+## Start the workspace
 
 Use Node 22.18 or later and Docker Compose. Copy `.env.example` to an ignored environment
-file, supply independent PostgreSQL, session, and demo secrets, and set
-`CAPX_DEMO_MODE=1` and `CAPX_FIXTURE_MODE=1`. Point `DATABASE_URL` to the Compose
-`capable` database and `CAPX_TEST_DATABASE_URL` to `capable_test`. The fixture uses
-loopback and spends zero on paid APIs.
+file and supply independent PostgreSQL, session, and demo secrets. Set `CAPX_DEMO_MODE=1`
+with `CAPX_FIXTURE_MODE=0` for the integrated branch. Set `CAPX_FIXTURE_MODE=1` when
+running an Experience-only checkout. Point `DATABASE_URL` to the Compose `capable`
+database and `CAPX_TEST_DATABASE_URL` to `capable_test`. The demo uses loopback and spends
+zero on paid APIs with the default provider settings.
 
 ```sh
 docker compose up -d --wait postgres
@@ -22,14 +23,19 @@ configured `APP_ORIGIN`. The demo default is `http://127.0.0.1:4173`.
 In demo mode, opening `http://localhost:4173` in the browser redirects to that
 configured address when both names point to the same local port.
 
-Open `/health`. Database readiness should be `ready`, with Intelligence marked
-`fixture` on the B-only branch. Sign in at `/#/learner` as
+Open `/health`. Database readiness should be `ready`. Intelligence reports `ready`
+on the integration branch and `fixture` on the Experience-only branch. Sign in at `/#/learner` as
 `demo-ananya@capable.test` using the value assigned to `CAPX_DEMO_PASSWORD` when
 the demo was seeded. Docker Compose runs the PostgreSQL database on this machine.
 The seed command creates the app accounts in that database. The demo role control
 opens separate seeded identities.
 
 ## Rehearse
+
+On a fresh integrated seed, Paylane starts as a draft. Sign in as the demo employer,
+review and confirm the requirements, and stage the curriculum. Use the demo administrator
+to run the queued job. The demo mentor reviews G2, G3 and G5 in **Publication gates**.
+The demo administrator can then publish. G4 is inapplicable without generated video.
 
 1. Show the repeat-delivery widget and a published role. Open the Backend and Payments course.
 2. Enroll, choose a study lane, and optionally use an authored recall checkpoint.
@@ -43,8 +49,8 @@ opens separate seeded identities.
 8. For the employer view, choose the exact capabilities to share on the Paylane role page.
    Switch to the local employer fixture and inspect the scoped dossier.
 
-The fixture represents synthetic course and employer data. Employer and Admin curriculum
-authoring still requires the Intelligence module. The signed assessment slice uses numeric
+Both modes use synthetic course and employer data. Employer and Admin authoring uses the
+Intelligence module on the integration branch. The signed assessment slice uses numeric
 checks. The legacy CodeLab runner is a separate trusted local demo with its own private vault.
 
 ## Repeat and test
