@@ -1,0 +1,1 @@
+We are looking for a Machine Learning intern to help improve our fraud detection model. You will clean and explore transaction data in Python and pandas, train and evaluate classification models with scikit-learn, avoid data leakage and overfitting, choose a precision/recall threshold, and explain results to the risk team. Bonus: SQL, Git.

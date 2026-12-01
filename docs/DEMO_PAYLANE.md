@@ -22,3 +22,17 @@ Real: compiler, quote checks, graph, hard checks, resource scoring, server-issue
 
 ## Third-party content
 YouTube clips are bounded to the course guide's timestamps, privacy-enhanced, creator credited. Readings show their creator; sites that allow framing open in-page, others get CAPABLE's own study notes plus a credited link. No article text is copied.
+
+## Live new-role demo (CAPX pipeline, any role)
+One-time: Docker Desktop running, `docker compose --env-file .env up -d postgres`, `npm run capx:migrate --prefix app`, `npm run capx:seed --prefix app`, then `npm run build` is not needed: `npx vite build` in `app/` and `node scripts/capable_server.mjs`. Env lives in `.env` (git-ignored): `CAPX_AI_MODE=live`, `CAPX_VERTEX_LIVE=1`, an absolute `CAPX_VERTEX_ADC_PATH`, `CAPX_SOURCES_LIVE=1`, a YouTube key as `YOUTUBE_API_KEY`, and optionally `CAPX_YOUTUBE_SEARCHES_PER_DAY=40`. Demo sign-ins: `demo-employer@`, `demo-mentor@`, `demo-admin@`, `demo-ananya@capable.test` with `CAPX_DEMO_PASSWORD`.
+
+**By hand in the app:** `#/employer` (paste a job post, compile, confirm G1) → `#/admin` (Pipeline: run, Run AI stages; Resources: discover) → `#/mentor` (approve G2, pick resources and approve G3) → `#/admin` Publish → `#/courses` as the learner.
+
+**Backup role: Machine Learning Intern** (never hardcoded; the course, resources and review are generated):
+```
+node scripts/capx/dev/run_role.mjs "Machine Learning Intern" "Paylane Fintech (DEMO)" docs/demo/ml-intern.txt
+node scripts/capx/dev/approve_role.mjs role-<id printed above> --picks docs/demo/ml-intern.picks.json
+```
+`approve_role.mjs` is a rehearsal shortcut: its gate comments say "Scripted rehearsal review (DEMO)". For the real gates, click them yourself. A repeat run is nearly free (AI output is cached). The four voiced ML reels attach to the matching units once the learner enrolls and studies them (they are open in `?demo`).
+
+**Honest limits:** skills with no validated test (all ML skills, SQL, regression testing) are study-only; motion lessons are not generated for ML (no deterministic simulator); resource scores cannot tell Python from Java, so a mentor's G3 choice matters (the picks file is that choice); DEV and Hashnode sometimes return errors, so a unit can be videos-only.

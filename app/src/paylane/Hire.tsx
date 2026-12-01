@@ -77,6 +77,9 @@ export function PaylaneHire() {
           <div className="os-chips">{compiled.matched.map((m) => <span key={m.id} className="os-cap"><b>{capTitle(m.id)}</b><small>“{m.phrases[0]}”</small></span>)}
             {compiled.implied.map((id) => <span key={id} className="os-cap implied"><b>{capTitle(id)}</b><small>implied</small></span>)}</div>
           {compiled.unmapped.length > 0 && <p className="pl-fine">Awaiting validation (not in the graph yet): {compiled.unmapped.join(', ')}</p>}</div>
+        <div className="pl-live"><p><b>Hiring for a different role?</b> The live pipeline takes any job description through the real AI stages, finds resources on YouTube, and publishes a course after the mentor gates.</p>
+          <div className="pl-row"><a className="fx-cta in" href="#/employer">Open the live pipeline</a><a className="fx-btn ghost" href="#/mentor">Mentor review</a><a className="fx-btn ghost" href="#/courses">Published courses</a></div>
+          <p className="pl-fine">Needs the CAPX server with PostgreSQL. Sign in with a DEMO account. Everything it makes is labelled DEMO and AI only proposes; people approve.</p></div>
       </>}
 
       {step === 'review' && <>

@@ -8,6 +8,7 @@ import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, paylane, pay
 import { StudyTools } from './StudyTools'
 import { CommunityResource } from './Community'
 import { useOfflineProgress } from './offlineProgress'
+import { UnitReels } from '../../paylane/cuts'
 
 const PublishedMotion = lazy(() => import('./Motion').then((module) => ({ default: module.PublishedMotion })))
 
@@ -428,6 +429,7 @@ export function Courses({ api, id, userId }: { api: Api; id?: string; userId: st
             {approvedUrl(unit.practiceRoute ?? undefined) && <ActionLink href={unit.practiceRoute!} secondary>Open practice</ActionLink>}
             {unit.assessmentBlueprintIds.map((id) => <ActionLink key={id} href={`#/test/${id}`}>Assessment</ActionLink>)}
           </div>
+          {enrolled && <UnitReels capabilityIds={unit.capabilityIds} studied={!!saved} />}
           {enrolled && <StudyTools api={api} unit={unit} placement={{ courseId: id, version, unitId: unit.id }} onProgress={progress.reload} />}
         </article>
       })}</div>

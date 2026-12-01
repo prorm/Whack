@@ -2,6 +2,8 @@
 // module the learner has already studied (or a FLUX concept already learned). Watching awards nothing; the end-card question is
 // a local practice check that feeds the revision memory, never evidence. Every person and company in them is fictional.
 import { useEffect, useState } from 'react'
+import type React from 'react'
+import './paylane.css'
 import { routeParam } from '../router'
 import { useProgress } from './state'
 
@@ -10,7 +12,7 @@ export interface Cut {
   transfer: { question: string; options: string[]; answerIndex: number; explanation: string }
 }
 /** Which module a cut revises, and the FLUX memory concept its answer is graded into (if any). */
-export const CUT_MAP: Record<string, { course: 'pay' | 'ml'; module: string; concept?: string }> = {
+export const CUT_MAP: Record<string, { course: 'pay' | 'ml'; module: string; concept?: string; caps?: string[] }> = {
   'pay-01-cumulative-refunds': { course: 'pay', module: 'm09', concept: 'refund' },
   'pay-02-duplicate-retries-amount': { course: 'pay', module: 'm07', concept: 'idem' },
   'pay-03-capped-exponential-backoff': { course: 'pay', module: 'm08', concept: 'retry' },
@@ -19,10 +21,10 @@ export const CUT_MAP: Record<string, { course: 'pay' | 'ml'; module: string; con
   'pay-06-unique-constraint-twins': { course: 'pay', module: 'm07', concept: 'idem' },
   'pay-07-ai-pair-sabotage': { course: 'pay', module: 'm12' },
   // ML Intern (backup role): the fraud model at Paylane (DEMO). Module ids match the ML course when it is generated.
-  'ml-01-accuracy-paradox': { course: 'ml', module: 'ml01' },
-  'ml-02-data-leakage': { course: 'ml', module: 'ml02' },
-  'ml-03-overfitting': { course: 'ml', module: 'ml03' },
-  'ml-04-precision-recall': { course: 'ml', module: 'ml04' },
+  'ml-01-accuracy-paradox': { course: 'ml', module: 'ml01', caps: ['imbalanced-classification', 'model-evaluation'] },
+  'ml-02-data-leakage': { course: 'ml', module: 'ml02', caps: ['data-leakage'] },
+  'ml-03-overfitting': { course: 'ml', module: 'ml03', caps: ['data-leakage', 'ml-fundamentals'] },
+  'ml-04-precision-recall': { course: 'ml', module: 'ml04', caps: ['model-evaluation'] },
 }
 
 let pending: Promise<Cut[]> | null = null
@@ -79,4 +81,19 @@ export function ModuleCuts({ moduleId }: { moduleId: string }) {
         {c.poster && <img src={c.poster} alt="" width="72" height="128" loading="lazy" />}<span><b>{c.title}</b><small>▶ {Math.round(c.durationSec ?? 30)} s reel · then a fresh-number question</small></span></button>}</div>
       : <p key={c.id} className="pl-fine">🔒 “{c.title}” — a {Math.round(c.durationSec ?? 30)}-second revision reel unlocks when you finish this module’s checks. Reels are for revising what you have already studied.</p>)}
   </section>
+}
+
+/** Revision reels for a generated course unit (any role): the cuts whose skills this unit teaches. Revision only. */
+export function UnitReels({ capabilityIds, studied }: { capabilityIds: string[]; studied: boolean }) {
+  const cuts = useCuts().filter((c) => CUT_MAP[c.id].caps?.some((id) => capabilityIds.includes(id)))
+  const [open, setOpen] = useState<string | null>(null)
+  if (!cuts.length) return null
+  const vars = { '--line': '#8884', '--line-strong': '#8886', '--muted': '#667', '--text': 'inherit', '--panel': 'transparent', '--ok': '#1d7a46', '--danger': '#b3122f', '--volt': '#1d5c8a' } as React.CSSProperties
+  return <div className="pl-cuts" style={vars} aria-label="Revision reels">
+    <h4>Revision reels</h4>
+    {cuts.map((c) => studied || demoOn()
+      ? <div key={c.id}>{open === c.id ? <CutPlayer cut={c} autoPlay /> : <button className="pl-cut-open" onClick={() => setOpen(c.id)}>
+        {c.poster && <img src={c.poster} alt="" width="72" height="128" loading="lazy" />}<span><b>{c.title}</b><small>▶ {Math.round(c.durationSec ?? 30)} s reel · then a fresh-number question</small></span></button>}</div>
+      : <p key={c.id} className="pl-fine">🔒 “{c.title}” unlocks once you have studied this unit. Reels are for revising, and awards nothing.</p>)}
+  </div>
 }
