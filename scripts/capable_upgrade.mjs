@@ -26,7 +26,7 @@ const demandTerms = () => Object.values(CAP).map((c) => c.title).filter((t) => t
  * `vault`: the exam families allowed for proof (codelab_exams.mjs `provable(loadVault(VAULT_DIR))`). Verified CodeLab
  * incidents come only from there; with no vault, the server says no unseen incident is available.
  */
-export function capableUpgrade(db, gemini, voice = null, { now = Date.now, vault = [] } = {}) {
+export function capableUpgrade(db, gemini, voice = null, { now = Date.now, vault = [], allowCodeRun = true } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS capable_issuer (id INTEGER PRIMARY KEY CHECK (id=1), secret TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS capable_trial (
@@ -133,6 +133,7 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now, vault
       if (path === 'start') {
         const { kind } = body
         if (!['solar', 'arena', 'code', 'data', 'aicode', 'aitrade'].includes(kind)) return [400, { error: 'Choose an available assessment.' }]
+        if (kind === 'code' && !allowCodeRun) return [503, { error: 'CodeLab execution is available only in the trusted local demo.' }]
         const profile = kind === 'solar' ? readProfile(body.profile) : null
         if (kind === 'solar' && !profile) return [400, { error: 'The solar inputs need confirmation.' }]
         const demoCase = kind === 'aicode' && body.demo === 'refund'
@@ -171,6 +172,9 @@ export function capableUpgrade(db, gemini, voice = null, { now = Date.now, vault
       if (!['grade', 'share', 'revoke', 'viva', 'arena-step'].includes(path)) return [404, { error: 'Capability route not found.' }]
       const row = typeof body.id === 'string' && UUID.test(body.id) ? own.get(body.id, device) : null
       if (!row) return [404, { error: 'This assessment ticket was not issued to this learner.' }]
+      if (path === 'grade' && row.kind === 'code' && !row.receipt && !allowCodeRun) {
+        return [503, { error: 'CodeLab execution is available only in the trusted local demo.' }]
+      }
       if (path === 'arena-step') {
         if (row.kind !== 'arena') return [400, { error: 'Only Practical Arena trials take bench actions.' }]
         if (row.receipt) return [409, { error: 'This trial is already graded.' }]

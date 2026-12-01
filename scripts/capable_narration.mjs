@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { legacyProviderBlocked } from './capx/legacy_provider_policy.mjs'
 import { RECAPS, RECAP_LANGUAGES } from '../app/src/os/recap.ts'
 import { VIVA_PROMPTS } from '../app/src/os/viva.ts'
 
@@ -53,7 +54,7 @@ export function createNarration(db, { env = process.env, fetcher = fetch } = {})
       const cached = read.get(id)
       if (cached?.payload) { db.exec('COMMIT'); return { ...JSON.parse(cached.payload), cached: true } }
       if (cached) throw new NarrationError('This narration already has a generation attempt. Device narration is available.')
-      if (env.CAPABLE_ELEVENLABS_ENABLED === '0' || !key || !/^[a-z\d_-]{8,64}$/i.test(voice)) {
+      if (legacyProviderBlocked(env) || env.CAPABLE_ELEVENLABS_ENABLED === '0' || !key || !/^[a-z\d_-]{8,64}$/i.test(voice)) {
         throw new NarrationError('ElevenLabs narration is unavailable. Device narration is available.')
       }
       if (used.get().chars + text.length > cap) throw new NarrationError('The ElevenLabs demo budget is exhausted. Device narration is available.', 429)

@@ -1,5 +1,11 @@
 # CAPABLE
 
+**Release candidate:** start with the [release handoff](docs/capx/release/HANDOFF.md), the [five-minute demo runbook](docs/capx/release/DEMO_RUNBOOK.md) and [GCP activation](docs/capx/release/GCP_ACTIVATION.md).
+
+The PostgreSQL CAPABLE X experience is documented in the [local demo runbook](docs/capx/agent-b/DEMO_RUNBOOK.md).
+See the [integration handoff](docs/capx/agent-b/HANDOFF.md) and [checkpoint log](docs/capx/agent-b/PROGRESS.md)
+for the frozen module boundary and verification results.
+
 **Prove it. Don't claim it.**
 
 Every engineering student grinds the same puzzles and polishes the same résumé, and AI now does both for free, so those signals no longer prove anything. CAPABLE replaces them with the work itself: compiled from what employers actually need, practised in workplace labs, proven on a task you've never seen, and updated the moment the job changes.

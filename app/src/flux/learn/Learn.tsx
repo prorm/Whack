@@ -3,6 +3,8 @@
 // → Test (checks with hints) → Train (fresh problems) → Project → Proof. Reels only revise what you learned here.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { routeParam } from '../../router'
+import { fluxAliases } from '../../capx/platform/capabilityAliases'
+import { useCanonicalEvidence } from '../../capx/platform/useCanonicalEvidence'
 import { haptic, isMuted, setMuted, sfx } from '../fx'
 import { useFlux } from '../store'
 import { usePassport } from '../passportStore'
@@ -459,7 +461,10 @@ export function CourseMap() {
   const { s: fx, now } = useFlux()
   const done = lessons.filter((l) => course.s.done[l.id]).length
   const nextL = lessons.find((l) => !course.s.done[l.id])
-  const st = (c: Parameters<typeof statusOf>[1]) => statusOf(pp.s.records, c).state
+  const canonical = useCanonicalEvidence()
+  const st = (c: Parameters<typeof statusOf>[1]) => canonical.mode === 'legacy'
+    ? statusOf(pp.s.records, c).state
+    : canonical.summary?.provenCapabilityIds.includes(fluxAliases[c]) ? 'evidenced' : 'not_started'
   const due = Object.values(fx.memory.cards).filter((c) => now() >= c.dueAt).length
   const cn = COURSES.findIndex((c) => c.id === bundle.id) + 1
   const unlocked = (i: number) => i === 0 || !!course.s.done[lessons[i - 1].id]

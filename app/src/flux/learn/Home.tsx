@@ -5,6 +5,8 @@ import { vocAt } from '../physics'
 import { useFlux } from '../store'
 import { INVERTER, LESSONS, PANEL } from './course'
 import { useCourse } from './courseStore'
+import { fluxAliases } from '../../capx/platform/capabilityAliases'
+import { useCanonicalEvidence } from '../../capx/platform/useCanonicalEvidence'
 import { COURSES } from './courses'
 import { TRACKS, type Field } from './catalog'
 
@@ -80,7 +82,10 @@ export function Home() {
   const done = LESSONS.filter((l) => course.s.done[l.id]).length
   const nextL = LESSONS.find((l) => !course.s.done[l.id])
   const due = Object.values(fx.memory.cards).filter((c) => now() >= c.dueAt).length
-  const proven = (ids: Parameters<typeof statusOf>[1][]) => ids.filter((c) => statusOf(pp.s.records, c).state === 'evidenced').length
+  const canonical = useCanonicalEvidence()
+  const proven = (ids: Parameters<typeof statusOf>[1][]) => ids.filter((c) => canonical.mode === 'legacy'
+    ? statusOf(pp.s.records, c).state === 'evidenced'
+    : canonical.summary?.provenCapabilityIds.includes(fluxAliases[c])).length
   const tracks = TRACKS.filter((t) => field === 'All' || t.field === field)
   return <div className="ln-map hm">
     <section className="hm-hero">

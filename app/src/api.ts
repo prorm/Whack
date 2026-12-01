@@ -1,5 +1,7 @@
 // The device identity and the one JSON POST helper every server call uses.
 // The storage key is unchanged from earlier builds, so existing devices keep their records and share links.
+import { legacyCsrf, refreshSession } from './capx/platform/api'
+
 const DEVICE = 'scrollproof:device:v1'
 
 export function newId(): string {
@@ -21,12 +23,18 @@ export function deviceToken() {
 }
 
 export async function request<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(path, {
+  const post = (csrf?: string) => fetch(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + deviceToken() },
+    headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : { Authorization: 'Bearer ' + deviceToken() }) },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(8000),
   })
+  const csrf = legacyCsrf()
+  let response = await post(csrf)
+  if (response.status === 401 && !csrf) {
+    const session = await refreshSession(AbortSignal.timeout(3000)).catch(() => null)
+    if (session) response = await post(session.csrfToken)
+  }
   if (!response.ok) {
     const detail = await response.json().catch(() => null)
     throw new Error(detail?.error ?? 'The server is unavailable. Your work is saved on this device.')

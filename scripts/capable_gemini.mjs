@@ -1,6 +1,7 @@
 import { sign } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { legacyProviderBlocked } from './capx/legacy_provider_policy.mjs'
 import { FIELDS, FIELD_IDS, MENTOR_TOOLS, sanitizeObservations } from '../app/src/capable/solar.ts'
 import { PARTS, PART_LABEL } from '../app/src/capable/arena.ts'
 
@@ -32,9 +33,9 @@ export function cloudConfig(env = process.env) {
   const vertexKey = env.CAPABLE_VERTEX_API_KEY || env.GOOGLE_CLOUD_API_KEY || env.GC_KEY
   const decisionKey = env.CAPABLE_DECISIONS_API_KEY || env.GEMINI_API_KEY || env.GOOGLE_API_KEY || env.GC_KEY
   const project = env.GOOGLE_CLOUD_PROJECT || env.GCP_PROJECT
-  const credentials = env.GOOGLE_APPLICATION_CREDENTIALS || env.GOOGLE_CREDENTIALS_FILE
-  const auth = env.CAPABLE_VERTEX_AUTH || (project && vertexKey ? 'project-key' : project && credentials ? 'project' : 'key')
-  return { vertexKey, decisionKey, project, credentials, auth }
+  const credentials = env.CAPX_VERTEX_ADC_PATH || env.GOOGLE_APPLICATION_CREDENTIALS || env.GOOGLE_CREDENTIALS_FILE
+  const auth = env.CAPABLE_VERTEX_AUTH || (project && credentials ? 'project' : project && vertexKey ? 'project-key' : 'key')
+  return { vertexKey, decisionKey, project, credentials, auth, releaseBlocked: legacyProviderBlocked(env) }
 }
 
 // Both a global lifetime dollar reservation and a finite call count apply before any eligible request.
@@ -145,7 +146,7 @@ export function readMedia(item, kind) {
 
 export function createGemini({ config = cloudConfig(), budget, fetcher = fetch }) {
   const accessToken = projectAuth(config, fetcher)
-  const enabled = process.env.CAPABLE_GEMINI_ENABLED !== '0'
+  const enabled = process.env.CAPABLE_GEMINI_ENABLED !== '0' && !config.releaseBlocked && !legacyProviderBlocked()
   const project = config.project && /^[a-z][a-z\d-]{4,62}$/.test(config.project) ? config.project : null
   const vertexReady = config.auth === 'project' ? Boolean(project && config.credentials)
     : Boolean(config.vertexKey && (config.auth === 'key' || (config.auth === 'project-key' && project)))

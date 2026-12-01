@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 
 from .cost_ledger import CostLedger, estimate_characters
-from .settings import model_registry, settings
+from .settings import model_registry, require_legacy_provider_enabled, settings
 
 API = "https://api.elevenlabs.io/v1"
 
@@ -59,6 +59,7 @@ class ElevenLabs:
         self.cache.mkdir(exist_ok=True)
 
     def _post(self, path: str, body: dict) -> dict:
+        require_legacy_provider_enabled()
         if not self.key:
             raise RuntimeError("ELEVENLABS_API_KEY is not set. Run `npx -y @elevenlabs/cli@latest onboard init`.")
         req = urllib.request.Request(f"{API}{path}", data=json.dumps(body).encode(), method="POST",

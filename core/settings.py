@@ -19,6 +19,14 @@ def _bool(v: str | None, default: bool = False) -> bool:
     return v.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def require_legacy_provider_enabled() -> None:
+    """Keep historical provider paths from charging outside the release ledger."""
+    if (os.getenv("CAPX_RELEASE_LIVE") == "1" or os.getenv("CAPX_AI_MODE") == "live"
+            or os.getenv("CAPX_VERTEX_LIVE") == "1" or os.getenv("CAPX_ELEVENLABS_LIVE") == "1"
+            or os.getenv("CAPX_ELEVENLABS_STT_LIVE") == "1"):
+        raise RuntimeError("The release uses the PostgreSQL provider ledger. Run the CAPABLE X activation or narration path.")
+
+
 @dataclass(frozen=True)
 class Settings:
     project: str | None
@@ -35,7 +43,7 @@ class Settings:
 
 @lru_cache
 def settings() -> Settings:
-    cred = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+    cred = os.getenv("CAPX_VERTEX_ADC_PATH") or os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
     if cred and not Path(cred).is_absolute():
         cred = str((ROOT / cred).resolve())
     if cred and Path(cred).exists():

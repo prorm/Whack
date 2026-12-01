@@ -1,0 +1,8 @@
+{
+  "version": "reel-recommender/2026-12-01.2",
+  "stage1": { "wDue": 1.0, "wMiss": 1.5, "wRole": 0.3, "wSeen": 0.4, "missHalfLifeHours": 72, "seenHalfLifeHours": 24 },
+  "stage2": { "a": 1.0, "b": 0.8, "c": 0.4, "d": 0.3, "e": 0.3, "explorationCap": 0.12, "topK": 3, "recentK": 5, "priorStrength": 4 },
+  "session": { "maxSameModuleRun": 2 },
+  "propensitySamples": 200,
+  "minOutcomeN": 10
+}

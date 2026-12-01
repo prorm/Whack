@@ -7,6 +7,12 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "start": "node ../scripts/capable_server.mjs",
+    "capx:dev": "npm run build && node ../scripts/capable_server.mjs",
+    "capx:migrate": "node ../scripts/capx/platform/cli.mjs migrate",
+    "capx:seed": "node ../scripts/capx/platform/cli.mjs seed",
+    "capx:create-user": "node ../scripts/capx/platform/cli.mjs create-user",
+    "capx:check": "node --test ../tests/capx/experience/*.test.mjs",
+    "capx:assessment-check": "node ../scripts/capx/experience/validate_registry.mjs",
     "lint": "oxlint",
     "check": "npm run test:all && npm run lint && npm run build",
     "preview": "vite preview",
@@ -17,15 +23,28 @@
     "test:passport": "node --test src/sp/passportPresentation.test.ts",
     "test:arena-brief": "node --test src/capable/arenaWorkOrder.test.ts",
     "test:all": "npm run test:flux && npm run test:os && npm run test:capable && npm run test:passport && npm run test:arena-brief",
-    "vault:check": "node ../scripts/vault_check.mjs"
+    "vault:check": "node ../scripts/vault_check.mjs",
+    "capx:ai-check": "node --test ../tests/capx/intelligence/*.test.mjs",
+    "capx:motion-check": "node --test src/capx/motion/*.test.ts",
+    "capx:activate": "node ../scripts/capx/activate_gcp.mjs",
+    "capx:all": "npm run test:all && npm run capx:check && npm run capx:ai-check && npm run capx:motion-check && npm run capx:assessment-check && npm run lint && npm run build",
+    "reel:qa": "node ../remotion/scripts/reel_qa.mjs",
+    "reel:render": "node ../remotion/scripts/reel.mjs",
+    "reel:factory": "node ../scripts/capx/reel_factory.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "@remotion/player": "4.0.546",
+    "pdf-lib": "1.17.1",
+    "pg": "8.23.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "three": "^0.187.0"
+    "remotion": "4.0.546",
+    "three": "^0.187.0",
+    "ts-fsrs": "5.4.2"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
