@@ -222,11 +222,17 @@ test('targeted A9 retries only an unfinished kind, preserves a previously accept
   const { data: { pipeline } } = await post(role + '/generate', employer, { expectedVersion: 1 })
   assert.equal((await post('/admin/pipelines/' + pipeline.id + '/action', admin, { action: 'run', expectedVersion: pipeline.version })).data.status, 'review')
   const requests = []
+  const started = Promise.withResolvers()
+  const release = Promise.withResolvers()
   const orchestrator = createAiOrchestrator({ db, services, loadCourseVersion, client: {
     configuration: () => ({ stages: { A9: { mode: 'fixture' } } }),
     async invoke({ context }) {
       requests.push(context.kind)
       if (requests.length === 2) return { status: 'rejected', mode: 'fixture', errors: ['Scene caption exceeded the local limit.'] }
+      if (requests.length === 3) {
+        started.resolve()
+        await release.promise
+      }
       return { status: 'succeeded', mode: 'fixture', semantic: STAGE_CONTRACTS.A9.validate(SYNTHETIC.A9({ kind: context.kind }), context) }
     },
   } })
@@ -244,7 +250,14 @@ test('targeted A9 retries only an unfinished kind, preserves a previously accept
     { expectedVersion: gate.version, decision: 'approved', comment: 'Reviewed fixture materials.' })
   assert.ok((await close(g2)).data)
 
-  const retried = await run()
+  const pending = run()
+  await Promise.race([started.promise, pending.then(() => assert.fail('Missing-sibling invocation did not start.'))])
+  try {
+    assert.equal((await close(initialG4)).error.code, 'MOTION_REVIEW_RUNNING')
+  } finally {
+    release.resolve()
+  }
+  const retried = await pending
   assert.deepEqual(requests, ['revision-reel', 'explainer', 'explainer'])
   assert.equal(retried.stages[0].attempts, 4)
   assert.deepEqual(retried.stages[0].output[0], legacy[0])

@@ -289,6 +289,12 @@ export function createPipeline({ db, services, log }) {
       if (!row.applicable || row.kind === 'G1' || row.role_version !== role?.version || role.status !== 'confirmed' || !['pending', 'changes_requested'].includes(row.status)) {
         fail(409, 'GATE_CLOSED', 'This review gate no longer accepts decisions.');
       }
+      if (row.kind === 'G4') {
+        const motion = await tx.query(`SELECT 1 FROM capx_intel.stage_runs s JOIN capx_intel.jobs j ON j.id=s.job_id
+          WHERE j.role_id=$1 AND j.role_version=$2 AND s.stage='A9' AND s.status='running' AND s.lease_until>clock_timestamp()`,
+          [row.role_id, row.role_version]);
+        if (motion.rowCount) fail(409, 'MOTION_REVIEW_RUNNING', 'Wait for the running motion proposal before recording a G4 decision.');
+      }
       if (row.kind === 'G5' && decision === 'approved') {
         const course = await loadCourseVersion(tx, row.role_id, row.role_version);
         if (!course || hash(approvedRefs(course, catalog)) !== hash(row.review_payload.references)) {
