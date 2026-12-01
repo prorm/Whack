@@ -27,7 +27,10 @@
     "capx:ai-check": "node --test ../tests/capx/intelligence/*.test.mjs",
     "capx:motion-check": "node --test src/capx/motion/*.test.ts",
     "capx:activate": "node ../scripts/capx/activate_gcp.mjs",
-    "capx:all": "npm run test:all && npm run capx:check && npm run capx:ai-check && npm run capx:motion-check && npm run capx:assessment-check && npm run lint && npm run build"
+    "capx:all": "npm run test:all && npm run capx:check && npm run capx:ai-check && npm run capx:motion-check && npm run capx:assessment-check && npm run lint && npm run build",
+    "reel:qa": "node ../remotion/scripts/reel_qa.mjs",
+    "reel:render": "node ../remotion/scripts/reel.mjs",
+    "reel:factory": "node ../scripts/capx/reel_factory.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0",

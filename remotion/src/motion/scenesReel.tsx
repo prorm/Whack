@@ -280,7 +280,7 @@ export const Counterfactual: React.FC<SceneProps> = ({ spec, props, duration, re
     body = <>
       <div style={{ position: "absolute", left: pad, top: meterTop - 250, width, textAlign: "center" }}>
         <Kicker color={C.muted} size={portrait ? 28 : 24}>{label}</Kicker>
-        <div style={{ fontFamily: FONT.display, fontWeight: 900, fontSize: portrait ? 150 : 120, letterSpacing: "-0.04em", lineHeight: 1, color: over ? C.bad : rewinding ? C.blue : C.text,
+        <div style={{ marginTop: 28, fontFamily: FONT.display, fontWeight: 900, fontSize: portrait ? 150 : 120, letterSpacing: "-0.04em", lineHeight: 1, color: over ? C.bad : rewinding ? C.blue : C.text,
           textShadow: over ? `0 0 50px ${C.bad}66` : undefined }}>{formatPaise(Math.round(shown / 100) * 100)}</div>
       </div>
       <div style={{ position: "absolute", left: pad, top: meterTop, width, height: portrait ? 64 : 48, borderRadius: 18, background: "rgba(255,255,255,0.06)", border: `2px solid ${C.line}`, overflow: "visible" }}>

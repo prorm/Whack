@@ -6,6 +6,8 @@ import { compileWorkProfile } from '../compiler.mjs'
 import { beaconContent } from '../beacon-content.mjs'
 import { MEASURABLE_VERBS } from './prompts.mjs'
 
+import { REEL_SYNTHETIC } from './reel-fixtures.mjs'
+
 export const FIXTURE_MODEL = 'fixture:synthetic'
 const unitsOf = (course) => course.modules.flatMap((module) => module.units)
 const verbFor = (text) => (/\btrace\b/i.test(text) ? 'trace' : /\bcompute|calculate\b/i.test(text) ? 'compute' : /\btest|propose\b/i.test(text) ? 'write' : 'explain')
@@ -137,7 +139,7 @@ export const SYNTHETIC = {
 /** A transport returns raw model text, exactly as a live call would, so the same parse/validate path runs. */
 export function createFixtureTransport(overrides = {}) {
   return async ({ stage, payload, context }) => {
-    const author = overrides[stage] ?? SYNTHETIC[stage]
+    const author = overrides[stage] ?? SYNTHETIC[stage] ?? REEL_SYNTHETIC[stage]
     if (!author) throw Object.assign(new Error(`No fixture for ${stage}.`), { code: 'FIXTURE_MISSING' })
     const value = author(payload, context)
     return { text: typeof value === 'string' ? value : JSON.stringify(value), usage: null, model: FIXTURE_MODEL }

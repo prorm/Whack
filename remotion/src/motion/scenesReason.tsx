@@ -245,7 +245,7 @@ export const NumberLine: React.FC<SceneProps> = ({ spec, props, duration }) => {
       </div>
       {label(`Request ${formatPaise(second)}`, left + px(first) + 16, y + barH + 130 + barH * 0.4 - 18, C.text, t4 + 20)}
       {overShow && label(`+${formatPaise(over)} over the limit`, left + px(capture) - 14, y + barH + 146 + barH * 0.8, C.bad, t4 + 44, "right")}
-      <div style={{ position: "absolute", left, top: y + barH * 2 + (portrait ? 330 : 250), display: "flex", gap: 20, flexWrap: "wrap", opacity: ramp(f, duration - 70, duration - 50) }}>
+      <div style={{ position: "absolute", left, top: y + barH * 2 + (portrait ? 330 : 250), width: W - pad * 2 - 40, display: "flex", gap: 20, flexWrap: "wrap", opacity: ramp(f, duration - 70, duration - 50) }}>
         <Chip color={C.signal} size={portrait ? 28 : 26}>{`remaining = ${formatPaise(capture)} − ${formatPaise(first)} = ${formatPaise(remaining)}`}</Chip>
         <Chip color={over ? C.bad : C.signal} size={portrait ? 28 : 26}>{over ? `${formatPaise(second)} > ${formatPaise(remaining)} → HTTP 422` : `${formatPaise(second)} ≤ ${formatPaise(remaining)} → HTTP 200`}</Chip>
       </div>

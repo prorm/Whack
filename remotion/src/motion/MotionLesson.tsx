@@ -3,6 +3,7 @@ import React from "react";
 import { AbsoluteFill, Sequence, useCurrentFrame } from "remotion";
 import { Backdrop, C, CaptionBar, Chip, FONT, INOUT, SceneFrame, ramp, useStage } from "./stage";
 import { CharacterStage, ChatThread, Counterfactual, KineticCaption, ReactionBurst } from "./scenesReel";
+import { QaProbe } from "./qa";
 import { Architecture, LedgerScene, PacketFlow, SplitCompare, TitleCard, type SceneProps } from "./scenesFlow";
 import { BackoffTimeline, CodeDiff, Dag, IncidentTrace, NumberLine, Prediction, StateMachine, Summary, TestConsole } from "./scenesReason";
 import { resolveText, sceneStarts, validateLesson, type CameraMove, type ComponentId, type MotionLessonSpec } from "../../../app/src/capx/motion/spec.ts";
@@ -47,7 +48,7 @@ const CameraRig: React.FC<{ camera?: CameraMove; duration: number; reduced?: boo
 
 /** Optional narration word timings (seconds from the lesson start), from an approved aligned recording. */
 export type WordTiming = { text: string; start: number; end: number };
-export type MotionLessonProps = { spec: MotionLessonSpec; interactive?: boolean; reducedMotion?: boolean; showCaptions?: boolean; fonts?: React.ReactNode; wordTimings?: WordTiming[] };
+export type MotionLessonProps = { spec: MotionLessonSpec; interactive?: boolean; reducedMotion?: boolean; showCaptions?: boolean; fonts?: React.ReactNode; wordTimings?: WordTiming[]; qa?: boolean };
 
 const Chrome: React.FC<{ spec: MotionLessonSpec; starts: number[]; total: number }> = ({ spec, starts, total }) => {
   const f = useCurrentFrame();
@@ -75,7 +76,7 @@ const Chrome: React.FC<{ spec: MotionLessonSpec; starts: number[]; total: number
   );
 };
 
-export const MotionLesson: React.FC<MotionLessonProps> = ({ spec, interactive, reducedMotion, showCaptions = true, fonts, wordTimings }) => {
+export const MotionLesson: React.FC<MotionLessonProps> = ({ spec, interactive, reducedMotion, showCaptions = true, fonts, wordTimings, qa }) => {
   const f = useCurrentFrame();
   const starts = sceneStarts(spec);
   const total = starts.at(-1)! + spec.scenes.at(-1)!.durationInFrames;
@@ -103,7 +104,8 @@ export const MotionLesson: React.FC<MotionLessonProps> = ({ spec, interactive, r
         );
       })}
       <Chrome spec={spec} starts={starts} total={total} />
-      {showCaptions && caption && <CaptionBar text={resolveText(caption.text, spec.facts)} age={local - caption.from} remaining={caption.to - local} />}
+      {showCaptions && caption && <div data-qa-caption><CaptionBar text={resolveText(caption.text, spec.facts)} age={local - caption.from} remaining={caption.to - local} /></div>}
+      {qa && <QaProbe />}
     </AbsoluteFill>
   );
 };

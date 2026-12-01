@@ -16,6 +16,7 @@ import { Workplace } from './Workplace'
 import './workspace.css'
 
 const MotionLessonPage = lazy(() => import('./Motion'))
+const ReelStudio = lazy(() => import('./ReelStudio'))
 
 interface Health {
   mode: 'legacy' | 'standard' | 'demo'
@@ -26,7 +27,7 @@ interface Health {
 const labels: Record<Role, string> = { learner: 'Learner', employer: 'Employer', mentor: 'Mentor', admin: 'Administrator' }
 const heading: Record<WorkspaceRoute['page'], string> = {
   learner: 'Workspace', mentor: 'Review queue', employer: 'Employer workspace', admin: 'Administration',
-  courses: 'Courses', gps: 'Career GPS', workplace: 'Workplace', test: 'Unseen assessment', passport: 'Proof Passport', exchange: 'Opportunities', proof: 'Verify proof', reels: 'Revise', motion: 'Motion lessons',
+  courses: 'Courses', gps: 'Career GPS', workplace: 'Workplace', test: 'Unseen assessment', passport: 'Proof Passport', exchange: 'Opportunities', proof: 'Verify proof', reels: 'Revise', motion: 'Motion lessons', 'reel-review': 'Reel review',
 }
 const learnerNav = [['learner', 'Overview'], ['courses', 'Courses'], ['gps', 'Career GPS'], ['exchange', 'Opportunities'], ['passport', 'Proof Passport']]
 const navigate = (hash: string) => { if (hash.startsWith('#/')) location.hash = hash }
@@ -78,6 +79,11 @@ function Content({ route, api, session, health }: { route: WorkspaceRoute; api: 
   const { page, id } = route
   const owner = page === 'mentor' || page === 'employer' || page === 'admin' ? page : 'learner'
   // Motion lessons are learning material; mentors and administrators open them to review G4 media.
+  if (page === 'reel-review') {
+    return session.role === 'mentor' || session.role === 'admin'
+      ? <Suspense fallback={<Message>Loading reel review…</Message>}><ReelStudio api={api} /></Suspense>
+      : <><PageHeading title="Reel review is for mentors and administrators" /><ActionLink href={`#/${session.role}`}>Open my workspace</ActionLink></>
+  }
   if (page !== 'motion' && session.role !== owner) {
     return <><PageHeading title="This workspace needs a different role" />
       <Message>You are signed in as {labels[session.role].toLowerCase()}.</Message>
@@ -118,6 +124,7 @@ function Shell({ route, session, setSession, health }: { route: WorkspaceRoute; 
         <nav id="cx-nav" className={menu ? 'cx-nav is-open' : 'cx-nav'} aria-label="Workspace navigation">
           {links.map(([page, label]) => <a key={page} href={`#/${page}`} aria-current={route.page === page ? 'page' : undefined}>{label}</a>)}
           <a href="#/motion" aria-current={route.page === 'motion' ? 'page' : undefined}>Motion lessons</a>
+          {(session.role === 'mentor' || session.role === 'admin') && <a href="#/reel-review" aria-current={route.page === 'reel-review' ? 'page' : undefined}>Reel review</a>}
           <a href="#/home">FLUX Learn</a>
           <a href={session.role === 'learner' ? '#/reels' : '#/flux-reels'}>Revise</a>
         </nav>

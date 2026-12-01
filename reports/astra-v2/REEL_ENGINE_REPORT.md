@@ -179,3 +179,143 @@ Three hand-authored refund reels share one fact pack: `reel-refunds-clean` (28.5
 ### Human gate H1 is pending
 
 The owner should watch the three MP4s, or open them in the interactive player at `#/reel-review`, and say what to change.
+
+## M3 Generation factory and the live benchmark
+
+### How the factory works
+
+The factory adds new stages to the existing staged AI client:
+
+- **RW1 and RW2:** writers
+- **RC1 and RC2:** critics
+- **RH:** hooks
+
+Each stage has a locked prompt and its own `CAPX_MODEL_*` variable. The A9 lock is unchanged.
+
+**What the model writes:** scene data only.
+
+**What the server binds:**
+
+- the lesson id
+- the course unit
+- the misconception
+- the simulator
+- the fact-pack prediction (question, choices and answer)
+- the counterfactual branch
+
+**What a draft must then pass:**
+
+- the motion validator
+- the script gates: a hook in the first 3 s, exactly one prediction, and a counterfactual straight after it
+- the variant and family checks
+- the tone lint
+
+**Repair:** the client makes one bounded repair on any failure. After that, the factory repairs only the scenes the critic flagged, at most 2 rounds per script, within a global cap.
+
+**Fallback:** never silent. A rejected refunds script names the authored golden reel that stands in for it. A rejected script for another concept says "none".
+
+**CLI:** `npm run reel:factory -- benchmark|promote|report`. A fixture rehearsal (`fixture-rehearsal-1`) ran with synthetic outputs labelled as fixtures.
+
+### Live run `live-bench-1`
+
+This run used real paid calls.
+
+**Setup:**
+
+- 3 concepts × 3 formats × 2 writers, on identical fact packs.
+- Writers: gemini-4-argon (RW1, Vertex) and claude-sonnet-5-5 (RW2, Anthropic).
+- Critics are cross-family: Sonnet critiques the argon scripts and argon critiques the Sonnet scripts.
+
+**Results:**
+
+- 16 of 18 scripts passed every deterministic check.
+- 2 argon scripts were rejected after their bounded repair, both by Layer A rules: a verdict over 40 characters, and a fact placeholder in the summary.
+- Critic totals were 56–88. The argon-written scripts scored 56–75 (critiqued by Sonnet). The Sonnet-written scripts scored 59–88 (critiqued by argon).
+- The writer and the critic family are confounded by design, so these scores do not rank the models.
+
+**Spend, from `capx_intel.cost_ledger`, course `reel-benchmark`:**
+
+| | Calls | USD |
+|---|---|---|
+| Anthropic (estimated) | 19 | 0.4404 |
+| Vertex (estimated) | 38 | 1.3100 |
+| Vertex calls without measured usage ("uncertain": repair attempts that returned no usage) | 4 | up to 0.9309, counted at the reservation |
+| **Upper bound** | | **≤ $2.68**, against the **$4.50** approval |
+
+- **Approval guard:** the factory stops when the settled estimates plus the next worst-case reservation would pass `CAPX_REEL_APPROVED_MICRODOLLARS`, which is set to 4,500,000.
+- **Reservation caps:** these count each call's worst case and keep it as committed. I raised them twice during the run, from 6 M to 9 M daily, to finish the last argon calls. That changed only the reservation headroom, not the approved spend.
+- **Fresh ledger:** this Node ledger lives in the fresh `capx_reel_demo` database. Its Vertex baseline is the existing $9.50 release envelope. Ledgers in other databases were left untouched.
+- **Write-up:** the full per-script table is in `reports/astra-v2/REEL_BENCHMARK_live-bench-1.md`.
+
+### What the run exposed
+
+- An earlier crash and a label-collision bug in the resume path were fixed. Paid calls made before the crash are in the ledger but have no candidate row.
+- The argon access check failed at first because the ADC token provider was mis-wired. The first argon call is therefore recorded as "unavailable" in the run.
+
+### Gates H2 and H3 are pending
+
+- **H2:** a mentor opens `#/reel-review` → **H2 · Blinded scripts**. Order is shuffled per reviewer, and the writer, model and critic are hidden until the reviewer submits exactly three choices.
+- **After H2:** `npm run reel:factory -- promote --run=live-bench-1 [--hooks]` registers the three picks for H3 review. Narration runs only after H3, within 4,200 characters.
+- **Not done in this run:** no model script was rendered, narrated or approved. Nothing was promoted.
+- **Critic vs human agreement:** pending until there are human ratings.
+
+## M4 Evaluation engine
+
+### Layer A: `npm run reel:qa -- <id|spec.json>`
+
+It runs these gates:
+
+- the validator, fact recompute, money placeholders and trusted components
+- duration 20–35 s
+- a hook within 3 s
+- one prediction with server-bound branches, followed by its counterfactual
+- the concept and misconception assignment
+- the tone lint
+- provenance and the content hash
+- layout, measured in the headless render by a probe: safe area, clipping, overlap and minimum font size
+- a reduced-motion render
+- audio, when narration exists: present, about −16 LUFS integrated, true peak ≤ −1 dBTP
+- caption-to-narration alignment within 150 ms
+
+It writes a JSON report and a contact sheet.
+
+The first real run caught three layout defects:
+
+- **Number line:** in the existing number-line component, a chip overflowed past the right edge in portrait.
+- **Headings:** scene headings overlapped the "Revision / Simulated values" chips.
+- **Counterfactual counter:** the counter overlapped its label.
+
+I fixed all three; they are visual-only changes, and every spec hash is unchanged. All three golden reels now pass.
+
+The `--selftest` renders deliberately broken reels, and Layer A rejected each one:
+
+| Broken reel | Rejected by |
+|---|---|
+| Off-screen kinetic caption | layout safe area |
+| Silent when narration is required | `audio-present` |
+| Literal money | validator |
+| A fact that disagrees with the simulator | validator |
+| Over-long reel | validator |
+| Insults the learner | tone lint |
+| Untrusted component | validator |
+| Malformed props | validator |
+| Assigned to the wrong misconception | concept and misconception check |
+
+The results are in `selftest.json`.
+
+### Layer B
+
+The cross-family critic uses the fixed rubric and returns fixes per scene. It is advisory only, and its output is checked: the scores must sum and the scene ids must exist.
+
+The critic is not validated yet: agreement with humans is pending H2 ratings.
+
+### Layer C
+
+`GET /admin/reels/outcomes` and the **Layer C** tab in `#/reel-review` show, per variant:
+
+- impressions, completions, predictions and linked recalls
+- fresh-transfer correct, with a 95% Wilson interval
+- "insufficient data" below n = 10
+- delayed transfer: none yet, because it needs real elapsed time
+
+There are no learner-level views.

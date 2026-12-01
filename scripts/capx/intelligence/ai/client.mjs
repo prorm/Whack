@@ -11,7 +11,10 @@ import { FIXTURE_MODEL, createFixtureTransport } from './fixtures.mjs'
 import { prepareModelPayload } from './guard.mjs'
 import { PROMPTS, promptHash, schemaHash } from './prompts.mjs'
 import { toVertexSchema, validateAgainstSchema } from './schema.mjs'
-import { STAGE_CONTRACTS } from './stages.mjs'
+import { STAGE_CONTRACTS as CORE_CONTRACTS } from './stages.mjs'
+import { REEL_CONTRACTS } from './reel-stages.mjs'
+
+const STAGE_CONTRACTS = { ...CORE_CONTRACTS, ...REEL_CONTRACTS }
 
 const MAX_RESPONSE_BYTES = 256_000
 const sha = (value) => createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex')

@@ -240,3 +240,23 @@
 .cx-mentor-reply { margin-top: 12px; }
 .cx-mentor-reply h4 { margin-top: 10px; color: var(--cx-accent); font-size: .92rem; }
 .cx-login .cx-actions { gap: 18px; margin-top: 6px; }
+
+/* Reel engine: recommended feed, "why this reel", recall, transfer and the reviewer studio. */
+.cx-reel-recommended { display: grid; gap: .75rem; }
+.cx-reel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.cx-reel-head h3 { margin: 0; }
+.cx-why-reel { border: 1px dashed var(--cx-border); border-radius: var(--cx-radius); padding: .5rem .75rem; background: var(--cx-panel-raised); }
+.cx-why-reel summary { cursor: pointer; font-weight: 600; color: var(--cx-accent); }
+.cx-why-reel .cx-data > div { grid-template-columns: minmax(140px, 1fr) minmax(0, 1fr); }
+.cx-recall-card, .cx-transfer { border-top: 1px solid var(--cx-border); padding-top: .75rem; }
+.cx-recall-card h4, .cx-transfer h4 { margin: 0 0 .5rem; }
+.cx-reel-prefs summary { cursor: pointer; font-weight: 600; }
+.cx-reel-engine .cx-reel-feed { max-height: none; }
+.cx-script { margin: .5rem 0 0; padding-left: 1.25rem; display: grid; gap: .5rem; }
+.cx-script ul { margin: .25rem 0; padding-left: 1rem; }
+.cx-bench .cx-panel { align-content: start; }
+.cx-reveal { border-top: 1px solid var(--cx-border); margin-top: .5rem; padding-top: .5rem; font-size: .92rem; }
+.cx-table-wrap { overflow-x: auto; }
+.cx-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.cx-table th, .cx-table td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--cx-border); vertical-align: top; }
+@media (max-width: 640px) { .cx-why-reel .cx-data > div { grid-template-columns: 1fr 1fr; } .cx-reel-head { flex-direction: column; } }

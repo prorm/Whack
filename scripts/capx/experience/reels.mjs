@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs'
 import { CONCEPTS, conceptForTopic, isConcept, publicTransfer, transferItem } from '../../../app/src/capx/motion/concepts.ts'
 import { buildSession, chooseVariant } from '../../../app/src/capx/motion/recommender.ts'
 import { GOLDEN_CONCEPT, GOLDEN_MISCONCEPTION, GOLDEN_REELS } from '../../../app/src/capx/motion/reels.ts'
-import { wilson } from '../../../app/src/capx/motion/rng.ts'
+import { rngFor, wilson } from '../../../app/src/capx/motion/rng.ts'
+import { readableScript } from '../intelligence/ai/reel-stages.mjs'
 import { contentHash, validateLesson } from '../../../app/src/capx/motion/spec.ts'
 import { checkVariant, sidecarFor } from '../../../app/src/capx/motion/variants.ts'
 import { ApiError, invalid, notFound, requireRole, uuid } from '../platform/errors.mjs'
@@ -342,6 +343,42 @@ export function registerReels({ route, db }) {
   route('POST', '/mentor/reels/variants/:hash/decision', async ({ principal, params, body }) => {
     requireRole(principal, ['mentor', 'admin'])
     return { data: await decideVariant(db, { artifactHash: params.hash, reviewerId: principal.userId, decision: body?.decision, reason: body?.reason, actorKind: 'human' }) }
+  })
+
+  // ---- gate H2: blinded benchmark of model-drafted scripts. Writer, model and critic scores stay hidden until this
+  // reviewer has submitted a selection; order is shuffled per reviewer. A vote records a human selection only.
+  route('GET', '/mentor/reels/benchmark', async ({ principal, query }) => {
+    requireRole(principal, ['mentor', 'admin'])
+    const { rows: [run] } = query.runId
+      ? await db.query('SELECT * FROM capx_core.reel_benchmark_runs WHERE id = $1', [query.runId])
+      : await db.query('SELECT * FROM capx_core.reel_benchmark_runs ORDER BY (mode = \'live\') DESC, created_at DESC LIMIT 1')
+    if (!run) return { data: { run: null, candidates: [], voted: false } }
+    const { rows: [vote] } = await db.query('SELECT * FROM capx_core.reel_benchmark_votes WHERE run_id = $1 AND reviewer_id = $2', [run.id, principal.userId])
+    const { rows } = await db.query('SELECT * FROM capx_core.reel_benchmark_candidates WHERE run_id = $1', [run.id])
+    const rng = rngFor(`${run.id}:${principal.userId}`)
+    const order = rows.map((row) => ({ row, key: rng() })).sort((a, b) => a.key - b.key).map((item) => item.row)
+    return { data: { run: { id: run.id, mode: run.mode, createdAt: run.created_at, finished: Boolean(run.finished_at) }, voted: Boolean(vote),
+      vote: vote ? { selected: vote.selected, ratings: vote.ratings, note: vote.note, at: vote.created_at } : null,
+      candidates: order.map((row) => ({ id: row.id, label: row.blind_label, conceptId: row.concept_id, title: CONCEPTS[row.concept_id]?.title ?? row.concept_id, format: row.format,
+        toneLevel: row.tone_level, status: row.status, errors: row.errors, script: row.spec ? readableScript(row.spec) : null,
+        // Blind preview: the provenance that names the writer is masked until this reviewer has voted.
+        spec: row.spec ? (vote ? row.spec : { ...row.spec, provenance: { ...row.spec.provenance, model: 'hidden-until-vote', promptVersion: 'hidden-until-vote' } }) : null,
+        ...(vote ? { revealed: { writer: row.writer_stage, model: row.model, promptVersion: row.prompt_version, critic: row.critic, criticModel: row.critic_model, repairs: row.repairs,
+          usage: row.usage, fallback: row.fallback } } : {}) })) } }
+  })
+
+  route('POST', '/mentor/reels/benchmark/vote', async ({ principal, body }) => {
+    requireRole(principal, ['mentor', 'admin'])
+    const { runId, selected, ratings = {}, note = '' } = body ?? {}
+    if (typeof runId !== 'string' || !Array.isArray(selected) || selected.length !== 3 || new Set(selected).size !== 3 || !selected.every(uuid)
+      || typeof ratings !== 'object' || Array.isArray(ratings) || Object.entries(ratings).some(([id, value]) => !uuid(id) || ![1, 2, 3, 4, 5].includes(value))
+      || typeof note !== 'string' || note.length > 2000) throw invalid('Select exactly three scripts; ratings are 1 to 5.')
+    const { rows } = await db.query("SELECT id FROM capx_core.reel_benchmark_candidates WHERE run_id = $1 AND status = 'valid' AND id = ANY($2)", [runId, selected])
+    if (rows.length !== 3) throw invalid('Select three scripts that passed the deterministic checks.')
+    const inserted = await db.query(`INSERT INTO capx_core.reel_benchmark_votes (id, run_id, reviewer_id, actor_kind, selected, ratings, note) VALUES ($1,$2,$3,'human',$4,$5,$6)
+      ON CONFLICT (run_id, reviewer_id) DO NOTHING`, [randomUUID(), runId, principal.userId, JSON.stringify(selected), JSON.stringify(ratings), note])
+    if (!inserted.rowCount) throw new ApiError(409, 'ALREADY_VOTED', 'You already submitted a selection for this run.')
+    return { data: { recorded: true } }
   })
 
   // ---- admin: Layer C outcomes with n and intervals. Never a learner-level view.

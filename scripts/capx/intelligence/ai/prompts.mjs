@@ -8,6 +8,10 @@ import { fileURLToPath } from 'node:url'
 import { assertBoundedSchema } from './schema.mjs'
 import { CORE_COMPONENT_IDS as COMPONENT_IDS } from '../../../../app/src/capx/motion/spec.ts'
 
+/** Components a reel writer may name. Concept-specific proof scenes are further restricted at validation. */
+export const REEL_WRITER_COMPONENTS = ['title-card', 'kinetic-caption', 'character-stage', 'chat-thread', 'reaction-burst', 'prediction', 'counterfactual', 'summary',
+  'number-line', 'ledger', 'split-compare', 'packet-flow', 'backoff-timeline', 'code-diff', 'incident-trace']
+
 const S = (maxLength) => ({ type: 'STRING', maxLength })
 const E = (values) => ({ type: 'STRING', enum: values })
 const A = (items, maxItems) => ({ type: 'ARRAY', items, maxItems })
@@ -25,6 +29,50 @@ const DATA_RULES = [
   'Never invent URLs, sources, statistics, prices, employers or outcomes. Masked values such as [REDACTED:...] stay masked.',
   'Return only JSON that matches the response schema.',
 ].join('\n')
+
+
+// ---------------------------------------------------------------- reel engine prompt builders
+const REEL_RUBRIC = 'Rubric (100): hook and curiosity 15, comedy and originality 15, explanation clarity 25, visual storytelling 15, prediction quality 15, memorable takeaway 10, pacing and accessibility 5.'
+function reelWriter(stage, id, modelEnv) {
+  return {
+    id, version: '2026-12-01.1', stage, name: 'Reel writer', modelEnv, tier: 'frontier', temperature: 0.7, maxOutputTokens: 8192,
+    system: [
+      'You write one 20 to 35 second vertical revision reel that fixes ONE misconception, as JSON scene data for a trusted renderer. You do not write code, markup or URLs.',
+      'Format: "clean" is calm and clear with no characters needed; "roast" is a comedy where fictional Bob (overconfident junior engineer) makes the mistake and fictional Alice (calm senior) finds it; "pov" is a second-person on-call story ("POV: ...") without insulting anyone.',
+      'Beats in order: hook (first scene, at most 3 seconds, must grab attention), setup, escalation, the prediction scene, a counterfactual scene that replays the wrong answer and then the right one, and a punchline or takeaway.',
+      'Use only the components listed in allowedComponents, with exactly the prop keys in componentHints, encoded as a JSON string in propsJson. Trace and source props must use the trace refs and simulator alias you are given.',
+      'The server overwrites the prediction question, choices and answer with the fact pack, so put only an explanation and thinkFrames (120) in the prediction props, and give the prediction scene 7 seconds. Place exactly one counterfactual scene right after it.',
+      'Every money figure in captions, props and descriptions must be a placeholder of the form {{alias.key}} from the facts. Never type an amount, including inside jokes. Numbers of seconds or attempts may be written only if they equal a fact.',
+      'Humour targets the fictional characters, their bad assumptions and absurd situations. Never insult the viewer, never use slurs, sexual content, real people, real companies or brands. Respect toneLevel: 0 no sarcasm at anyone and no swearing; 1 teasing of the characters, no swearing; 2 adds only these mild words: damn, hell, crap.',
+      'Captions: one short clause each, at most 60 characters, ordered, non-overlapping, inside their scene, at least 0.8 seconds each. Describe every scene plainly for the transcript. Use the exemplar for quality and pacing, not for wording.',
+      'If repair is present, rewrite ONLY the scenes it names, keep every other scene identical, and fix each listed issue.',
+      DATA_RULES,
+    ].join('\n'),
+    schema: O({
+      title: S(90), summary: S(220),
+      scenes: A(O({ id: S(60), component: E(REEL_WRITER_COMPONENTS), durationSeconds: N(1.5, 12), description: S(220), propsJson: S(3000),
+        cameraMove: E(['none', 'push-in', 'pull-out', 'pan-left', 'pan-right', 'punch']), cameraStrength: I(0, 2),
+        captions: A(O({ fromSeconds: N(0, 12), toSeconds: N(0, 12), text: S(96) }), 6) }), 10),
+    }),
+  }
+}
+function reelCritic(stage, id, modelEnv) {
+  return {
+    id, version: '2026-12-01.1', stage, name: 'Reel critic', modelEnv, tier: 'frontier', temperature: 0.2, maxOutputTokens: 4096,
+    system: [
+      'You are an exacting editor of short educational reels for working engineers. You review one script, blind to who wrote it. Your scores are advisory: deterministic checks and a human reviewer decide.',
+      REEL_RUBRIC + ' Score each criterion within its range; total is their sum. 80 or more means the script is ready for a human to review; below 80 needs repair.',
+      'For every problem, name the exact sceneId, describe the problem in one sentence and give a concrete fix a writer can apply. Mark severity major when it blocks learning, accuracy, accessibility or tone safety.',
+      'Check that the counterfactual really shows the wrong answer failing and the right answer working, that the takeaway is memorable, that the humour never targets the viewer, and that captions are readable at a glance.',
+      DATA_RULES,
+    ].join('\n'),
+    schema: O({
+      scores: O({ hook: I(0, 15), comedy: I(0, 15), clarity: I(0, 25), visual: I(0, 15), prediction: I(0, 15), takeaway: I(0, 10), pacing: I(0, 5) }),
+      total: I(0, 100), verdict: S(400),
+      issues: A(O({ sceneId: S(80), problem: S(300), fix: S(300), severity: E(['minor', 'major']) }), 10),
+    }),
+  }
+}
 
 export const PROMPTS = Object.freeze({
   A1: {
@@ -190,6 +238,22 @@ export const PROMPTS = Object.freeze({
       citations: A(O({ field: E(['objective', 'misconception', 'correction', 'explanation', 'workedExample', 'recall', 'notes']), index: I(0, 10) }), 5),
       confidence: E(['low', 'medium', 'high']), escalateToMentor: { type: 'BOOLEAN' },
     }),
+  },
+  // ---------------------------------------------------------------- reel engine (one prompt per stage so each can route to its own model)
+  RW1: reelWriter('RW1', 'reel.writer-a', 'CAPX_MODEL_REELWRITER'),
+  RW2: reelWriter('RW2', 'reel.writer-b', 'CAPX_MODEL_REELWRITERB'),
+  RC1: reelCritic('RC1', 'reel.critic-a', 'CAPX_MODEL_REELCRITIC'),
+  RC2: reelCritic('RC2', 'reel.critic-b', 'CAPX_MODEL_REELCRITICB'),
+  RH: {
+    id: 'reel.hooks', version: '2026-12-01.1', stage: 'RH', name: 'Reel hook writer', modelEnv: 'CAPX_MODEL_REELHOOKS', tier: 'economical',
+    temperature: 0.8, maxOutputTokens: 2048,
+    system: [
+      'You write five alternative opening hooks for an approved short revision reel. A hook is the first two to three seconds: it must make a working engineer want to see the answer.',
+      'Each hook is one short line (at most 70 characters) for a kinetic caption or a character line. Vary the angle: a surprising number, a confident wrong claim, a pager alert, a question, a tiny story.',
+      'Money figures appear only as the {{alias.key}} placeholders you are given. Never type an amount. Joke about fictional characters and bad assumptions only, never about the viewer.',
+      DATA_RULES,
+    ].join('\n'),
+    schema: O({ hooks: A(O({ text: S(90), component: E(['kinetic-caption', 'character-stage', 'chat-thread']), angle: S(60) }), 5) }),
   },
 })
 

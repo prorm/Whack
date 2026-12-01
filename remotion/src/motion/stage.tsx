@@ -85,7 +85,7 @@ export const Heading: React.FC<{ text: string; at?: number; size?: number; color
   const p = pop(f, at + 2);
   const fontSize = size ?? (portrait ? 64 : 58);
   return (
-    <div style={{ position: "absolute", left: pad, top: portrait ? 120 : 76, width: W - pad * 2 }}>
+    <div style={{ position: "absolute", left: pad, top: portrait ? 140 : 76, width: W - pad * 2 }}>
       <div style={{ fontFamily: FONT.display, fontWeight: 800, fontSize, letterSpacing: "-0.03em", lineHeight: 1.04, color,
         opacity: interpolate(p, [0, 0.4], [0, 1], CLAMP), transform: `translateX(${(1 - p) * -40}px)` }}>{text}</div>
       <div style={{ marginTop: 18, height: 4, width: `${ramp(f, at + 8, at + 34) * (portrait ? 46 : 22)}%`, background: `linear-gradient(90deg, ${C.signal}, transparent)`, borderRadius: 2 }} />
