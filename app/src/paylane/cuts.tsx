@@ -10,22 +10,27 @@ export interface Cut {
   transfer: { question: string; options: string[]; answerIndex: number; explanation: string }
 }
 /** Which module a cut revises, and the FLUX memory concept its answer is graded into (if any). */
-export const CUT_MAP: Record<string, { module: string; concept?: string }> = {
-  'pay-01-cumulative-refunds': { module: 'm09', concept: 'refund' },
-  'pay-02-duplicate-retries-amount': { module: 'm07', concept: 'idem' },
-  'pay-03-capped-exponential-backoff': { module: 'm08', concept: 'retry' },
-  'pay-04-timeout-not-failure': { module: 'm08', concept: 'ambiguous' },
-  'pay-05-webhooks-lie': { module: 'm06', concept: 'idem' },
-  'pay-06-unique-constraint-twins': { module: 'm07', concept: 'idem' },
-  'pay-07-ai-pair-sabotage': { module: 'm12' },
+export const CUT_MAP: Record<string, { course: 'pay' | 'ml'; module: string; concept?: string }> = {
+  'pay-01-cumulative-refunds': { course: 'pay', module: 'm09', concept: 'refund' },
+  'pay-02-duplicate-retries-amount': { course: 'pay', module: 'm07', concept: 'idem' },
+  'pay-03-capped-exponential-backoff': { course: 'pay', module: 'm08', concept: 'retry' },
+  'pay-04-timeout-not-failure': { course: 'pay', module: 'm08', concept: 'ambiguous' },
+  'pay-05-webhooks-lie': { course: 'pay', module: 'm06', concept: 'idem' },
+  'pay-06-unique-constraint-twins': { course: 'pay', module: 'm07', concept: 'idem' },
+  'pay-07-ai-pair-sabotage': { course: 'pay', module: 'm12' },
+  // ML Intern (backup role): the fraud model at Paylane (DEMO). Module ids match the ML course when it is generated.
+  'ml-01-accuracy-paradox': { course: 'ml', module: 'ml01' },
+  'ml-02-data-leakage': { course: 'ml', module: 'ml02' },
+  'ml-03-overfitting': { course: 'ml', module: 'ml03' },
+  'ml-04-precision-recall': { course: 'ml', module: 'ml04' },
 }
 
 let pending: Promise<Cut[]> | null = null
 const load = () => (pending ??= fetch('/reels/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : { reels: [] })).then((m: { reels: Cut[] }) => m.reels.filter((c) => c.src && CUT_MAP[c.id])).catch(() => []))
-export function useCuts(): Cut[] {
+export function useCuts(course?: 'pay' | 'ml'): Cut[] {
   const [cuts, setCuts] = useState<Cut[]>([])
   useEffect(() => { let live = true; void load().then((c) => { if (live) setCuts(c) }); return () => { live = false } }, [])
-  return cuts
+  return course ? cuts.filter((c) => CUT_MAP[c.id].course === course) : cuts
 }
 const demoOn = () => { try { return routeParam('demo') != null || localStorage.getItem('capable:demo') === '1' } catch { return false } }
 /** Revision only: unlocked once the learner has studied that module (everything is open in demo mode). */

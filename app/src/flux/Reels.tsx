@@ -416,7 +416,7 @@ export function Reels() {
     return orderFeed(all.filter((r) => (track === 'all' || r.track === track) && (r.communityId || learned.has(r.concept))), s.memory, sessionId, now()).map(({ reel, why }) => ({ type: 'reel' as const, reel, why: why || 'You learned this', tag: 'gap' as const }))
   }, [track, gen, sessionId, scars.length, job?.id, pp.s.records.length]) // eslint-disable-line react-hooks/exhaustive-deps
   // Voiced payments reels join the feed for modules already studied: right after a reel of the same concept, else at the end.
-  const cuts = useCuts()
+  const cuts = useCuts('pay')
   const unlocked = useUnlocked()
   type Item = Slot<Reel> | { type: 'cut'; cut: Cut }
   const items: Item[] = useMemo(() => {
