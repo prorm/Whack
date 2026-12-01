@@ -136,7 +136,7 @@
   :root { --cap-display: clamp(1.9rem, 6.4vw, 3.4rem); }
   .sp-top-inner { padding: 0 .5rem; }
   .sp-brand { padding-inline: .5rem; }
-  .sp-tabs { display: grid; grid-template-columns: repeat(5, minmax(var(--cap-target), 1fr)); width: 100%; margin: 0; }
+  .sp-tabs { display: grid; grid-template-columns: repeat(6, 1fr); width: 100%; margin: 0; }
   .sp-tabs a { gap: .1rem; flex-direction: column; padding: .2rem 0 .4rem; font-size: var(--cap-label); }
   .sp-tabs a[aria-current] { text-underline-offset: .18em; }
 }
@@ -305,6 +305,19 @@ audio { min-height: 44px; width: 100%; }
   background: var(--cap-paper);
   color: var(--cap-ink);
 }
+/* Lazy-route loading: theme-consistent with the dark app shell, not a light flash. */
+.sp-loading {
+  box-sizing: border-box; min-height: 100dvh; display: grid; place-items: center; gap: 1rem;
+  font-family: var(--cap-font); background: #0f100e; color: #f4f1e8;
+}
+.sp-loading .sp-loading-dot {
+  width: 2.2rem; height: 2.2rem; border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, .15); border-top-color: var(--cap-gold);
+  animation: sp-spin .8s linear infinite;
+}
+.sp-loading p { color: #aaa79b; font-size: .9rem; margin: 0; }
+@keyframes sp-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sp-loading .sp-loading-dot { animation: none; } }
 .route-state button, .route-state a {
   display: inline-flex;
   align-items: center;

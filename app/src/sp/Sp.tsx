@@ -91,6 +91,7 @@ export function SpHome() {
   const demo = routeParam('demo')
   useEffect(() => {
     if ((demo !== 'seed' && demo !== 'reset') || routeParam('demo') !== demo) return
+    try { localStorage.setItem('capable:demo', '1') } catch { /* private mode */ } // remember this is a demo/dev session
     if (demo === 'seed') { sessionStorage.removeItem('flux:session'); seedDemo() }
     else wipeDevice()
     history.replaceState(history.state, '', '#/home')
@@ -100,8 +101,13 @@ export function SpHome() {
     {invites.map((i) => { const j = jobs.find((x) => x.id === i.jobId); return j && <a key={i.id} className="sp-invite" href={href('sp-job', { id: j.id })}>
       <b>Interview invite · {j.employer}</b><span>{j.title} · {i.slot}</span><DemoTag>DEMO · not a job offer</DemoTag></a> })}
     <Home />
-    <DemoControls />
+    {demoEnabled() && <DemoControls />}
   </Shell>
+}
+
+/** Demo scaffolding is shown only in an explicit demo/dev context, never to an ordinary visitor. */
+function demoEnabled() {
+  try { return routeParam('demo') != null || localStorage.getItem('capable:demo') === '1' } catch { return routeParam('demo') != null }
 }
 
 /** One course's map (the solar course today). */
@@ -298,6 +304,7 @@ export function SpPassport() {
   const open = recs.find((r) => r.id === sel)
   const job = routeParam('job')
   return <Shell tab="passport">
+    <SubNav label="Proof Passport" items={PROOF_NAV} />
     <header className="sp-proof-intro">
       <h1 className="sp-h1">Proof Passport</h1>
       <p className="fx-sub">Inspect the work behind each claim and manage who can see it.</p>

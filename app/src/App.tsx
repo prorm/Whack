@@ -109,7 +109,7 @@ export default function App() {
   return (
     <OfflineCtx.Provider value={offline}>
       <PageBoundary key={location.hash}>
-        <Suspense fallback={<main className="route-state" aria-busy="true"><p role="status">Loading page…</p></main>}>
+        <Suspense fallback={<main className="sp-loading" aria-busy="true"><span className="sp-loading-dot" aria-hidden="true" /><p role="status">Loading…</p></main>}>
           {workspace ? <Workspace route={workspace} legacy={workspace.legacy ? <Routes route={route} /> : undefined} /> : <Routes route={route} />}
         </Suspense>
       </PageBoundary>

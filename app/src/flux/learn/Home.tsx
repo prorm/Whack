@@ -205,7 +205,7 @@ export function Home() {
 
     <section className="hm-doors">
       <a href="#/sp-teach" className="hm-door"><span className="ln-kick">Experienced worker?</span><b>Turn the mistake you made on site into the lesson that saves an apprentice.</b><small>Upload a Field Scar → safety check → two master reviews → it goes live with your name on it.</small></a>
-      <a href="#/sp-employer" className="hm-door"><span className="ln-kick">Hiring? (DEMO)</span><b>Post the skills the work needs. See candidates who proved them.</b><small>Inspect the actual answers, shortlist, invite to a supervised practical.</small></a>
+      <a href="#/demand" className="hm-door"><span className="ln-kick">Hiring? (DEMO)</span><b>Describe the work. CAPABLE builds the pathway, then shows candidates who proved it.</b><small>The Work Compiler maps your words to skills; inspect the actual answers, shortlist, invite to a supervised practical.</small></a>
     </section>
   </div>
 }
