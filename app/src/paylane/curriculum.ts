@@ -349,22 +349,22 @@ export const allClips = () => MODULES.flatMap((m) => m.clips.map((c) => ({ c, mo
 
 // ---------------------------------------------------------------- the ten hard checks on the curriculum (code, not a model)
 export interface Check { id: string; label: string; ok: boolean; detail: string }
-export function hardChecks(mods: Module[] = MODULES): Check[] {
+export function hardChecks(mods: Module[] = MODULES, caps: string[] = PAYLANE_CAPS): Check[] {
   const taught = new Map<string, number>()
   for (const m of mods) for (const c of m.caps) if (!taught.has(c)) taught.set(c, m.n)
-  const missing = PAYLANE_CAPS.filter((c) => !taught.has(c))
+  const missing = caps.filter((c) => !taught.has(c))
   const orderBad = [...taught].flatMap(([c, n]) => CAP[c].prereqs.filter((p) => taught.has(p) && taught.get(p)! > n).map((p) => `${CAP[p].title} after ${CAP[c].title}`))
   const noRead = mods.filter((m) => !m.readings.length)
   const noTask = mods.filter((m) => !m.task.length || !m.checkpoint)
   const fewRecall = mods.filter((m) => m.recall.length < 2 || m.recall.some((r) => r.options.filter((o) => o.ok).length !== 1))
   const badClip = mods.flatMap((m) => m.clips).filter((c) => !/^[\w-]{11}$/.test(c.videoId) || !(c.start >= 0) || (c.end !== undefined && c.end <= c.start))
   const uncredited = mods.flatMap((m) => m.readings).filter((r) => !r.by || !r.url.startsWith('https://'))
-  const pendingCaps = PAYLANE_CAPS.filter((c) => CAP[c].proof.kind === 'pending')
+  const pendingCaps = caps.filter((c) => CAP[c].proof.kind === 'pending')
   const invUncovered = CAPSTONE.invariants.filter((i) => !mods.some((m) => m.n === i.module))
   const scenUncovered = CAPSTONE.scenarios.filter((s) => !mods.some((m) => m.n === s.module))
-  const coreOk = PAYLANE_CAPS.every((c) => mods.some((m) => m.core && m.caps.includes(c)))
+  const coreOk = caps.every((c) => mods.some((m) => m.core && m.caps.includes(c)))
   return [
-    { id: 'coverage', label: 'Every required capability is taught', ok: !missing.length, detail: missing.length ? `Missing: ${missing.join(', ')}` : `${PAYLANE_CAPS.length} of ${PAYLANE_CAPS.length} (incl. the implied prerequisite)` },
+    { id: 'coverage', label: 'Every required capability is taught', ok: !missing.length, detail: missing.length ? `Missing: ${missing.join(', ')}` : `${caps.length} of ${caps.length} (incl. implied prerequisites)` },
     { id: 'order', label: 'Prerequisites come before what needs them', ok: !orderBad.length, detail: orderBad.join('; ') || 'Module order respects the capability graph' },
     { id: 'core', label: 'Employer requirements sit in core modules', ok: coreOk, detail: 'Auth/security and AI-assisted work extend the path; they never replace the core' },
     { id: 'readings', label: 'Every module has a reading', ok: !noRead.length, detail: `${mods.reduce((a, m) => a + m.readings.length, 0)} readings across ${mods.length} modules` },
@@ -378,8 +378,8 @@ export function hardChecks(mods: Module[] = MODULES): Check[] {
 }
 
 /** Rule-based critic notes (not a model). Each is derived from the data above. */
-export function criticNotes(): string[] {
-  const pending = PAYLANE_CAPS.filter((c) => CAP[c].proof.kind === 'pending').map((c) => CAP[c].title)
+export function criticNotes(caps: string[] = PAYLANE_CAPS): string[] {
+  const pending = caps.filter((c) => CAP[c].proof.kind === 'pending').map((c) => CAP[c].title)
   const swarm = resourceSwarm()
   return [
     `${pending.join(' and ')} ${pending.length === 1 ? 'has' : 'have'} no validated assessment yet. Learners study ${pending.length === 1 ? 'it' : 'them'}, but CAPABLE cannot award ${pending.length === 1 ? 'it' : 'them'}.`,

@@ -19,7 +19,7 @@ const pages: Record<OsRoute, { tab: string; light?: boolean; nav?: [string, { ro
   infralab: { tab: 'learn', nav: ['Practical labs', LAB_NAV], Page: InfraLab },
   'incident-reel': { tab: 'revise', Page: Recap },
   exchange: { tab: 'jobs', Page: Exchange },
-  demand: { tab: '', light: true, nav: ['Organization', ORG_NAV], Page: Demand },
+  demand: { tab: '', nav: ['Organization', ORG_NAV], Page: Demand },
 }
 
 export default function OsPage({ route }: { route: OsRoute }) {

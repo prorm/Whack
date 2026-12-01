@@ -402,7 +402,7 @@ function MayaProof({ ids, items }: { ids: string[]; items: ProofItem[] }) {
   </section>
 }
 
-function Candidates({ opps, ev }: { opps: Opportunity[]; ev: EvidenceMap }) {
+export function Candidates({ opps, ev }: { opps: Opportunity[]; ev: EvidenceMap }) {
   const os = useOs()
   const [notice, setNotice] = useState('')
   const [valid, setValid] = useState<boolean | null>(null)

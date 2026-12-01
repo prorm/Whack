@@ -49,7 +49,7 @@ export function SubNav({ label, items }: { label: string; items: { route: Route;
   </nav>
 }
 export const PROOF_NAV = [{ route: 'sp-passport', text: 'Skill evidence' }, { route: 'capable-proof', text: 'Signed lab receipts' }] satisfies { route: Route; text: string }[]
-export const ORG_NAV = [{ route: 'demand', text: 'Demand intelligence' }, { route: 'sp-employer', text: 'Candidates & missions' }] satisfies { route: Route; text: string }[]
+export const ORG_NAV = [{ route: 'paylane-hire', text: 'Hiring workspace' }, { route: 'demand', text: 'Demand intelligence' }, { route: 'sp-employer', text: 'Candidates & missions' }] satisfies { route: Route; text: string }[]
 export const TEACH_NAV = [{ route: 'sp-teach', text: 'Field Scar cards' }, { route: 'capable-scars', text: 'Lab fault notes' }] satisfies { route: Route; text: string }[]
 export const LAB_NAV = [{ route: 'codelab', text: 'CodeLab' }, { route: 'datalab', text: 'DataLab' }, { route: 'ailab', text: 'AI Pair' }, { route: 'infralab', text: 'InfraLab (preview)' }, { route: 'capable', text: 'Practical Arena' }, { route: 'capable-forge', text: 'Solar Forge' }] satisfies { route: Route; text: string }[]
 
@@ -312,7 +312,8 @@ export function SpAssess() {
   const longLog = task.givens.length > 4
   const covered = Object.keys(rec?.outcomes ?? {}) as CompetencyId[]
   return <Shell tab="jobs">
-    {back ? <a className="sp-back" href={href('flux-reels', { goal: back })}>← Back to my feed</a> : <a className="sp-back" href={href('sp-passport')}>← Back to Proof Passport</a>}
+    {back === 'job-payments-support' ? <a className="sp-back" href="#/paylane-course">← Back to the course</a>
+      : back ? <a className="sp-back" href={href('flux-reels', { goal: back })}>← Back to my feed</a> : <a className="sp-back" href={href('sp-passport')}>← Back to Proof Passport</a>}
     <p className="fx-kicker">Proof check · {a.label} · v{a.version}</p>
     <h1 className="sp-h1">{comp.title}</h1>
     <p className="fx-sub">{server ? 'A fresh task issued by the server. Its seed and answer key stay on the server, and it is graded there once.'
@@ -337,6 +338,7 @@ export function SpAssess() {
       <p className="fx-fine">Saved as attempt <code>{rec.id}</code> · fingerprint <code>{rec.fingerprint}</code>. A new attempt replaces this one for matching.</p>
       <div className="fx-row">
         <a className="fx-cta in" href={href('sp-passport', { r: rec.id, ...(back ? { job: back } : {}) })}>Inspect evidence</a>
+        {back === 'job-payments-support' && Object.values(rec.outcomes).every((o) => o?.pass) && <a className="fx-cta in" href="#/paylane-certificate">Get my certificate →</a>}
         {back && (Object.values(rec.outcomes).every((o) => o?.pass)
           ? <a className="fx-btn ghost" href={href('sp-job', { id: back })}>See my job match →</a>
           : <a className="fx-btn ghost" href={href('flux-reels', { goal: back })}>Practise with repair reels</a>)}
@@ -628,7 +630,7 @@ export function SpEmployer() {
   ]
   const ranked = job ? cands.map((c) => ({ c, m: matchJob(job, (x) => statusOf(c.records, x)) })).sort((a, b) => Number(b.m.eligible) - Number(a.m.eligible) || b.m.have - a.m.have) : []
   const short = job ? pp.s.shortlist[job.id] ?? [] : []
-  return <Shell tab="" light>
+  return <Shell tab="">
     <SubNav label="Organization" items={ORG_NAV} />
     <p className="fx-kicker">Employer seat <DemoTag>DEMO · same device · no outbound messages</DemoTag></p>
     <label className="sp-acting">Acting as <select value={emp} onChange={(e) => { setEmp(e.target.value); setJobId('') }}>{EMPLOYERS.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>

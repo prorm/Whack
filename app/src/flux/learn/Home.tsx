@@ -15,6 +15,7 @@ const COURSE_FOR: Record<string, string> = { pay: 'pay-101', solar: 'solar-101' 
 import './learn.css'
 import './home.css'
 import solarLabel from '../../capable/summit.jpg'
+import { PaylaneHero } from '../../paylane/PaylaneHome'
 
 const LAB_MIN_TEMP = 4
 const LAB_MAX_TEMP = 45
@@ -129,8 +130,9 @@ export function Home() {
     ? statusOf(pp.s.records, c).state === 'evidenced'
     : canonical.summary?.provenCapabilityIds.includes(fluxAliases[c])).length
   const tracks = TRACKS.filter((t) => field === 'All' || t.field === field)
+  const paylaneFocus = !ENERGY_GOALS.has(goal ?? '') && goal !== 'job-ev-helper'
   return <div className="ln-map hm">
-    <section className="hm-hero">
+    {paylaneFocus ? <PaylaneHero lab={<PaymentsLab />} /> : <section className="hm-hero">
       <div className="hm-copy">
         <h1>Learn the work.<br /><em>Prove the work.</em><br />Find opportunity.</h1>
         <p className="ln-lead">CAPABLE turns what employers actually need into a learning path, a workplace simulation and evidence you control, across software, data, energy and the trades.</p>
@@ -140,10 +142,10 @@ export function Home() {
           {returning && due > 0 && <a className="hm-text-link" href="#/flux-reels">Revise · {due} due</a>}
         </div>
       </div>
-      {ENERGY_GOALS.has(goal ?? '') ? <SolarLab /> : <PaymentsLab />}
-    </section>
+      <SolarLab />
+    </section>}
 
-    {!returning && <section className="hm-gps" aria-labelledby="gps-h">
+    {!returning && !paylaneFocus && <section className="hm-gps" aria-labelledby="gps-h">
       <h2 id="gps-h">What do you want to achieve?</h2>
       <div className="hm-intents">{INTENTS.map((i) => <a key={i.href} href={i.href}>{i.title} <span aria-hidden="true">→</span></a>)}</div>
     </section>}
@@ -246,7 +248,7 @@ export function Home() {
 
     <section className="hm-doors">
       <a href="#/sp-teach" className="hm-door"><span className="ln-kick">Experienced worker?</span><b>Turn the mistake you made on site into the lesson that saves an apprentice.</b><small>Upload a Field Scar → safety check → two master reviews → it goes live with your name on it.</small></a>
-      <a href="#/demand" className="hm-door"><span className="ln-kick">Hiring? (DEMO)</span><b>Describe the work. CAPABLE builds the pathway, then shows candidates who proved it.</b><small>The Work Compiler maps your words to skills; inspect the actual answers, shortlist, invite to a supervised practical.</small></a>
+      <a href="#/paylane-hire" className="hm-door"><span className="ln-kick">Hiring? (DEMO)</span><b>Describe the work. CAPABLE builds the pathway, then shows candidates who proved it.</b><small>The Work Compiler maps your words to skills; inspect the actual answers, shortlist, invite to a supervised practical.</small></a>
     </section>
   </div>
 }

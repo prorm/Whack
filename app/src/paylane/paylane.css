@@ -146,3 +146,38 @@
   .sp-main { padding: 0 !important; }
   .pl-cert { border-width: 6px; margin: 0; box-shadow: none; }
 }
+
+/* employer workspace steps */
+.pl-steps { display: flex; flex-wrap: wrap; gap: .35rem; margin: .6rem 0 1rem; padding-bottom: .6rem; border-bottom: 1px solid var(--line); }
+.pl-steps a { padding: .5rem .85rem; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--muted); text-decoration: none; font-weight: 700; font-size: .86rem; }
+.pl-steps a[aria-current] { background: var(--volt); border-color: var(--volt); color: var(--volt-ink); }
+.pl-steps a.done:not([aria-current]) { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+.pl-page { display: grid; gap: .9rem; align-content: start; min-height: 20rem; }
+.pl-live { padding: .8rem 1rem; border: 1px solid var(--line); border-radius: .8rem; background: var(--panel); }
+.pl-scroll { overflow-x: auto; }
+.pl-mod.next { border-color: var(--volt); box-shadow: 0 0 0 1px var(--volt) inset; }
+.pl-done { display: grid; gap: .4rem; padding: .8rem 1rem; margin-top: .8rem; border: 1px solid var(--ok); border-radius: .8rem; background: color-mix(in srgb, var(--ok) 8%, transparent); }
+
+/* back-to-module bar and the presenter menu */
+.pl-return { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; justify-content: space-between; align-items: center; padding: .55rem max(1rem, 4vw); background: color-mix(in srgb, var(--volt) 14%, var(--bg)); border-bottom: 1px solid var(--line-strong); font-size: .88rem; }
+.pl-return a { color: var(--text); font-weight: 800; text-decoration: none; }
+.pl-return span { color: var(--muted); }
+.pl-demo { position: fixed; z-index: 70; right: .8rem; bottom: .8rem; font-size: .84rem; }
+.pl-demo summary { list-style: none; cursor: pointer; padding: .45rem .9rem; border-radius: 999px; background: var(--sun); color: #1a1200; font-weight: 900; box-shadow: 0 6px 24px #0007; }
+.pl-demo summary::-webkit-details-marker { display: none; }
+.pl-demo > div { position: absolute; right: 0; bottom: 2.8rem; width: 17rem; max-height: 70vh; overflow: auto; padding: .8rem; background: var(--bg); color: var(--text); border: 1px solid var(--line-strong); border-radius: .9rem; box-shadow: 0 12px 40px #000a; display: grid; gap: .6rem; }
+.pl-demo ul { list-style: none; margin: .2rem 0 0; padding: 0; display: grid; gap: .15rem; }
+.pl-demo a { color: var(--text); text-decoration: none; display: block; padding: .2rem .4rem; border-radius: .4rem; }
+.pl-demo a:hover { background: var(--panel); }
+.pl-demo-actions { display: grid; gap: .3rem; }
+.pl-demo-actions button { padding: .4rem; border-radius: .5rem; border: 1px solid var(--line-strong); background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+
+/* home: role + journey */
+.hm-pl .hm-copy h1 em { font-style: normal; }
+.pl-journey { list-style: none; margin: 1.2rem 0 0; padding: 0; display: grid; gap: .35rem; max-width: 36rem; }
+.pl-journey li { display: grid; grid-template-columns: 1.4rem 1fr auto; gap: .6rem; align-items: center; padding: .5rem .75rem; border: 1px solid var(--line, #ffffff26); border-radius: .7rem; background: #ffffff0a; }
+.pl-journey li.ok { border-color: color-mix(in srgb, #16c47f 60%, transparent); }
+.pl-journey li > span { font-weight: 900; color: #16c47f; }
+.pl-journey b { display: block; font-size: .92rem; }
+.pl-journey small { opacity: .7; }
+.pl-journey a { font-weight: 800; font-size: .84rem; color: inherit; white-space: nowrap; }
