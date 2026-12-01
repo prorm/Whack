@@ -12,7 +12,7 @@ Learners who need to show they can do a job: engineering students and freshers a
 
 ## Product purpose
 
-Turn what employers actually need into practice you can't fake, and that practice into proof anyone can verify. The Work Compiler maps an employer's own words onto a shared capability graph; Career GPS plans the shortest path from what a learner has proven; labs (CodeLab, DataLab, TradeLab, AI Pair) provide practice; unseen trials are graded by code and signed; the Proof Passport shares and revokes that evidence.
+CAPABLE turns employer requirements into workplace practice and verifiable skills evidence. The Work Compiler maps an employer's own words onto a shared capability graph; Career GPS plans the shortest path from what a learner has proven; labs (CodeLab, DataLab, TradeLab, AI Pair) provide practice; unseen trials are graded by code and signed; the Proof Passport shares and revokes that evidence.
 
 ## Positioning
 
