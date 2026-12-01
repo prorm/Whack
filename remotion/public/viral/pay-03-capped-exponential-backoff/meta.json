@@ -1,0 +1,59 @@
+{
+  "id": "pay-03-capped-exponential-backoff",
+  "mode": "elevenlabs",
+  "durationSec": 29.693,
+  "speechEndSec": 25.943,
+  "hasAudio": true,
+  "voices": {
+    "ravi": "SOYHLrjzK2X1ezoPC6cr",
+    "narrator": "nPczCjzI2devNBz1zQrb"
+  },
+  "characters": 0,
+  "usd": 0,
+  "generatedAt": "2026-12-01T19:33:24.148Z",
+  "tempo": 1.021,
+  "beeps": [
+    [
+      0.928,
+      1.246
+    ],
+    [
+      4.17,
+      4.454
+    ]
+  ],
+  "sfx": [
+    {
+      "kind": "boom",
+      "at": 0.05
+    },
+    {
+      "kind": "klaxon",
+      "at": 0
+    },
+    {
+      "kind": "boom",
+      "at": 2.869
+    },
+    {
+      "kind": "boom",
+      "at": 5.524
+    },
+    {
+      "kind": "scratch",
+      "at": 11.298
+    },
+    {
+      "kind": "clang",
+      "at": 16.123
+    },
+    {
+      "kind": "ding",
+      "at": 20.802
+    },
+    {
+      "kind": "ding",
+      "at": 26.293000000000003
+    }
+  ]
+}

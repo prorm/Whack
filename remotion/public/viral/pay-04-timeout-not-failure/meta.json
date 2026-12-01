@@ -1,0 +1,58 @@
+{
+  "id": "pay-04-timeout-not-failure",
+  "mode": "elevenlabs",
+  "durationSec": 29.931,
+  "speechEndSec": 26.181,
+  "hasAudio": true,
+  "voices": {
+    "narrator": "nPczCjzI2devNBz1zQrb",
+    "ravi": "SOYHLrjzK2X1ezoPC6cr"
+  },
+  "characters": 0,
+  "usd": 0,
+  "generatedAt": "2026-12-01T19:33:30.407Z",
+  "tempo": 1.118,
+  "beeps": [],
+  "sfx": [
+    {
+      "kind": "boom",
+      "at": 0.05
+    },
+    {
+      "kind": "whoosh",
+      "at": 0
+    },
+    {
+      "kind": "scratch",
+      "at": 6.692
+    },
+    {
+      "kind": "ding",
+      "at": 9.177
+    },
+    {
+      "kind": "whoosh",
+      "at": 11.424000000000001
+    },
+    {
+      "kind": "boom",
+      "at": 15.158
+    },
+    {
+      "kind": "klaxon",
+      "at": 17.519
+    },
+    {
+      "kind": "clang",
+      "at": 18.329
+    },
+    {
+      "kind": "clang",
+      "at": 20.48
+    },
+    {
+      "kind": "ding",
+      "at": 26.531000000000002
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "id": "pay-06-unique-constraint-twins",
+  "mode": "elevenlabs",
+  "durationSec": 29.79,
+  "speechEndSec": 26.04,
+  "hasAudio": true,
+  "voices": {
+    "narrator": "nPczCjzI2devNBz1zQrb",
+    "ravi": "SOYHLrjzK2X1ezoPC6cr"
+  },
+  "characters": 0,
+  "usd": 0,
+  "generatedAt": "2026-12-01T19:33:42.429Z",
+  "tempo": 1.062,
+  "beeps": [],
+  "sfx": [
+    {
+      "kind": "boom",
+      "at": 0.05
+    },
+    {
+      "kind": "whoosh",
+      "at": 0
+    },
+    {
+      "kind": "ding",
+      "at": 5.3790000000000004
+    },
+    {
+      "kind": "whoosh",
+      "at": 6.459
+    },
+    {
+      "kind": "klaxon",
+      "at": 12.663
+    },
+    {
+      "kind": "clang",
+      "at": 15.306999999999999
+    },
+    {
+      "kind": "clang",
+      "at": 19.09
+    },
+    {
+      "kind": "boom",
+      "at": 22.959
+    },
+    {
+      "kind": "ding",
+      "at": 25.407999999999998
+    },
+    {
+      "kind": "ding",
+      "at": 26.39
+    }
+  ]
+}

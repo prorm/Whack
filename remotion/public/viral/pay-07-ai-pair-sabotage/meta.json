@@ -1,0 +1,63 @@
+{
+  "id": "pay-07-ai-pair-sabotage",
+  "mode": "elevenlabs",
+  "durationSec": 29.964,
+  "speechEndSec": 26.214,
+  "hasAudio": true,
+  "voices": {
+    "ravi": "SOYHLrjzK2X1ezoPC6cr",
+    "narrator": "nPczCjzI2devNBz1zQrb"
+  },
+  "characters": 0,
+  "usd": 0,
+  "generatedAt": "2026-12-01T19:33:48.898Z",
+  "tempo": 1.168,
+  "beeps": [
+    [
+      1.582,
+      1.85
+    ],
+    [
+      4.516,
+      4.765
+    ]
+  ],
+  "sfx": [
+    {
+      "kind": "boom",
+      "at": 0.05
+    },
+    {
+      "kind": "klaxon",
+      "at": 0
+    },
+    {
+      "kind": "boom",
+      "at": 5.232
+    },
+    {
+      "kind": "whoosh",
+      "at": 5.838
+    },
+    {
+      "kind": "clang",
+      "at": 9.459
+    },
+    {
+      "kind": "scratch",
+      "at": 15.59
+    },
+    {
+      "kind": "boom",
+      "at": 21.657999999999998
+    },
+    {
+      "kind": "clang",
+      "at": 23.581
+    },
+    {
+      "kind": "ding",
+      "at": 26.564
+    }
+  ]
+}

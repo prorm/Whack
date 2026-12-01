@@ -1,0 +1,63 @@
+{
+  "id": "pay-02-duplicate-retries-amount",
+  "mode": "elevenlabs",
+  "durationSec": 30.131,
+  "speechEndSec": 26.381,
+  "hasAudio": true,
+  "voices": {
+    "narrator": "nPczCjzI2devNBz1zQrb",
+    "ravi": "SOYHLrjzK2X1ezoPC6cr"
+  },
+  "characters": 0,
+  "usd": 0,
+  "generatedAt": "2026-12-01T19:33:18.574Z",
+  "tempo": 1.228,
+  "beeps": [
+    [
+      3.548,
+      3.841
+    ]
+  ],
+  "sfx": [
+    {
+      "kind": "boom",
+      "at": 0.05
+    },
+    {
+      "kind": "klaxon",
+      "at": 0
+    },
+    {
+      "kind": "clang",
+      "at": 4.69
+    },
+    {
+      "kind": "scratch",
+      "at": 6.048
+    },
+    {
+      "kind": "ding",
+      "at": 11.142
+    },
+    {
+      "kind": "whoosh",
+      "at": 11.902000000000001
+    },
+    {
+      "kind": "boom",
+      "at": 17.409
+    },
+    {
+      "kind": "clang",
+      "at": 18.067
+    },
+    {
+      "kind": "ding",
+      "at": 25.762
+    },
+    {
+      "kind": "ding",
+      "at": 26.731
+    }
+  ]
+}

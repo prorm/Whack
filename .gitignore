@@ -37,3 +37,8 @@ remotion/public/capx/score.wav
 *.mkv
 *.avi
 *.m4v
+
+# Viral reel intermediates (regenerate with npm run viral:qa / viral:render in remotion/)
+remotion/out/qa/
+remotion/out/viral/
+remotion/out/qa_contact_sheet*.jpg

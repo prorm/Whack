@@ -1,0 +1,782 @@
+[
+ {
+  "word": "She",
+  "spoken": "She",
+  "startSec": 0.2,
+  "endSec": 0.366,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "left",
+  "spoken": "left",
+  "startSec": 0.428,
+  "endSec": 0.605,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "him",
+  "spoken": "him",
+  "startSec": 0.637,
+  "endSec": 0.719,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "on",
+  "spoken": "on",
+  "startSec": 0.761,
+  "endSec": 0.824,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "Delivered",
+  "spoken": "Delivered",
+  "startSec": 0.875,
+  "endSec": 1.228,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "for",
+  "spoken": "for",
+  "startSec": 1.27,
+  "endSec": 1.374,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "five",
+  "spoken": "five",
+  "startSec": 1.446,
+  "endSec": 1.727,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "seconds,",
+  "spoken": "seconds,",
+  "startSec": 1.768,
+  "endSec": 2.215,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "so",
+  "spoken": "so",
+  "startSec": 2.318,
+  "endSec": 2.454,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "he",
+  "spoken": "he",
+  "startSec": 2.516,
+  "endSec": 2.579,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "panicked",
+  "spoken": "panicked",
+  "startSec": 2.651,
+  "endSec": 3.046,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "and",
+  "spoken": "and",
+  "startSec": 3.15,
+  "endSec": 3.347,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "sent",
+  "spoken": "sent",
+  "startSec": 3.409,
+  "endSec": 3.596,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "₹5,000",
+  "spoken": "five thousand rupees",
+  "startSec": 3.679,
+  "endSec": 4.708,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "again.",
+  "spoken": "again.",
+  "startSec": 4.76,
+  "endSec": 5.175,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "And",
+  "spoken": "And",
+  "startSec": 5.375,
+  "endSec": 5.541,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "again.",
+  "spoken": "again.",
+  "startSec": 5.593,
+  "endSec": 6.248,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 0
+ },
+ {
+  "word": "Here's",
+  "spoken": "Here's",
+  "startSec": 6.417,
+  "endSec": 6.687,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "the",
+  "spoken": "the",
+  "startSec": 6.708,
+  "endSec": 6.77,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "horror.",
+  "spoken": "horror.",
+  "startSec": 6.812,
+  "endSec": 7.165,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "Packet",
+  "spoken": "Packet",
+  "startSec": 7.365,
+  "endSec": 7.728,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "one",
+  "spoken": "one",
+  "startSec": 7.791,
+  "endSec": 7.957,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "reached",
+  "spoken": "reached",
+  "startSec": 7.989,
+  "endSec": 8.176,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "the",
+  "spoken": "the",
+  "startSec": 8.196,
+  "endSec": 8.258,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "bank.",
+  "spoken": "bank.",
+  "startSec": 8.3,
+  "endSec": 8.643,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "The",
+  "spoken": "The",
+  "startSec": 8.843,
+  "endSec": 8.946,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "bank",
+  "spoken": "bank",
+  "startSec": 8.998,
+  "endSec": 9.175,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "charged",
+  "spoken": "charged",
+  "startSec": 9.227,
+  "endSec": 9.518,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "the",
+  "spoken": "the",
+  "startSec": 9.539,
+  "endSec": 9.601,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "card.",
+  "spoken": "card.",
+  "startSec": 9.632,
+  "endSec": 10.016,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "₹5,000",
+  "spoken": "Five thousand",
+  "startSec": 10.216,
+  "endSec": 10.839,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "gone.",
+  "spoken": "gone.",
+  "startSec": 10.891,
+  "endSec": 11.494,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "But",
+  "spoken": "But",
+  "startSec": 11.664,
+  "endSec": 11.83,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "the",
+  "spoken": "the",
+  "startSec": 11.862,
+  "endSec": 11.923,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "200 OK",
+  "spoken": "two hundred OK",
+  "startSec": 11.966,
+  "endSec": 12.703,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "got",
+  "spoken": "got",
+  "startSec": 12.89,
+  "endSec": 13.004,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "hit",
+  "spoken": "hit",
+  "startSec": 13.045,
+  "endSec": 13.17,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "by",
+  "spoken": "by",
+  "startSec": 13.212,
+  "endSec": 13.305,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "a",
+  "spoken": "a",
+  "startSec": 13.357,
+  "endSec": 13.378,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "bus",
+  "spoken": "bus",
+  "startSec": 13.419,
+  "endSec": 13.575,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "on",
+  "spoken": "on",
+  "startSec": 13.627,
+  "endSec": 13.669,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "the",
+  "spoken": "the",
+  "startSec": 13.7,
+  "endSec": 13.762,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "way",
+  "spoken": "way",
+  "startSec": 13.793,
+  "endSec": 13.876,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "back.",
+  "spoken": "back.",
+  "startSec": 13.918,
+  "endSec": 14.282,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "The",
+  "spoken": "The",
+  "startSec": 14.482,
+  "endSec": 14.585,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "client",
+  "spoken": "client",
+  "startSec": 14.627,
+  "endSec": 14.917,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "saw",
+  "spoken": "saw",
+  "startSec": 14.959,
+  "endSec": 15.104,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "a",
+  "spoken": "a",
+  "startSec": 15.146,
+  "endSec": 15.167,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "timeout",
+  "spoken": "timeout",
+  "startSec": 15.208,
+  "endSec": 15.635,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "and",
+  "spoken": "and",
+  "startSec": 15.676,
+  "endSec": 15.759,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "retried",
+  "spoken": "retried",
+  "startSec": 15.811,
+  "endSec": 16.133,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "blindly.",
+  "spoken": "blindly.",
+  "startSec": 16.165,
+  "endSec": 16.673,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "₹10,000",
+  "spoken": "Ten thousand",
+  "startSec": 16.873,
+  "endSec": 17.527,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "charged.",
+  "spoken": "charged.",
+  "startSec": 17.569,
+  "endSec": 18.275,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "A",
+  "spoken": "A",
+  "startSec": 18.449,
+  "endSec": 18.533,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "timeout",
+  "spoken": "timeout",
+  "startSec": 18.595,
+  "endSec": 19,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "is",
+  "spoken": "is",
+  "startSec": 19.052,
+  "endSec": 19.146,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "not",
+  "spoken": "not",
+  "startSec": 19.218,
+  "endSec": 19.374,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "a",
+  "spoken": "a",
+  "startSec": 19.405,
+  "endSec": 19.436,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "failure!",
+  "spoken": "failure!",
+  "startSec": 19.488,
+  "endSec": 19.977,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "It's",
+  "spoken": "It's",
+  "startSec": 20.177,
+  "endSec": 20.354,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "an",
+  "spoken": "an",
+  "startSec": 20.384,
+  "endSec": 20.447,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "unknown",
+  "spoken": "unknown",
+  "startSec": 20.53,
+  "endSec": 20.915,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "state.",
+  "spoken": "state.",
+  "startSec": 20.976,
+  "endSec": 21.413,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "Retry",
+  "spoken": "Retry",
+  "startSec": 21.613,
+  "endSec": 22.101,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "with",
+  "spoken": "with",
+  "startSec": 22.163,
+  "endSec": 22.298,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "the",
+  "spoken": "the",
+  "startSec": 22.33,
+  "endSec": 22.392,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "same",
+  "spoken": "same",
+  "startSec": 22.444,
+  "endSec": 22.704,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "idempotency",
+  "spoken": "idempotency",
+  "startSec": 22.745,
+  "endSec": 23.389,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "key,",
+  "spoken": "key,",
+  "startSec": 23.441,
+  "endSec": 23.774,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "or",
+  "spoken": "or",
+  "startSec": 23.974,
+  "endSec": 24.119,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "ask",
+  "spoken": "ask",
+  "startSec": 24.181,
+  "endSec": 24.368,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "the",
+  "spoken": "the",
+  "startSec": 24.42,
+  "endSec": 24.483,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "gateway",
+  "spoken": "gateway",
+  "startSec": 24.524,
+  "endSec": 24.857,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "for",
+  "spoken": "for",
+  "startSec": 24.918,
+  "endSec": 25.012,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "the",
+  "spoken": "the",
+  "startSec": 25.044,
+  "endSec": 25.105,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "status",
+  "spoken": "status",
+  "startSec": 25.137,
+  "endSec": 25.479,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "first.",
+  "spoken": "first.",
+  "startSec": 25.531,
+  "endSec": 26.175,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ }
+]

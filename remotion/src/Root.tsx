@@ -5,6 +5,8 @@ import { FontFaces } from "./design-system";
 import { MotionLesson, assertRenderable, type MotionLessonProps } from "./motion/MotionLesson";
 import { buildLesson, LESSON_IDS } from "../../app/src/capx/motion/lessons.ts";
 import { dimensions, durationInFrames } from "../../app/src/capx/motion/spec.ts";
+import { ViralReel, calculateViralMetadata, type ViralReelProps } from "./viral-reels/engine/ViralReelComposition";
+import { VIRAL_REEL_IDS } from "./viral-reels/specs/index";
 
 const Lesson: React.FC<MotionLessonProps> = (props) => <MotionLesson {...props} fonts={<FontFaces />} />;
 
@@ -29,6 +31,11 @@ export const RemotionRoot: React.FC = () => {
           const checked = assertRenderable(props.spec);
           return { durationInFrames: durationInFrames(checked), ...dimensions(checked.aspect) };
         }} />
+      {/* Viral payments reels: 1080x1920 @ 30 fps, duration from the generated audio (or estimated when silent). */}
+      {VIRAL_REEL_IDS.map((id) => (
+        <Composition key={id} id={id} component={ViralReel} durationInFrames={900} fps={30} width={1080} height={1920}
+          defaultProps={{ reelId: id }} calculateMetadata={calculateViralMetadata} />
+      ))}
     </>
   );
 };

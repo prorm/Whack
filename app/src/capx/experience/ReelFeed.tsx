@@ -7,6 +7,7 @@ import { durationInFrames, transcript, type MotionLessonSpec } from '../motion/s
 import { TONE_LEVELS, type ToneLevel } from '../motion/tone'
 import type { Api } from '../platform/contract'
 import { LessonPlayer, MotionVideo } from './Motion'
+import { ViralCutsForConcept } from './ViralCut'
 import { Badge, Message, Panel, errorText, stamp, useAction, useRemote } from './shared'
 
 interface Card { id: string; title: string; question: string; options: string[]; expectedVersion: number; dueAt: string }
@@ -81,7 +82,7 @@ export function ReelFeed({ api, onReviewed, onCardsShown, settingsKey }: { api: 
             </div></Panel>}
           <div className="cx-reel-feed" aria-label="Recommended reels" aria-busy={session.loading}>
             {session.data.items.map((item) => <FeedItem key={item.impressionId} api={api} item={item}
-              changingPrefs={preferences.busy || session.loading}
+              changingPrefs={preferences.busy || session.loading} toneMax={prefs?.toneMax ?? 0}
               lessSpicy={prefs ? () => void preferences.run(() => savePrefs({ ...prefs, toneMax: Math.max(0, prefs.toneMax - 1) as ToneLevel, profanityOptIn: false })) : undefined}
               cleanVersion={prefs ? () => void preferences.run(() => savePrefs({ ...prefs, toneMax: 0, preferredFormat: 'clean', profanityOptIn: false })) : undefined}
               onReviewed={onReviewed} />)}
@@ -144,8 +145,8 @@ function WhyThisReel({ item }: { item: Item }) {
   </details>
 }
 
-function FeedItem({ api, item, changingPrefs, lessSpicy, cleanVersion, onReviewed }: {
-  api: Api; item: Item; changingPrefs: boolean; lessSpicy?: () => void; cleanVersion?: () => void; onReviewed?: () => void
+function FeedItem({ api, item, changingPrefs, toneMax, lessSpicy, cleanVersion, onReviewed }: {
+  api: Api; item: Item; changingPrefs: boolean; toneMax: ToneLevel; lessSpicy?: () => void; cleanVersion?: () => void; onReviewed?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [watched, setWatched] = useState(item.progress.completed)
@@ -186,6 +187,7 @@ function FeedItem({ api, item, changingPrefs, lessSpicy, cleanVersion, onReviewe
         <MotionVideo path={`/media/capx/reels/play/${item.impressionId}`} title={item.variant.spec.title} />
         <p className="cx-note">Open the interactive reel to answer the prediction.</p>
       </details>}
+      <ViralCutsForConcept conceptId={item.conceptId} toneMax={toneMax} />
       <details className="cx-reel-transcript"><summary>Transcript</summary><pre>{transcript(item.variant.spec)}</pre></details>
       {spicy && <div className="cx-actions">
         {spicy && lessSpicy && <button className="cx-button cx-secondary" disabled={changingPrefs} onClick={lessSpicy}>Less spicy</button>}

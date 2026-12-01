@@ -8,6 +8,7 @@ import { contentHash, durationInFrames, type MotionLessonSpec } from '../motion/
 import type { Api } from '../platform/contract'
 import { LessonPlayer, MotionVideo } from './Motion'
 import { Badge, LoadState, Message, PageHeading, Panel, useAction, useRemote } from './shared'
+import { ViralCutsReview } from './ViralCut'
 
 interface Script { title: string; summary: string; seconds: number; scenes: { sceneId: string; component: string; seconds: number; shows: string; camera: string; onScreen: string[]; captions: string[] }[] }
 interface Candidate { id: string; label: string; title: string; format: string; toneLevel: number; status: string; errors: string[]; script: Script | null; spec: MotionLessonSpec | null
@@ -21,16 +22,16 @@ interface Outcome { artifactHash: string; lessonId: string; format: string; stat
   transfer: TransferOutcome; delayedTransfer: TransferOutcome; correctPerMinute: number | null }
 
 export function ReelStudio({ api }: { api: Api }) {
-  const [tab, setTab] = useState<'h2' | 'variants' | 'outcomes'>('h2')
+  const [tab, setTab] = useState<'h2' | 'variants' | 'outcomes' | 'viral'>('h2')
   return <>
     <PageHeading section="Reel engine · human gates" title="Reel review">
       Choose and approve the reels learners see. Model scores are advice; your decision is recorded against your account and the exact artifact.
     </PageHeading>
     <div className="cx-actions" role="tablist" aria-label="Reel review sections">
-      {([['h2', 'H2 · Blinded scripts'], ['variants', 'H1 / H3 · Reel variants'], ['outcomes', 'Layer C · Outcomes']] as const).map(([id, label]) =>
+      {([['h2', 'H2 · Blinded scripts'], ['variants', 'H1 / H3 · Reel variants'], ['outcomes', 'Layer C · Outcomes'], ['viral', 'Viral cuts']] as const).map(([id, label]) =>
         <button key={id} role="tab" aria-selected={tab === id} className={`cx-button ${tab === id ? 'cx-primary' : 'cx-secondary'}`} onClick={() => setTab(id)}>{label}</button>)}
     </div>
-    {tab === 'h2' ? <BlindBenchmark api={api} /> : tab === 'variants' ? <Variants api={api} /> : <Outcomes api={api} />}
+    {tab === 'h2' ? <BlindBenchmark api={api} /> : tab === 'variants' ? <Variants api={api} /> : tab === 'viral' ? <ViralCutsReview /> : <Outcomes api={api} />}
   </>
 }
 

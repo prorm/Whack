@@ -1,0 +1,58 @@
+{
+  "id": "pay-01-cumulative-refunds",
+  "mode": "elevenlabs",
+  "durationSec": 29.895,
+  "speechEndSec": 26.145,
+  "hasAudio": true,
+  "voices": {
+    "ravi": "SOYHLrjzK2X1ezoPC6cr"
+  },
+  "characters": 0,
+  "usd": 0,
+  "generatedAt": "2026-12-01T19:33:13.115Z",
+  "tempo": 1.151,
+  "beeps": [
+    [
+      1.459,
+      1.803
+    ],
+    [
+      2.72,
+      2.993
+    ]
+  ],
+  "sfx": [
+    {
+      "kind": "boom",
+      "at": 0.05
+    },
+    {
+      "kind": "boom",
+      "at": 0
+    },
+    {
+      "kind": "klaxon",
+      "at": 5.998
+    },
+    {
+      "kind": "ding",
+      "at": 14.591
+    },
+    {
+      "kind": "clang",
+      "at": 14.690999999999999
+    },
+    {
+      "kind": "scratch",
+      "at": 19.475
+    },
+    {
+      "kind": "clang",
+      "at": 25.276
+    },
+    {
+      "kind": "ding",
+      "at": 26.495
+    }
+  ]
+}

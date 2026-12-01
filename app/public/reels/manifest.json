@@ -1,0 +1,225 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-01T19:46:51.125Z",
+  "note": "Viral payments cuts (revision only). Watching awards nothing; the transfer question is practice. Every person and company is fictional (PAYLANE DEMO).",
+  "reels": [
+    {
+      "id": "pay-01-cumulative-refunds",
+      "title": "Subtract every refund (or become a free ATM)",
+      "conceptId": "cumulative-refunds",
+      "registryConcept": "payments.cumulative-refunds",
+      "misconceptions": [
+        "check_original_amount",
+        "confuse_refunded_remaining"
+      ],
+      "registryMisconceptions": [
+        "mc.refund-vs-capture-only",
+        "mc.confuses-refunded-with-remaining"
+      ],
+      "style": "beep_scold",
+      "toneLevel": 1,
+      "src": "/reels/pay-01-cumulative-refunds.mp4",
+      "poster": "/reels/pay-01-cumulative-refunds.jpg",
+      "captions": "/reels/pay-01-cumulative-refunds.vtt",
+      "durationSec": 29.91,
+      "bytes": 3808448,
+      "sha256": "1b994c4c9a1d3e10144c67a99fd1da946d5a8e24eeeb5c39f6065c7073548d60",
+      "voice": "elevenlabs",
+      "renderSeconds": 78.8,
+      "transfer": {
+        "question": "₹900 captured. ₹350 refunded. Next request: ₹600. Approve or 422?",
+        "options": [
+          "Approve",
+          "422 — reject it"
+        ],
+        "answerIndex": 1,
+        "explanation": "Remaining = ₹900 − ₹350 = ₹550. ₹600 is more than ₹550, so the refund is rejected with 422."
+      }
+    },
+    {
+      "id": "pay-02-duplicate-retries-amount",
+      "title": "Two coffees are not a duplicate",
+      "conceptId": "duplicate-payment-retries",
+      "registryConcept": "payments.duplicate-retries",
+      "misconceptions": [
+        "retry_as_new_payment",
+        "dedupe_by_amount"
+      ],
+      "registryMisconceptions": [
+        "mc.retry-is-new-payment",
+        "mc.dedupe-by-amount"
+      ],
+      "style": "crime_beep",
+      "toneLevel": 1,
+      "src": "/reels/pay-02-duplicate-retries-amount.mp4",
+      "poster": "/reels/pay-02-duplicate-retries-amount.jpg",
+      "captions": "/reels/pay-02-duplicate-retries-amount.vtt",
+      "durationSec": 30.14,
+      "bytes": 3792049,
+      "sha256": "fa4dc906fee8e36440d3da444bc55654bbe52cfd8bdfd29174d92a096c50e7af",
+      "voice": "elevenlabs",
+      "renderSeconds": 79.7,
+      "transfer": {
+        "question": "Two ₹499 webhooks arrive 3 s apart with DIFFERENT event_ids. Credit once or twice?",
+        "options": [
+          "Once — same amount means duplicate",
+          "Twice — different event_ids are different payments"
+        ],
+        "answerIndex": 1,
+        "explanation": "Deduplicate by event_id, not by amount. Two event_ids are two purchases, so both are credited."
+      }
+    },
+    {
+      "id": "pay-03-capped-exponential-backoff",
+      "title": "Cap the backoff before it outlives you",
+      "conceptId": "capped-exponential-backoff",
+      "registryConcept": "payments.capped-backoff",
+      "misconceptions": [
+        "linear_vs_exponential",
+        "ignore_delay_cap"
+      ],
+      "registryMisconceptions": [
+        "mc.backoff-linear",
+        "mc.backoff-uncapped"
+      ],
+      "style": "beep_horror",
+      "toneLevel": 1,
+      "src": "/reels/pay-03-capped-exponential-backoff.mp4",
+      "poster": "/reels/pay-03-capped-exponential-backoff.jpg",
+      "captions": "/reels/pay-03-capped-exponential-backoff.vtt",
+      "durationSec": 29.72,
+      "bytes": 3830821,
+      "sha256": "16dbeaaa00f2c68b47b19aae56b7b1598787ccf5e6d6f1e65e4e3667e8022859",
+      "voice": "elevenlabs",
+      "renderSeconds": 72.6,
+      "transfer": {
+        "question": "Base 2 s, cap 16 s: 2 → 4 → 8 → 16 → ? What is the delay before retry #5?",
+        "options": [
+          "32 s",
+          "16 s"
+        ],
+        "answerIndex": 1,
+        "explanation": "Doubling 16 would give 32, but the cap is 16 s, so retry #5 (and every later retry) waits 16 s."
+      }
+    },
+    {
+      "id": "pay-04-timeout-not-failure",
+      "title": "A timeout is not a failure",
+      "conceptId": "retries-timeout-vs-failure",
+      "registryConcept": null,
+      "misconceptions": [
+        "timeout_means_failed"
+      ],
+      "registryMisconceptions": [],
+      "style": "horror_whiplash",
+      "toneLevel": 1,
+      "src": "/reels/pay-04-timeout-not-failure.mp4",
+      "poster": "/reels/pay-04-timeout-not-failure.jpg",
+      "captions": "/reels/pay-04-timeout-not-failure.vtt",
+      "durationSec": 29.95,
+      "bytes": 3774476,
+      "sha256": "9fde4ed6dc340d44b123df81689b38c0ea75b1dd79e4bfab549aacc21c9bcc03",
+      "voice": "elevenlabs",
+      "renderSeconds": 67.6,
+      "transfer": {
+        "question": "The gateway times out after 5 s. Did the bank definitely NOT charge the card?",
+        "options": [
+          "Right — a timeout means it failed",
+          "No — the state is unknown until you check"
+        ],
+        "answerIndex": 1,
+        "explanation": "A timeout only says no answer arrived. The charge may have succeeded, so check the status or retry with the same idempotency key."
+      }
+    },
+    {
+      "id": "pay-05-webhooks-lie",
+      "title": "Read the event type before you credit",
+      "conceptId": "webhook-event-classification",
+      "registryConcept": null,
+      "misconceptions": [
+        "treat_any_webhook_as_capture"
+      ],
+      "registryMisconceptions": [],
+      "style": "beep_scold",
+      "toneLevel": 1,
+      "src": "/reels/pay-05-webhooks-lie.mp4",
+      "poster": "/reels/pay-05-webhooks-lie.jpg",
+      "captions": "/reels/pay-05-webhooks-lie.vtt",
+      "durationSec": 29.97,
+      "bytes": 3765020,
+      "sha256": "08fa1f6f46d39732bb93b1edd511cbb440c4bae25ee528ca584b686ee480ef76",
+      "voice": "elevenlabs",
+      "renderSeconds": 68.5,
+      "transfer": {
+        "question": "POST /webhook arrives with event.type: 'payment.failed'. Credits added: 0 or 1?",
+        "options": [
+          "0",
+          "1"
+        ],
+        "answerIndex": 0,
+        "explanation": "Only a payment.captured event credits the order. A failed payment moved no money, so nothing is credited."
+      }
+    },
+    {
+      "id": "pay-06-unique-constraint-twins",
+      "title": "A SELECT is not a lock",
+      "conceptId": "sql-unique-constraints",
+      "registryConcept": "payments.duplicate-retries",
+      "misconceptions": [
+        "app_select_prevents_races"
+      ],
+      "registryMisconceptions": [],
+      "style": "crime_whiplash",
+      "toneLevel": 1,
+      "src": "/reels/pay-06-unique-constraint-twins.mp4",
+      "poster": "/reels/pay-06-unique-constraint-twins.jpg",
+      "captions": "/reels/pay-06-unique-constraint-twins.vtt",
+      "durationSec": 29.8,
+      "bytes": 3793865,
+      "sha256": "e8208e9cf9b15e63db4b8a6fd86a9b27deacbba6ecdb57f6f178825e0566f7a3",
+      "voice": "elevenlabs",
+      "renderSeconds": 69.8,
+      "transfer": {
+        "question": "Can an app-level SELECT alone stop duplicates under concurrent retries?",
+        "options": [
+          "Yes — check first, then insert",
+          "No — only a UNIQUE constraint holds under a race"
+        ],
+        "answerIndex": 1,
+        "explanation": "Two requests can both read 'not found' before either writes. A UNIQUE constraint makes the database reject the second insert."
+      }
+    },
+    {
+      "id": "pay-07-ai-pair-sabotage",
+      "title": "Green visible tests are not proof",
+      "conceptId": "ai-assisted-debugging",
+      "registryConcept": "payments.cumulative-refunds",
+      "misconceptions": [
+        "green_visible_tests_prove_correctness",
+        "leak_secrets_to_copilot"
+      ],
+      "registryMisconceptions": [
+        "mc.visible-tests-are-proof"
+      ],
+      "style": "ai_cube_beep",
+      "toneLevel": 1,
+      "src": "/reels/pay-07-ai-pair-sabotage.mp4",
+      "poster": "/reels/pay-07-ai-pair-sabotage.jpg",
+      "captions": "/reels/pay-07-ai-pair-sabotage.vtt",
+      "durationSec": 29.97,
+      "bytes": 3823366,
+      "sha256": "73cddc2986f9b34e984e6bacae247e184a81a2f8f7bc858d4dcf05b78e09becd",
+      "voice": "elevenlabs",
+      "renderSeconds": 68.5,
+      "transfer": {
+        "question": "2/2 visible tests pass on an AI patch. Does that prove the refund invariant holds?",
+        "options": [
+          "Yes — the tests are green",
+          "No — look for the case the tests miss"
+        ],
+        "answerIndex": 1,
+        "explanation": "Visible tests only cover the cases someone thought of. Two partial refunds break the capture-only check: the invariant needs captured − refunded."
+      }
+    }
+  ]
+}

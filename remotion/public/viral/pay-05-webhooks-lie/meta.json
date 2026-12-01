@@ -1,0 +1,55 @@
+{
+  "id": "pay-05-webhooks-lie",
+  "mode": "elevenlabs",
+  "durationSec": 29.96,
+  "speechEndSec": 26.21,
+  "hasAudio": true,
+  "voices": {
+    "ravi": "SOYHLrjzK2X1ezoPC6cr",
+    "narrator": "nPczCjzI2devNBz1zQrb"
+  },
+  "characters": 0,
+  "usd": 0,
+  "generatedAt": "2026-12-01T19:33:36.384Z",
+  "tempo": 1.124,
+  "beeps": [
+    [
+      0.603,
+      0.902
+    ]
+  ],
+  "sfx": [
+    {
+      "kind": "boom",
+      "at": 0.05
+    },
+    {
+      "kind": "boom",
+      "at": 0
+    },
+    {
+      "kind": "clang",
+      "at": 2.116
+    },
+    {
+      "kind": "whoosh",
+      "at": 5.636
+    },
+    {
+      "kind": "ding",
+      "at": 11.819
+    },
+    {
+      "kind": "klaxon",
+      "at": 14.43
+    },
+    {
+      "kind": "clang",
+      "at": 16.044
+    },
+    {
+      "kind": "ding",
+      "at": 26.560000000000002
+    }
+  ]
+}
