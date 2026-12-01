@@ -1,0 +1,6 @@
+/* Improved button styling for the demo */
+.demo-button {
+    padding: 12px 20px;
+    border-radius: 8px;
+    transition: background-color 0.2s ease;
+}
