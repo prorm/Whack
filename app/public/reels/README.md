@@ -9,7 +9,7 @@ Each reel ends on a 3.5 s "Pause & answer in CAPABLE" card with a fresh-number q
 | `<id>.mp4` | the reel (H.264 + AAC, under 4 MB, `faststart`) |
 | `<id>.jpg` | poster (540×960) |
 | `<id>.vtt` | captions track (beeped words appear as `[BLEEP]`) |
-| `manifest.json` | everything below, for all seven |
+| `manifest.json` | everything below, for every reel |
 
 `manifest.json` → `reels[]`: `id`, `title`, `conceptId`, `registryConcept` (concept id in
 `app/src/capx/motion/concepts.ts`, or `null`), `misconceptions`, `style`, `toneLevel` (1 = sarcastic), `src`, `poster`,
@@ -19,7 +19,7 @@ Already wired: `app/src/capx/experience/ViralCut.tsx`
 
 - `<ViralCutPlayer cut={cut} autoPlay />` plays one reel and then asks its end-card question (local practice check).
 - `<ViralCutsForConcept conceptId=… toneMax=… />` is what the recommended reel feed (`ReelFeed.tsx`) uses.
-- `<ViralCutsReview />` lists all seven (Reel review → "Viral cuts" tab).
+- `<ViralCutsReview />` lists every reel (Reel review → "Viral cuts" tab).
 - `loadViralManifest()` / `cutsForConcept()` in `app/src/capx/motion/viralCuts.ts` if you build your own UI.
 
 Product rules to keep when you place them: reels are revision only (show one for a concept the learner has already
