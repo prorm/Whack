@@ -8,9 +8,9 @@
 import { bundle } from "@remotion/bundler";
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildLesson, LESSON_IDS } from "../../app/src/capx/motion/lessons.ts";
@@ -22,7 +22,7 @@ const [mode = "stills", ...rest] = process.argv.slice(2);
 const flags = Object.fromEntries(rest.filter((arg) => arg.startsWith("--")).map((arg) => arg.slice(2).split("=")));
 const ids = rest.filter((arg) => !arg.startsWith("--"));
 // render-spec <file.json>: any validated MotionLessonSpec (for example a reviewed A9 draft) through the generic
-// MotionLesson composition. Output goes to <media>/drafts/, which the product never serves to learners.
+// MotionLesson composition. Store each content-addressed draft privately until the exact spec is approved and published.
 if (mode === "render-spec") {
   const { readFile: read } = await import("node:fs/promises");
   const spec = JSON.parse(await read(resolve(ids[0]), "utf8"));
@@ -31,17 +31,38 @@ if (mode === "render-spec") {
   const serveUrl = await bundle({ entryPoint: join(root, "src", "index.ts"), onProgress: () => {} });
   const browser = [process.env.REMOTION_BROWSER, "/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell"].filter(Boolean).find((path) => existsSync(path)) ?? null;
   const comp = await selectComposition({ serveUrl, id: "MotionLesson", inputProps: { spec }, browserExecutable: browser, chromiumOptions: { gl: "swiftshader" } });
-  const dir = join(media, "drafts");
+  const specHash = contentHash(spec);
+  const dir = join(media, "drafts", spec.id);
   await mkdir(dir, { recursive: true });
-  const output = join(dir, `${spec.id}.mp4`);
-  await renderMedia({ composition: comp, serveUrl, codec: "h264", crf: 20, outputLocation: output, inputProps: { spec }, browserExecutable: browser,
-    chromiumOptions: { gl: "swiftshader" }, scale: Number(flags.scale ?? 1), concurrency: Number(flags.concurrency ?? 3), imageFormat: "jpeg", jpegQuality: 92 });
-  await writeFile(join(dir, `${spec.id}.vtt`), toVtt(spec));
-  await writeFile(join(dir, `${spec.id}.json`), JSON.stringify({ spec, specHash: contentHash(spec), renderedAt: new Date().toISOString(),
-    label: spec.provenance.model?.startsWith("fixture:") ? "synthetic fixture draft, not a model output, unreviewed" : "model draft, unreviewed" }, null, 2));
-  const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", output], { encoding: "utf8" }));
-  const video = probe.streams.find((stream) => stream.codec_type === "video");
-  console.log(`${spec.id}: ${video.width}x${video.height} ${video.codec_name} ${Number(probe.format.duration).toFixed(2)}s → ${output}`);
+  const staging = join(dir, specHash + "." + randomUUID());
+  const stagingVideo = staging + ".partial.mp4";
+  const stagingManifest = staging + ".partial.json";
+  try {
+    await renderMedia({ composition: comp, serveUrl, codec: "h264", crf: 20, outputLocation: stagingVideo, inputProps: { spec }, browserExecutable: browser,
+      chromiumOptions: { gl: "swiftshader" }, scale: Number(flags.scale ?? 1), concurrency: Number(flags.concurrency ?? 3),
+      pixelFormat: "yuv420p", imageFormat: "jpeg", jpegQuality: 92 });
+    const probe = JSON.parse(execFileSync(process.env.FFPROBE_PATH || "ffprobe",
+      ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", stagingVideo], { encoding: "utf8" }));
+    const video = probe.streams.find(stream => stream.codec_type === "video");
+    const durationSeconds = Number(probe.format.duration);
+    if (!video || video.codec_name !== "h264" || !Number.isFinite(durationSeconds) ||
+        Math.abs(durationSeconds - durationInFrames(spec) / spec.fps) > 0.25) throw new Error("The rendered video differs from the validated lesson timeline.");
+    const bytes = await readFile(stagingVideo);
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const output = join(dir, specHash + "." + sha256 + ".mp4");
+    const manifest = {
+      schema: "capable.motion-render/1", spec, specHash, codec: video.codec_name, width: video.width, height: video.height,
+      durationSeconds, sizeBytes: bytes.length, sha256, renderedAt: new Date().toISOString(),
+    };
+    await writeFile(stagingManifest, JSON.stringify(manifest, null, 2) + "\n");
+    await writeFile(join(dir, specHash + ".vtt"), toVtt(spec));
+    await writeFile(join(dir, specHash + ".txt"), transcript(spec) + "\n");
+    await rename(stagingVideo, output);
+    await rename(stagingManifest, join(dir, specHash + ".json"));
+    console.log(`${spec.id}: ${video.width}x${video.height} ${video.codec_name} ${durationSeconds.toFixed(2)}s → ${output}`);
+  } finally {
+    await Promise.all([rm(stagingVideo, { force: true }), rm(stagingManifest, { force: true })]);
+  }
   process.exit(0);
 }
 const lessons = (ids.length ? ids : LESSON_IDS).map((id) => {

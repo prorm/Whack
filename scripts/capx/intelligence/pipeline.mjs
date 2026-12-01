@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { aiReviewHash, promoteAiArtifacts, selectAiArtifacts } from './ai/review-promotion.mjs';
 import { buildCourse, validateCourse } from './curriculum.mjs';
 import { diffRoleVersions, redactKnownPatterns } from './compiler.mjs';
 import { roleDto, roleRow } from './roles.mjs';
@@ -269,11 +270,14 @@ export function createPipeline({ db, services, log }) {
     return result.rows.filter(row => assignments === null || assigned(assignments, row)).map(gateDto);
   }
 
-  async function decideGate({ principal, gateId, expectedVersion: wantedVersion, decision, comment }) {
+  async function decideGate({ principal, gateId, expectedVersion: wantedVersion, decision, comment, acceptedAi }) {
     localRole(principal, ['admin', 'mentor']);
     if (principal.role === 'admin') operationsScope(principal);
     const assignments = principal.role === 'mentor' ? await assignmentsFor(principal) : null;
     if (!['approved', 'changes_requested', 'rejected'].includes(decision)) fail(400, 'INVALID_DECISION', 'Choose an allowed gate decision.');
+    if (acceptedAi !== undefined && (decision !== 'approved' || !Array.isArray(acceptedAi))) {
+      fail(400, 'INVALID_AI_SELECTION', 'Record an approval to select AI proposals.');
+    }
     const safeComment = redactKnownPatterns(shortText(comment, 'Decision comment', 800)).sourceText;
     const catalog = decision === 'approved' ? await services.getAssessmentCatalog() : [];
     const response = await db.transaction(async tx => {
@@ -291,13 +295,29 @@ export function createPipeline({ db, services, log }) {
           fail(422, 'ASSESSMENT_REGISTRY_CHANGED', 'The linked assessment version requires independent core validation.');
         }
       }
-      const updated = (await tx.query('UPDATE capx_intel.gates SET status=$2,version=version+1 WHERE id=$1 RETURNING *', [gateId, decision])).rows[0];
+      let payload = row.review_payload;
+      let subjectHash = row.subject_hash;
+      if (acceptedAi?.length) {
+        const course = await loadCourseVersion(tx, row.role_id, row.role_version);
+        if (!course || course.status !== 'draft') fail(409, 'CURRICULUM_MISSING', 'Load the current draft before selecting a proposal.');
+        const selected = selectAiArtifacts(row.kind, payload, acceptedAi, course, catalog);
+        payload = { ...payload, acceptedAi: selected };
+        const checkpoints = row.kind === 'G3' ? await checkpointSpecs(tx, course) : [];
+        subjectHash = aiReviewHash(row.kind, payload, checkpoints);
+      }
+      const updated = (await tx.query('UPDATE capx_intel.gates SET status=$2,version=version+1,review_payload=$3::jsonb,subject_hash=$4 WHERE id=$1 RETURNING *',
+        [gateId, decision, json(payload), subjectHash])).rows[0];
       await tx.query('INSERT INTO capx_intel.gate_decisions (gate_id,gate_version,actor_id,decision,comment,subject_hash) VALUES ($1,$2,$3,$4,$5,$6)',
-        [row.id, updated.version, principal.userId, decision, safeComment, row.subject_hash]);
+        [row.id, updated.version, principal.userId, decision, safeComment, subjectHash]);
       return gateDto(updated);
     });
-    await audit(services, log, { principal, action: 'intel.gate.' + decision, subjectId: gateId, details: { version: response.version } });
+    await audit(services, log, { principal, action: 'intel.gate.' + decision, subjectId: gateId,
+      details: { version: response.version, ...(acceptedAi?.length ? { acceptedAi: response.reviewPayload.acceptedAi } : {}) } });
     return response;
+  }
+
+  async function checkpointSpecs(tx, course) {
+    return (await tx.query('SELECT spec FROM capx_intel.checkpoints WHERE course_id=$1 AND course_version=$2', [course.id, course.version])).rows.map(row => row.spec);
   }
 
   async function publish(tx, job, role, capabilities, assessments) {
@@ -307,12 +327,29 @@ export function createPipeline({ db, services, log }) {
     if (rows.length !== 5 || unapproved.length) {
       fail(422, 'GATES_REQUIRED', 'Approve all applicable gates before publishing. ' + unapproved.join(', '));
     }
-    const course = await loadCourseVersion(tx, role.id, role.version);
-    const checkpoints = (await tx.query('SELECT spec FROM capx_intel.checkpoints WHERE course_id=$1 AND course_version=$2', [course.id, course.version])).rows.map(row => row.spec);
-    const errors = validateCourse({ course, role: roleDto(role), capabilities, assessments, checkpoints });
+    const draft = await loadCourseVersion(tx, role.id, role.version);
+    if (!draft || draft.status !== 'draft') fail(409, 'CURRICULUM_MISSING', 'Load the current curriculum draft before publishing.');
+    const baselineCheckpoints = await checkpointSpecs(tx, draft);
+    const selected = rows.filter(row => row.review_payload.acceptedAi !== undefined);
+    let promotion = { course: draft, checkpoints: baselineCheckpoints, promotedCheckpoints: [] };
+    if (selected.length) {
+      const decisions = (await tx.query(
+        "SELECT d.gate_id,d.subject_hash FROM capx_intel.gate_decisions d JOIN capx_intel.gates g ON g.id=d.gate_id AND g.version=d.gate_version WHERE d.decision='approved' AND g.id=ANY($1::text[])",
+        [selected.map(row => row.id)],
+      )).rows;
+      promotion = promoteAiArtifacts({ course: draft, checkpoints: baselineCheckpoints, gates: selected, assessments,
+        decisionHashes: new Map(decisions.map(({ gate_id, subject_hash }) => [gate_id, subject_hash])) });
+    }
+    const { course, checkpoints, promotedCheckpoints } = promotion;
+    const errors = validateCourse({ course, role: roleDto(role, true), capabilities, assessments, checkpoints });
     const g5 = rows.find(row => row.kind === 'G5');
     if (errors.length || hash(approvedRefs(course, assessments)) !== hash(g5.review_payload.references)) {
       fail(422, 'CURRICULUM_REVIEW_STALE', 'Update the curriculum and review the current assessment references before publishing.');
+    }
+    for (const checkpoint of promotedCheckpoints) {
+      const result = await tx.query('UPDATE capx_intel.checkpoints SET spec=$4::jsonb WHERE course_id=$1 AND course_version=$2 AND unit_id=$3',
+        [course.id, course.version, checkpoint.unitId, json(checkpoint)]);
+      if (result.rowCount !== 1) fail(422, 'AI_PROMOTION_INVALID', 'A reviewed checkpoint no longer matches its unit.');
     }
     await tx.query("UPDATE capx_intel.course_versions SET status='stale' WHERE course_id=$1 AND status='published'", [course.id]);
     const eligible = (await tx.query(

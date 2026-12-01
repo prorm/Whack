@@ -17,6 +17,7 @@ import { registerCourses } from '../experience/courses.mjs'
 import { registerCommunity } from '../experience/community.mjs'
 import { registerOperations } from '../experience/operations.mjs'
 import { registerReviews } from '../experience/reviews.mjs'
+import { reviewedMotionSpec } from '../reviewed_motion_media.mjs'
 
 const absent = () => unavailable('MODULE_NOT_INSTALLED', 'The intelligence module is not installed in this build.')
 export const platformPath = (path) => path === '/health' || path === prefix || path.startsWith(prefix + '/')
@@ -115,6 +116,13 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
 
   return {
     db, config, intelligence, services, route, health, handle,
+    async reviewedMotion(request, locator) {
+      const current = await auth.session(request.headers)
+      if (!current) throw unauthorized()
+      requireRole(current.principal, ['learner', 'employer', 'mentor', 'admin'])
+      const course = await intelligenceFor().getPublishedCourse(locator.courseId, locator.version)
+      return reviewedMotionSpec(course, locator)
+    },
     async legacyDevice(request, pathname) {
       const current = await auth.session(request.headers)
       if (!current) throw unauthorized()

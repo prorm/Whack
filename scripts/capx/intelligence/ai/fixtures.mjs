@@ -62,10 +62,10 @@ export const SYNTHETIC = {
         feedback: 'Compare your answer with the unit notes. This is self-reviewed and never graded.' },
     ] }
   },
-  A9() {
+  A9(payload) {
     // A generated-style revision reel on capped backoff. Distinct from the authored reels: different simulator, scenes and figures.
     const json = (value) => JSON.stringify(value)
-    return {
+    const reel = {
       title: 'Backoff doubles, then stops', summary: 'Retries wait longer each time, up to a cap, so a struggling service can recover.',
       scenes: [
         { id: 'hook', component: 'title-card', durationSeconds: 3, description: 'Title card about capped backoff.', propsJson: json({ kicker: 'Revise · Backoff', title: 'Wait longer, then stop growing', subtitle: 'Retries need room to breathe.' }),
@@ -78,6 +78,17 @@ export const SYNTHETIC = {
           captions: [{ fromSeconds: 0.2, toSeconds: 4, text: 'Double, then cap.' }] },
       ],
     }
+    if (payload.kind !== 'explainer') return reel
+    const factors = [2, 3, 2.5, 2]
+    const scenes = reel.scenes.map((scene, index) => ({
+      ...scene, durationSeconds: scene.durationSeconds * factors[index],
+      captions: scene.captions.map(caption => ({
+        ...caption, fromSeconds: caption.fromSeconds * factors[index], toSeconds: caption.toSeconds * factors[index],
+      })),
+    }))
+    scenes[0].propsJson = json({ kicker: 'Explain · Backoff', title: 'Read a capped retry policy', subtitle: 'Trace where exponential growth stops.' })
+    scenes[2].propsJson = json({ ...JSON.parse(scenes[2].propsJson), thinkFrames: 180 })
+    return { title: 'Tracing a capped retry policy', summary: 'Build a retry schedule, identify the cap and check the last delay before deciding how fast to retry.', scenes }
   },
   A10(payload) {
     return { family: { title: `Synthetic draft: ${payload.capability.title} incident`, capabilityId: payload.capability.id,

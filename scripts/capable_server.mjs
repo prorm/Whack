@@ -14,6 +14,7 @@ import { loadVault, provable } from './codelab_exams.mjs'
 import { loadEnvironment, localDemoPageRedirect } from './capx/platform/config.mjs'
 import { createPlatform, legacyAuthError, platformDisabled, platformPath } from './capx/platform/index.mjs'
 import { createMotionMedia } from './capx/motion_media.mjs'
+import { createReviewedMotionMedia } from './capx/reviewed_motion_media.mjs'
 
 const root = resolve(import.meta.dirname, '../app/dist')
 loadEnvironment()
@@ -27,6 +28,7 @@ const metrics = args.includes('--metrics')
 const failMedia = args.includes('--fail-media')
 const platform = await createPlatform({ host, port })
 const motionMedia = createMotionMedia()
+const reviewedMotion = createReviewedMotionMedia({ lookup: (request, locator) => platform?.reviewedMotion(request, locator) })
 if (data !== ':memory:') await mkdir(dirname(data), { recursive: true })
 const db = new DatabaseSync(data)
 db.exec(`
@@ -123,14 +125,21 @@ const contentTypes = {
 const compressedFiles = new Map()
 async function motion(request, response, pathname) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return json(response, 405, { error: 'Method unavailable.' })
-  const result = await motionMedia.resolve(pathname)
+  const reviewed = reviewedMotion.matches(pathname)
+  let result
+  try {
+    result = reviewed ? await reviewedMotion.resolve(request, pathname) : await motionMedia.resolve(pathname)
+  } catch (error) {
+    if (reviewed) return legacyAuthError(response, error)
+    throw error
+  }
   if (result.json) {
     response.setHeader('Cache-Control', 'no-cache')
     return json(response, result.status, result.json)
   }
   if (result.text !== undefined) {
     const body = Buffer.from(result.text)
-    response.writeHead(200, { 'Content-Type': result.type, 'Content-Length': body.length, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
+    response.writeHead(200, { 'Content-Type': result.type, 'Content-Length': body.length, 'Cache-Control': reviewed ? 'private, no-store' : 'no-cache', 'X-Content-Type-Options': 'nosniff' })
     return response.end(request.method === 'HEAD' ? undefined : body)
   }
   return file(request, response, pathname, result.file)
@@ -144,8 +153,8 @@ async function file(request, response, pathname, resolved) {
   if (!info?.isFile()) return json(response, 404, { error: 'File not found.' })
   const headers = {
     'Content-Type': contentTypes[extname(path)] ?? 'application/octet-stream',
-    'Cache-Control': /^\/assets\//.test(pathname) ? 'public, max-age=31536000, immutable'
-      : /^\/media\//.test(pathname) ? 'public, max-age=14400' : 'no-cache',
+    'Cache-Control': resolved?.cacheControl ?? (/^\/assets\//.test(pathname) ? 'public, max-age=31536000, immutable'
+      : /^\/media\//.test(pathname) ? 'public, max-age=14400' : 'no-cache'),
     'Accept-Ranges': 'bytes',
   }
   if (/^\/assets\/codelab\.worker-[\w-]+\.js$/.test(pathname)) {
@@ -219,7 +228,7 @@ createServer(async (request, response) => {
       const [status, payload] = quick.public(shared[1])
       return json(response, status, payload)
     }
-    if (motionMedia.matches(pathname)) return await motion(request, response, pathname)
+    if (motionMedia.matches(pathname) || reviewedMotion.matches(pathname)) return await motion(request, response, pathname)
     if (pathname.startsWith('/api/')) await api(request, response, pathname)
     else await file(request, response, pathname === '/verify' ? '/' : pathname)
   } catch (error) {

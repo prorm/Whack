@@ -93,13 +93,14 @@ const A2 = {
           if (!covered || !unit.capabilityIds.some((id) => covered.has(id))) errors.push(`${where}.objectives[${o}].evidence names no approved assessment for this unit.`)
         }
       }
+      if (new Set(proposal.misconceptions.map(item => item.id)).size !== proposal.misconceptions.length) errors.push(`${where}.misconceptions repeats an ID.`)
       for (const [m, misconception] of proposal.misconceptions.entries()) {
         if (!MISCONCEPTION.test(misconception.id)) errors.push(`${where}.misconceptions[${m}].id must look like mc.short-name.`)
         errors.push(...textIssues(misconception.text, `${where}.misconceptions[${m}].text`))
       }
       errors.push(...textIssues(proposal.applicationTask, `${where}.applicationTask`))
     }
-    errors.push(...textIssues(output.capstone.brief, 'capstone.brief'), ...textIssues(output.rationale, 'rationale'))
+    errors.push(...textIssues(output.capstone.title, 'capstone.title'), ...textIssues(output.capstone.brief, 'capstone.brief'), ...textIssues(output.rationale, 'rationale'))
     const missing = [...units.keys()].filter((id) => !seen.has(id))
     return { ok: errors.length === 0, errors, coverage: { proposedUnits: seen.size, courseUnits: units.size, missingUnitIds: missing } }
   },
@@ -150,6 +151,7 @@ const A8 = {
   validate(output, { unit, misconceptions }) {
     const allowed = new Set(misconceptions.map((item) => item.id))
     const errors = []
+    if (!output.items.some(item => item.kind !== 'self_explanation') || output.items.length > 5) errors.push('A checkpoint needs a graded practice item and at most five items.')
     output.items.forEach((item, index) => {
       const where = `items[${index}]`
       if (item.unitId !== unit.id) errors.push(`${where}.unitId must be ${unit.id}.`)
@@ -160,6 +162,7 @@ const A8 = {
         errors.push(`${where} needs two to four distinct choices and one valid answerIndex.`)
       }
       errors.push(...textIssues(item.prompt, `${where}.prompt`), ...textIssues(item.feedback, `${where}.feedback`))
+      item.choices.forEach((choice, choiceIndex) => errors.push(...textIssues(choice, `${where}.choices[${choiceIndex}]`)))
     })
     return { ok: errors.length === 0, errors, gradingUse: 'practice_only' }
   },

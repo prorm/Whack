@@ -82,9 +82,9 @@ export function registerMentor({ route, db, audit, getIssuer, intelligenceFor })
   })
   route('POST', '/mentor/gates/:id/decision', async ({ principal, params, body }) => {
     requireRole(principal, ['mentor'])
-    const { expectedVersion, decision, comment } = body
+    const { expectedVersion, decision, comment, acceptedAi } = body
     if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1 || !['approved', 'changes_requested', 'rejected'].includes(decision)
       || (comment !== undefined && (typeof comment !== 'string' || comment.length > 1200))) throw invalid('Provide a valid gate decision and version.')
-    return { data: await intelligenceFor().decideGate({ principal, gateId: params.id, expectedVersion, decision, comment }) }
+    return { data: await intelligenceFor().decideGate({ principal, gateId: params.id, expectedVersion, decision, comment, acceptedAi }) }
   })
 }

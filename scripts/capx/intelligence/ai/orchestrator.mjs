@@ -8,6 +8,7 @@ import { validateCourse } from '../curriculum.mjs'
 import { roleDto, roleRow } from '../roles.mjs'
 import { audit, fail, hash, json, operationsScope } from '../support.mjs'
 import { PROMPTS } from './prompts.mjs'
+import { applyOutline } from './review-promotion.mjs'
 
 export const AI_STAGE_ORDER = ['A2', 'A3', 'A8', 'A9', 'A10']
 const MAX_ATTEMPTS = 3
@@ -19,6 +20,7 @@ const SIMULATOR_FOR = {
   'regression-testing': { refund: { id: 'payments.refund-invariant/1', params: {} } },
   reconciliation: { refund: { id: 'payments.refund-invariant/1', params: {} } },
 }
+const REVISION_TOPIC = { retries: 'quick.backoff', 'payments-idempotency': 'quick.idempotency' }
 const unitsOf = (course) => course.modules.flatMap((module) => module.units)
 
 export function createAiOrchestrator({ db, services, client, log, loadCourseVersion }) {
@@ -57,17 +59,29 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
       case 'A2': return [{ role, course, assessments }]
       case 'A3': {
         const checkpoints = (await db.query('SELECT spec FROM capx_intel.checkpoints WHERE course_id=$1 AND course_version=$2', [course.id, course.version])).rows.map((row) => row.spec)
-        return [{ course, deterministicFindings: validateCourse({ course, role, capabilities, assessments, checkpoints }).slice(0, 20) }]
+        const candidate = structuredClone(course)
+        if (earlier.A2) applyOutline(candidate, earlier.A2)
+        return [{ course: candidate, deterministicFindings: validateCourse({ course: candidate, role, capabilities, assessments, checkpoints }).slice(0, 20) }]
       }
       case 'A8': return units.filter((unit) => unit.validation === 'validated').slice(0, 3).map((unit) => ({ unit, misconceptions: misconceptionsFor(unit) }))
       case 'A9': {
-        const unit = units.find((item) => SIMULATOR_FOR[item.capabilityIds[0]] && item.capabilityIds[0] === 'retries') ?? units.find((item) => SIMULATOR_FOR[item.capabilityIds[0]])
-        if (!unit) return { unavailable: 'No objective in this course has a deterministic simulator, so a motion draft could not carry verified values.' }
-        const misconception = misconceptionsFor(unit)[0]
-        return [{ objective: unit.objectives[0], misconception: misconception.text, kind: 'revision-reel', simulators: SIMULATOR_FOR[unit.capabilityIds[0]],
-          binding: { courseId: course.id, unitId: unit.id, objectiveId: unit.objectiveIds?.[0] ?? `${unit.id}-objective-1`, capabilityIds: unit.capabilityIds.slice(0, 1) },
-          misconceptionIds: [/^mc\.[a-z0-9-]{2,50}$/.test(misconception.id) ? misconception.id : `mc.${unit.capabilityIds[0]}`], reviewTopic: unit.capabilityIds[0] === 'retries' ? 'quick.backoff' : null,
-          audience: { level: 'working', prerequisites: unit.prerequisiteIds?.length ? [unit.prerequisiteIds[0].split('-unit-').pop()] : [] } }]
+        const simulated = units.filter(unit => SIMULATOR_FOR[unit.capabilityIds[0]])
+        const focused = simulated.find(unit => unit.capabilityIds[0] === 'retries') ?? simulated.find(unit => REVISION_TOPIC[unit.capabilityIds[0]])
+        const explainer = focused ?? simulated[0]
+        if (!explainer) return { unavailable: 'No objective in this course has a deterministic simulator, so a motion draft could not carry verified values.' }
+        const context = (unit, kind) => {
+          const id = unit.capabilityIds[0]
+          const misconception = misconceptionsFor(unit)[0]
+          const proposedObjective = earlier.A2?.units?.find(item => item.unitId === unit.id)?.objectives[0]?.text
+          return {
+            objective: proposedObjective ?? unit.objectives[0], misconception: misconception.text, kind, simulators: SIMULATOR_FOR[id],
+            binding: { courseId: course.id, unitId: unit.id, objectiveId: unit.objectiveIds[0], capabilityIds: [id] },
+            misconceptionIds: [/^mc\.[a-z0-9-]{2,50}$/.test(misconception.id) ? misconception.id : 'mc.' + id],
+            reviewTopic: kind === 'revision-reel' ? REVISION_TOPIC[id] : null,
+            audience: { level: 'working', prerequisites: unit.prerequisiteIds.slice(0, 4).map(key => key.split('-unit-').pop()) },
+          }
+        }
+        return [...(focused ? [context(focused, 'revision-reel')] : []), context(explainer, 'explainer')]
       }
       case 'A10': {
         const pending = role.requirements.map((requirement) => requirement.capabilityId).filter(Boolean)
@@ -92,7 +106,9 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
       const byUnit = new Map(rows.map(({ unit_id, spec }) => [unit_id, spec]))
       subject = hash({ payload, checkpoints: unitsOf(course).map((unit) => byUnit.get(unit.id)) })
     }
-    await tx.query('UPDATE capx_intel.gates SET review_payload=$2::jsonb,subject_hash=$3,version=version+1 WHERE id=$1', [gate.id, json(payload), subject])
+    const generatedMotion = kind === 'G4' && value.items.some(item => item.status === 'succeeded' && item.spec)
+    await tx.query('UPDATE capx_intel.gates SET review_payload=$2::jsonb,subject_hash=$3,applicable=applicable OR $4,summary=$5,version=version+1 WHERE id=$1',
+      [gate.id, json(payload), subject, generatedMotion, generatedMotion ? 'Review the interactive motion drafts before selecting them for publication.' : gate.summary])
   }
 
   async function runStage(job, stage, role, course, earlier, signal) {
@@ -100,6 +116,12 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
     if (claimed.skip) return { stage, skipped: claimed.skip }
     let results
     let detail = null
+    const describeFailure = error => {
+      const message = (error.code ? error.code + ': ' : '') + String(error.message).slice(0, 240)
+      detail ??= message
+      log?.warn?.('AI stage failed', { jobId: job.id, stage, code: error.code ?? 'ERROR' })
+      return message
+    }
     try {
       const contexts = await contextFor(stage, role, course, earlier)
       if (!Array.isArray(contexts)) results = [{ mode: 'unavailable', status: 'unavailable', reason: contexts.unavailable }]
@@ -107,20 +129,36 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
         results = []
         for (const context of contexts) {
           const enriched = stage === 'A9' ? { ...context, model: client.configuration().stages.A9.mode === 'fixture' ? 'fixture:synthetic' : client.configuration().stages.A9.model, promptVersion: `${PROMPTS.A9.id}:${PROMPTS.A9.version}` } : context
-          results.push(await client.invoke({ stage, context: enriched, courseId: course.id, jobId: job.id, signal }))
+          try {
+            results.push(await client.invoke({ stage, context: enriched, courseId: course.id, jobId: job.id, signal }))
+          } catch (error) {
+            results.push({ mode: 'unavailable', status: 'failed', reason: describeFailure(error) })
+            if (signal?.aborted || ['BUDGET_EXCEEDED', 'PROVIDER_HALTED', 'PROVIDER_UNAVAILABLE', 'VERTEX_IDENTITY'].includes(error.code)) break
+          }
         }
       }
     } catch (error) {
-      detail = (error.code ? `${error.code}: ` : '') + String(error.message).slice(0, 240)
+      describeFailure(error)
       results = null
-      log?.warn?.('AI stage failed', { jobId: job.id, stage, code: error.code ?? 'ERROR' })
     }
-    const status = !results ? 'failed' : results.every((item) => item.status === 'unavailable') ? 'unavailable'
-      : results.some((item) => item.status === 'succeeded') ? 'succeeded' : 'rejected'
+    const status = !results ? 'failed' : results.some(item => item.status === 'succeeded') ? 'succeeded'
+      : results.some(item => item.status === 'failed') ? 'failed'
+      : results.every(item => item.status === 'unavailable') ? 'unavailable' : 'rejected'
     const mode = results?.find((item) => item.status === 'succeeded')?.mode ?? results?.[0]?.mode ?? null
-    const output = !results ? null : stage === 'A9'
-      ? results.map((item) => ({ status: item.status, mode: item.mode, spec: item.semantic?.spec ?? null, errors: item.errors ?? [], reason: item.reason ?? null }))
-      : results.map((item) => ({ status: item.status, mode: item.mode, output: item.output, semantic: item.semantic ? { ...item.semantic, spec: undefined } : null, errors: item.errors ?? [], reason: item.reason ?? null }))
+    const ids = (results ?? []).map(item => item.invocationId).filter(Boolean)
+    const recorded = ids.length ? (await db.query('SELECT id,model,prompt_version,latency_ms,reservations FROM capx_intel.ai_invocations WHERE id=ANY($1::text[])', [ids])).rows : []
+    const metadata = new Map(recorded.map(row => [row.id, row]))
+    const output = results?.map(item => {
+      const invocation = metadata.get(item.invocationId)
+      return {
+        status: item.status, mode: item.mode, model: invocation?.model ?? item.model ?? null,
+        promptVersion: invocation?.prompt_version ?? item.promptVersion ?? null,
+        latencyMs: invocation?.latency_ms ?? null,
+        reservedMicrodollars: (invocation?.reservations ?? []).reduce((total, reservation) => total + (reservation.microdollars ?? 0), 0),
+        ...(stage === 'A9' ? { spec: item.semantic?.spec ?? null } : { output: item.output, semantic: item.semantic ? { ...item.semantic, spec: undefined } : null }),
+        errors: item.errors ?? [], reason: item.reason ?? null,
+      }
+    }) ?? null
     return db.transaction(async (tx) => {
       const current = (await tx.query('SELECT lease_token FROM capx_intel.stage_runs WHERE job_id=$1 AND stage=$2 FOR UPDATE', [job.id, stage])).rows[0]
       const latestRole = await roleRow(tx, job.role_id, { lock: true })
