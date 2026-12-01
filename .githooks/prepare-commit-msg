@@ -1,0 +1,2 @@
+#!/bin/sh
+node scripts/brownie/commit.mjs prepare-commit-msg "$@" || printf '%s\n' 'Brownie: keeping the Git commit message.' >&2 # Advisory

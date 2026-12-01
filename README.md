@@ -70,3 +70,55 @@ npm run check --prefix app         # run all test suites, lint, then build the p
 - Capabilities without a validated lab are marked *awaiting validation* and can never be awarded.
 - Hazardous skills only lead to a supervised, in-person practical. The electrical labs are simulations.
 - A signature proves the record is authentic, not who produced it.
+
+<!-- brownie:readme:start -->
+## Project profile
+
+Turn what employers actually need into practice you can't fake, and that practice into proof anyone can verify. [Product context](PRODUCT.md)
+
+### Problem addressed
+
+The problem is a signal collapse. [Problem statement](docs/SRS.md)
+
+### Categories
+
+- **Education and workforce development.** Employer requirements connect curriculum, practice, and skill evidence.
+- **Web application.** React dashboards connect learner, employer, mentor, and administrator workflows.
+- **AI/ML.** AI-assisted curriculum and resource proposals go through human review. Approved assessments are graded by code.
+- **Fintech practice.** The fictional Paylane simulation covers idempotency, retries, and refunds.
+- **Developer tools and observability practice.** The Beacon practice pilot uses observability exercises and reviewed learning media.
+
+### Technology
+
+React · TypeScript · Vite · Node.js · PostgreSQL · Remotion · Three.js · FSRS · Anthropic SDK · Docker Compose
+
+### Implemented entry points
+
+- The Work Compiler maps employer profiles into a capability graph and flags unvalidated requirements. [Source](scripts/capx/intelligence/compiler.mjs)
+- Employers, mentors, and administrators review and publish versioned, role-based courses. [Source](scripts/capx/intelligence/pipeline.mjs)
+- Career GPS connects learners to published role requirements, practice, and evidence gaps. [Source](app/src/capx/experience/Learner.tsx)
+- The Paylane workplace simulation teaches payment safeguards through a regression test and a practice report. [Source](scripts/capx/experience/workplace.mjs)
+- The Proof Passport projects capability evidence and manages consent and revocable receipt shares. [Source](scripts/capx/platform/evidence.mjs)
+- The Beacon pilot provides observability practice. Its practice results are separate from approved unseen professional assessments. [Source](scripts/capx/experience/beacon-practice.mjs)
+- Topic Clips associates reviewed tutorial intervals with learning objectives. [Source](scripts/capx/intelligence/topic-clips.mjs)
+- Authored motion lessons turn deterministic payment simulations into explainers and revision reels. [Source](app/src/capx/motion/lessons.ts)
+
+See the [Astra V2 pilot report](reports/astra-v2/FINAL_REPORT.md) for verified demo scope and limitations.
+
+## Brownie Challenge 1 developer tooling
+
+To opt in, run these commands from the root of this clone:
+
+```sh
+git config --local core.hooksPath .githooks
+git commit
+```
+
+Review or edit the suggested subject in your Git editor, then save it to approve. For a mixed change, choose or write a subject above the alternatives. Git retains an explicitly supplied commit message.
+
+The hook uses `whack` for features, `unbreak` for fixes, `polish` for presentation, `brainwave` for new algorithms, `experiment` for exploratory work, `blueprint` for architecture, `scribble` for docs, `tune` for performance or tooling, and `checkpoint` for progress snapshots.
+
+Preview a refreshed README with `node scripts/brownie/readme.mjs --output README.preview.md`. To apply the generated section locally, run `node scripts/brownie/readme.mjs --write`. Run `node --test tests/brownie/challenge1.test.mjs` to verify the tooling.
+
+On relevant branch pushes, CI uploads the generated README and diff. A changed section can open a reviewable PR on a branch enabled for publishing in the workflow, when repository policy permits Actions to create PRs. The review branch is specific to the source commit. Other branches and blocked publication use the artifact.
+<!-- brownie:readme:end -->

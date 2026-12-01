@@ -1,0 +1,2 @@
+#!/bin/sh
+node scripts/brownie/commit.mjs pre-commit || printf '%s\n' 'Brownie: commit suggestion unavailable.' >&2 # Advisory
