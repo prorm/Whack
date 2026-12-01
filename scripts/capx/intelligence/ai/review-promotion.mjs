@@ -82,7 +82,7 @@ function sourceFor(stage, group, item, artifactHash) {
   const publicHash = stage === 'A8' ? hash({ stage, mode: item.mode, model: item.model, promptVersion: item.promptVersion,
     items: item.output.items.map(({ unitId, kind, prompt, choices, misconceptionId }) => ({ unitId, kind, prompt, choices, misconceptionId })) }) : artifactHash
   return {
-    stage, mode: item.mode, generatedAt: group.generatedAt, artifactHash: publicHash, approval: 'human_approved',
+    stage, mode: item.mode, generatedAt: item.generatedAt ?? group.generatedAt, artifactHash: publicHash, approval: 'human_approved',
     ...(typeof item.model === 'string' ? { model: item.model } : {}),
     ...(typeof item.promptVersion === 'string' ? { promptVersion: item.promptVersion } : {}),
     ...(Number.isSafeInteger(item.latencyMs) ? { latencyMs: item.latencyMs } : {}),

@@ -12,6 +12,7 @@ import { applyOutline } from './review-promotion.mjs'
 
 export const AI_STAGE_ORDER = ['A2', 'A3', 'A8', 'A9', 'A10']
 const MAX_ATTEMPTS = 3
+const MAX_PARTIAL_MOTION_RETRIES = 1
 const LEASE_SECONDS = 180
 const GATE_FOR = { A2: 'G2', A3: 'G2', A8: 'G3', A9: 'G4', A10: 'G5' }
 const SIMULATOR_FOR = {
@@ -22,6 +23,15 @@ const SIMULATOR_FOR = {
 }
 const REVISION_TOPIC = { retries: 'quick.backoff', 'payments-idempotency': 'quick.idempotency' }
 const unitsOf = (course) => course.modules.flatMap((module) => module.units)
+const successfulMotion = item => item?.status === 'succeeded' && Boolean(item.spec?.kind)
+
+function combineMotionOutput(kinds, previous, generated) {
+  const byKind = new Map(previous.map((item, index) => [item.spec?.kind ?? item.motionKind ?? kinds[index], item]))
+  for (const item of generated ?? []) {
+    if (item.motionKind && !successfulMotion(byKind.get(item.motionKind))) byKind.set(item.motionKind, item)
+  }
+  return kinds.map(kind => byKind.get(kind)).filter(Boolean)
+}
 
 export function createAiOrchestrator({ db, services, client, log, loadCourseVersion }) {
   async function loadJob(jobId) {
@@ -34,17 +44,37 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
     return (await db.query('SELECT job_id AS "jobId",stage,role_version AS "roleVersion",status,mode,attempts,invocation_id AS "invocationId",output,detail,version,updated_at AS "updatedAt" FROM capx_intel.stage_runs WHERE job_id=$1 ORDER BY stage', [jobId])).rows
   }
 
-  async function claim(job, stage) {
+  async function claim(job, stage, kinds, targetedA9) {
     return db.transaction(async (tx) => {
       await tx.query(`INSERT INTO capx_intel.stage_runs (job_id,stage,role_version,status) VALUES ($1,$2,$3,'pending') ON CONFLICT (job_id,stage) DO NOTHING`, [job.id, stage, job.role_version])
       const row = (await tx.query('SELECT * FROM capx_intel.stage_runs WHERE job_id=$1 AND stage=$2 FOR UPDATE', [job.id, stage])).rows[0]
-      if (row.status === 'succeeded' && row.role_version === job.role_version) return { skip: 'already succeeded' }
+      const previous = stage === 'A9' && row.role_version === job.role_version && Array.isArray(row.output) ? row.output : []
+      const complete = new Set(previous.filter(successfulMotion).map(item => item.spec.kind))
+      const remaining = kinds.filter(kind => !complete.has(kind))
+      const partialRetry = targetedA9 && complete.size > 0 && remaining.length > 0
+      const priorPartialAttempts = previous.reduce((count, item) => Math.max(count, item.partialRetryAttempts ?? 0), 0)
+      if (row.status === 'succeeded' && row.role_version === job.role_version && (!targetedA9 || !remaining.length)) return { skip: 'already succeeded' }
       if (row.status === 'running' && row.lease_until > new Date()) return { skip: 'another worker holds the lease' }
-      if (row.status === 'failed' && row.attempts >= MAX_ATTEMPTS) return { skip: 'retry limit reached; reset the stage to try again' }
+      if (partialRetry ? priorPartialAttempts >= MAX_PARTIAL_MOTION_RETRIES :
+        (stage === 'A9' || row.status === 'failed') && row.attempts >= MAX_ATTEMPTS) {
+        if (partialRetry && row.status === 'running') {
+          await tx.query("UPDATE capx_intel.stage_runs SET status='succeeded',lease_token=NULL,lease_until=NULL,version=version+1,updated_at=now() WHERE job_id=$1 AND stage=$2", [job.id, stage])
+        }
+        return { skip: partialRetry ? 'targeted retry limit reached' : 'retry limit reached' }
+      }
+      if (stage === 'A9') {
+        const gate = (await tx.query("SELECT status FROM capx_intel.gates WHERE role_id=$1 AND role_version=$2 AND kind='G4' FOR UPDATE", [job.role_id, job.role_version])).rows[0]
+        if (!gate || !['pending', 'changes_requested'].includes(gate.status)) return { skip: 'G4 is closed for review' }
+      }
       const token = randomUUID()
-      await tx.query(`UPDATE capx_intel.stage_runs SET status='running',role_version=$3,lease_token=$4,lease_until=now()+make_interval(secs=>$5),attempts=attempts+1,version=version+1,updated_at=now()
-        WHERE job_id=$1 AND stage=$2`, [job.id, stage, job.role_version, token, LEASE_SECONDS])
-      return { token }
+      const partialRetryAttempts = partialRetry ? priorPartialAttempts + 1 : undefined
+      const partialOutput = partialRetry ? combineMotionOutput(kinds, previous, remaining.map(kind => {
+        const prior = previous.find((item, index) => (item.motionKind ?? kinds[index]) === kind)
+        return { ...prior, status: prior?.status ?? 'pending', motionKind: kind, partialRetryAttempts }
+      })) : null
+      await tx.query(`UPDATE capx_intel.stage_runs SET status='running',role_version=$3,lease_token=$4,lease_until=now()+make_interval(secs=>$5),attempts=attempts+1,version=version+1,updated_at=now(),output=COALESCE($6::jsonb,output)
+        WHERE job_id=$1 AND stage=$2`, [job.id, stage, job.role_version, token, LEASE_SECONDS, partialOutput === null ? null : json(partialOutput)])
+      return { token, previous: partialOutput ?? previous, complete, partialRetryAttempts }
     })
   }
 
@@ -98,7 +128,9 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
     const kind = GATE_FOR[stage]
     const gate = (await tx.query("SELECT * FROM capx_intel.gates WHERE role_id=$1 AND role_version=$2 AND kind=$3 FOR UPDATE", [job.role_id, job.role_version, kind])).rows[0]
     if (!gate || !['pending', 'changes_requested'].includes(gate.status)) return
-    const payload = { ...gate.review_payload, aiProposals: { ...(gate.review_payload.aiProposals ?? {}), [stage]: value } }
+    const previous = gate.review_payload.aiProposals?.[stage]
+    const proposal = stage === 'A9' && previous ? { ...value, generatedAt: previous.generatedAt } : value
+    const payload = { ...gate.review_payload, aiProposals: { ...(gate.review_payload.aiProposals ?? {}), [stage]: proposal } }
     let subject = hash(payload)
     if (kind === 'G3') {
       const course = await loadCourseVersion(tx, job.role_id, job.role_version)
@@ -111,8 +143,10 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
       [gate.id, json(payload), subject, generatedMotion, generatedMotion ? 'Review the interactive motion drafts before selecting them for publication.' : gate.summary])
   }
 
-  async function runStage(job, stage, role, course, earlier, signal) {
-    const claimed = await claim(job, stage)
+  async function runStage(job, stage, role, course, earlier, signal, targetedA9) {
+    const motionContexts = stage === 'A9' ? await contextFor(stage, role, course, earlier) : null
+    const kinds = Array.isArray(motionContexts) ? motionContexts.map(context => context.kind) : []
+    const claimed = await claim(job, stage, kinds, targetedA9)
     if (claimed.skip) return { stage, skipped: claimed.skip }
     let results
     let detail = null
@@ -123,16 +157,18 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
       return message
     }
     try {
-      const contexts = await contextFor(stage, role, course, earlier)
+      const contexts = motionContexts ?? await contextFor(stage, role, course, earlier)
       if (!Array.isArray(contexts)) results = [{ mode: 'unavailable', status: 'unavailable', reason: contexts.unavailable }]
       else {
         results = []
         for (const context of contexts) {
+          const motionKind = stage === 'A9' ? context.kind : undefined
+          if (motionKind && claimed.complete.has(motionKind)) continue
           const enriched = stage === 'A9' ? { ...context, model: client.configuration().stages.A9.mode === 'fixture' ? 'fixture:synthetic' : client.configuration().stages.A9.model, promptVersion: `${PROMPTS.A9.id}:${PROMPTS.A9.version}` } : context
           try {
-            results.push(await client.invoke({ stage, context: enriched, courseId: course.id, jobId: job.id, signal }))
+            results.push({ ...await client.invoke({ stage, context: enriched, courseId: course.id, jobId: job.id, signal }), motionKind })
           } catch (error) {
-            results.push({ mode: 'unavailable', status: 'failed', reason: describeFailure(error) })
+            results.push({ mode: 'unavailable', status: 'failed', reason: describeFailure(error), motionKind })
             if (signal?.aborted || ['BUDGET_EXCEEDED', 'PROVIDER_HALTED', 'PROVIDER_UNAVAILABLE', 'VERTEX_IDENTITY'].includes(error.code)) break
           }
         }
@@ -141,34 +177,38 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
       describeFailure(error)
       results = null
     }
-    const status = !results ? 'failed' : results.some(item => item.status === 'succeeded') ? 'succeeded'
-      : results.some(item => item.status === 'failed') ? 'failed'
-      : results.every(item => item.status === 'unavailable') ? 'unavailable' : 'rejected'
-    const mode = results?.find((item) => item.status === 'succeeded')?.mode ?? results?.[0]?.mode ?? null
     const ids = (results ?? []).map(item => item.invocationId).filter(Boolean)
-    const recorded = ids.length ? (await db.query('SELECT id,model,prompt_version,latency_ms,reservations FROM capx_intel.ai_invocations WHERE id=ANY($1::text[])', [ids])).rows : []
+    const recorded = ids.length ? (await db.query('SELECT id,model,prompt_version,latency_ms,reservations,created_at FROM capx_intel.ai_invocations WHERE id=ANY($1::text[])', [ids])).rows : []
     const metadata = new Map(recorded.map(row => [row.id, row]))
-    const output = results?.map(item => {
+    const generated = results?.map(item => {
       const invocation = metadata.get(item.invocationId)
       return {
         status: item.status, mode: item.mode, model: invocation?.model ?? item.model ?? null,
         promptVersion: invocation?.prompt_version ?? item.promptVersion ?? null,
         latencyMs: invocation?.latency_ms ?? null,
         reservedMicrodollars: (invocation?.reservations ?? []).reduce((total, reservation) => total + (reservation.microdollars ?? 0), 0),
-        ...(stage === 'A9' ? { spec: item.semantic?.spec ?? null } : { output: item.output, semantic: item.semantic ? { ...item.semantic, spec: undefined } : null }),
+        ...(stage === 'A9' ? { motionKind: item.motionKind, partialRetryAttempts: claimed.partialRetryAttempts, spec: item.semantic?.spec ?? null,
+          generatedAt: invocation?.created_at?.toISOString() ?? new Date().toISOString() } : { output: item.output, semantic: item.semantic ? { ...item.semantic, spec: undefined } : null }),
         errors: item.errors ?? [], reason: item.reason ?? null,
       }
     }) ?? null
+    const output = kinds.length ? combineMotionOutput(kinds, claimed.previous, generated) : generated
+    const successful = output?.find(item => item.status === 'succeeded')
+    const status = successful ? 'succeeded' : !results || output?.some(item => item.status === 'failed') ? 'failed'
+      : output?.every(item => item.status === 'unavailable') ? 'unavailable' : 'rejected'
+    const mode = successful?.mode ?? output?.[0]?.mode ?? null
     return db.transaction(async (tx) => {
       const current = (await tx.query('SELECT lease_token FROM capx_intel.stage_runs WHERE job_id=$1 AND stage=$2 FOR UPDATE', [job.id, stage])).rows[0]
       const latestRole = await roleRow(tx, job.role_id, { lock: true })
       const latestJob = (await tx.query('SELECT status FROM capx_intel.jobs WHERE id=$1', [job.id])).rows[0]
       if (current?.lease_token !== claimed.token) return { stage, skipped: 'lease lost' }
       const stale = !latestRole || latestRole.version !== job.role_version || latestJob?.status !== 'review'
-      await tx.query(`UPDATE capx_intel.stage_runs SET status=$3,mode=$4,output=$5::jsonb,invocation_id=$6,detail=$7,lease_token=NULL,lease_until=NULL,version=version+1,updated_at=now()
+      await tx.query(`UPDATE capx_intel.stage_runs SET status=$3,mode=$4,output=$5::jsonb,invocation_id=COALESCE($6,invocation_id),detail=$7,lease_token=NULL,lease_until=NULL,version=version+1,updated_at=now()
         WHERE job_id=$1 AND stage=$2`, [job.id, stage, stale ? 'stale' : status, mode, json(output), results?.find((item) => item.invocationId)?.invocationId ?? null,
         stale ? 'The role or pipeline changed while this stage ran; the result was not attached.' : detail ?? results?.find((item) => item.reason)?.reason ?? null])
-      if (!stale && status === 'succeeded') await attachToGate(tx, job, stage, { mode, generatedAt: new Date().toISOString(), items: output })
+      if (!stale && status === 'succeeded' && generated?.some(item => item.status === 'succeeded')) {
+        await attachToGate(tx, job, stage, { mode, generatedAt: new Date().toISOString(), items: output })
+      }
       await tx.query("INSERT INTO capx_intel.runs (id,job_id,actor,stage,status,prompt_version,input_hash,output_ref,duration_ms,detail) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,0,$9)",
         [randomUUID(), job.id, stage, 'ai:' + stage, stale ? 'stale' : status, mode ?? 'none', hash([job.id, stage, job.role_version]), results?.find((item) => item.invocationId)?.invocationId ?? null, detail])
       return { stage, status: stale ? 'stale' : status, mode, output }
@@ -182,16 +222,18 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
     if (flag?.enabled === false) fail(409, 'AI_STAGES_DISABLED', 'AI stages are switched off in settings.')
     const job = await loadJob(jobId)
     if (job.status !== 'review') fail(409, 'PIPELINE_NOT_IN_REVIEW', 'AI stages run on a drafted curriculum before its gates are decided.')
-    const decided = (await db.query("SELECT kind FROM capx_intel.gates WHERE role_id=$1 AND role_version=$2 AND kind<>'G1' AND applicable AND status NOT IN ('pending','changes_requested')", [job.role_id, job.role_version])).rows
+    const targetedA9 = stages.length === 1 && stages[0] === 'A9'
+    const decided = (await db.query("SELECT kind FROM capx_intel.gates WHERE role_id=$1 AND role_version=$2 AND kind<>'G1' AND applicable AND status NOT IN ('pending','changes_requested') AND (NOT $3::boolean OR kind='G4')", [job.role_id, job.role_version, targetedA9])).rows
     if (decided.length) fail(409, 'GATES_DECIDED', 'A reviewer has already decided ' + decided.map((row) => row.kind).join(', ') + '; AI proposals can no longer change what was reviewed.')
     const roleRecord = await roleRow(db, job.role_id)
+    if (roleRecord?.version !== job.role_version) fail(409, 'PIPELINE_STALE', 'This pipeline belongs to a previous role version.')
     const role = roleDto(roleRecord, true)
     const course = await loadCourseVersion(db, job.role_id, job.role_version)
     if (!course) fail(409, 'CURRICULUM_MISSING', 'Run the curriculum stage first.')
     const earlier = Object.fromEntries((await stageRows(job.id)).filter((row) => row.status === 'succeeded').map((row) => [row.stage, row.output?.[0]?.output ?? null]))
     const outcomes = []
     for (const stage of AI_STAGE_ORDER.filter((item) => stages.includes(item))) {
-      const outcome = await runStage(job, stage, role, course, earlier, signal)
+      const outcome = await runStage(job, stage, role, course, earlier, signal, targetedA9)
       if (outcome.status === 'succeeded') earlier[stage] = outcome.output?.[0]?.output ?? null
       outcomes.push({ stage: outcome.stage, status: outcome.status ?? 'skipped', mode: outcome.mode ?? null, skipped: outcome.skipped ?? null })
     }

@@ -200,3 +200,60 @@ test('PostgreSQL promotes selected gates transactionally into a learner course a
   assert.match(latest.subject_hash, /^[a-f0-9]{64}$/)
   assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM capx_intel.cost_ledger')).rows[0].count, 0)
 })
+
+test('targeted A9 retries only an unfinished kind, preserves a previously accepted provider result and stops at G4', { skip: !databaseUrl && 'Set CAPX_INTEL_TEST_DATABASE_URL' }, async t => {
+  const { disposableDatabase } = await import('./database-fixture.mjs')
+  const { migratePreview } = await import('../../../scripts/capx/intelligence/preview/database.mjs')
+  const { demoPrincipal, fixtureServices, routeTable } = await import('../../../scripts/capx/intelligence/preview/transport.mjs')
+  const { registerIntelligence } = await import('../../../scripts/capx/intelligence/index.mjs')
+  const { loadCourseVersion } = await import('../../../scripts/capx/intelligence/pipeline.mjs')
+  const { createAiOrchestrator } = await import('../../../scripts/capx/intelligence/ai/orchestrator.mjs')
+  const db = await disposableDatabase(t, databaseUrl)
+  await migratePreview(db)
+  const admin = demoPrincipal('admin')
+  const employer = demoPrincipal('employer')
+  const services = fixtureServices()
+  const table = routeTable()
+  const intel = await registerIntelligence({ route: table.route, db, services, env: { CAPX_AI_MODE: 'fixture' }, log: { warn() {} } })
+  await intel.seedDemo({ principal: admin })
+  const role = '/employer/roles/role-paylane-backend'
+  const post = (path, principal, body = {}) => table.execute('POST', path, { principal, body })
+  assert.ok((await post(role + '/confirm', employer, { expectedVersion: 1, comment: 'Fictional requirements approved.' })).data)
+  const { data: { pipeline } } = await post(role + '/generate', employer, { expectedVersion: 1 })
+  assert.equal((await post('/admin/pipelines/' + pipeline.id + '/action', admin, { action: 'run', expectedVersion: pipeline.version })).data.status, 'review')
+  const requests = []
+  const orchestrator = createAiOrchestrator({ db, services, loadCourseVersion, client: {
+    configuration: () => ({ stages: { A9: { mode: 'fixture' } } }),
+    async invoke({ context }) {
+      requests.push(context.kind)
+      if (requests.length === 2) return { status: 'rejected', mode: 'fixture', errors: ['Scene caption exceeded the local limit.'] }
+      return { status: 'succeeded', mode: 'fixture', semantic: STAGE_CONTRACTS.A9.validate(SYNTHETIC.A9({ kind: context.kind }), context) }
+    },
+  } })
+  const run = () => orchestrator.run({ principal: admin, jobId: pipeline.id, stages: ['A9'] })
+  const before = await run()
+  assert.deepEqual(requests, ['revision-reel', 'explainer'])
+  assert.deepEqual(before.stages[0].output.map(item => item.status), ['succeeded', 'rejected'])
+  assert.equal(before.stages[0].status, 'succeeded')
+  const gateFor = async kind => (await table.execute('GET', '/admin/gates', { principal: admin })).data.items.find(gate => gate.kind === kind)
+  const initialG4 = await gateFor('G4')
+  const legacy = before.stages[0].output.map(({ motionKind, generatedAt, ...item }) => item)
+  await db.query("UPDATE capx_intel.stage_runs SET output=$2::jsonb,attempts=3 WHERE job_id=$1 AND stage='A9'", [pipeline.id, JSON.stringify(legacy)])
+  const g2 = await gateFor('G2')
+  const close = gate => post('/admin/gates/' + gate.id + '/decision', admin,
+    { expectedVersion: gate.version, decision: 'approved', comment: 'Reviewed fixture materials.' })
+  assert.ok((await close(g2)).data)
+
+  const retried = await run()
+  assert.deepEqual(requests, ['revision-reel', 'explainer', 'explainer'])
+  assert.equal(retried.stages[0].attempts, 4)
+  assert.deepEqual(retried.stages[0].output[0], legacy[0])
+  assert.deepEqual(retried.stages[0].output.map(item => item.spec.kind), ['revision-reel', 'explainer'])
+  const updatedG4 = await gateFor('G4')
+  assert.equal(updatedG4.version, initialG4.version + 1)
+  assert.deepEqual(updatedG4.reviewPayload.aiProposals.A9.items[0], legacy[0])
+  assert.equal((await run()).outcomes[0].skipped, 'already succeeded')
+  assert.ok((await close(updatedG4)).data)
+  await assert.rejects(run, { code: 'GATES_DECIDED' })
+  assert.equal(requests.length, 3)
+})
