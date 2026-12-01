@@ -267,7 +267,6 @@ function RenderedVideo({ media, language }: { media: NonNullable<CourseDTO['modu
         {approvedUrl(media.captionsUrl) && <track kind="captions" src={approvedUrl(media.captionsUrl)} srcLang={language} label="Captions" default />}
       </video>}
     {interactive && <ActionLink href={interactive} secondary>Open the interactive version</ActionLink>}
-    {media.narration === 'silent-captions' && <p>Silent explainer with captions and a transcript. Narration is not recorded.</p>}
   </div>
 }
 

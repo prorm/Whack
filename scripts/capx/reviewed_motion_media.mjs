@@ -9,6 +9,7 @@ const prefix = '/media/capx/reviewed-motion/'
 const route = /^\/media\/capx\/reviewed-motion\/([a-zA-Z0-9._-]{1,120})\/([1-9]\d{0,9})\/([a-z0-9-]{3,80})\/([a-f0-9]{64})\.(json|mp4|vtt)$/u
 const manifestLimit = 128_000
 const videoLimit = 300_000_000
+const sha256 = /^[a-f0-9]{64}$/u
 const missing = () => ({ status: 404, json: { error: 'No reviewed motion artifact matches this course edition.' } })
 
 export function reviewedMotionSpec(course, { courseId, version, id, specHash }) {
@@ -56,6 +57,35 @@ function matchesDimensions(data, spec) {
 export function createReviewedMotionMedia({ lookup, dir = motionMediaDir() }) {
   const verified = new Map()
 
+  async function verifiedFile(root, path, limit, expected) {
+    const file = await containedFile(root, path, limit)
+    if (!file) return null
+    const key = JSON.stringify([file.path, file.info.mtimeMs, file.info.ctimeMs, file.info.size, expected])
+    if (!verified.has(key)) {
+      if (verified.size >= 64) verified.delete(verified.keys().next().value)
+      verified.set(key, digest(file.path).then(value => value === expected).catch(() => false))
+    }
+    return await verified.get(key) ? file : null
+  }
+
+  async function narratedVariant(root, base, specHash, baseHash) {
+    const descriptor = await containedFile(root, base + '.narration.json', manifestLimit)
+    if (!descriptor) return null
+    try {
+      const data = JSON.parse(await readFile(descriptor.path, 'utf8'))
+      if (data?.schema !== 'capable.motion-narration/1' || data.specHash !== specHash || data.baseSha256 !== baseHash ||
+          !sha256.test(data.sha256) || !sha256.test(data.captionSha256)) return null
+      const [video, captions] = await Promise.all([
+        verifiedFile(root, base + '.narrated.' + data.sha256 + '.mp4', videoLimit, data.sha256),
+        verifiedFile(root, base + '.' + data.captionSha256 + '.narrated.vtt', manifestLimit, data.captionSha256),
+      ])
+      if (!video || !captions || video.info.size !== data.sizeBytes) return null
+      return { video, captions, narration: 'elevenlabs-aligned' }
+    } catch {
+      return null
+    }
+  }
+
   async function matchingRender(spec, specHash) {
     const root = await realpath(resolve(dir)).catch(() => null)
     if (!root) return null
@@ -67,17 +97,11 @@ export function createReviewedMotionMedia({ lookup, dir = motionMediaDir() }) {
     const seconds = durationInFrames(spec) / spec.fps
     if (data?.schema !== 'capable.motion-render/1' || data.specHash !== specHash || data.spec?.id !== spec.id ||
         contentHash(data.spec) !== specHash || data.codec !== 'h264' || !matchesDimensions(data, spec) ||
-        !Number.isFinite(data.durationSeconds) || Math.abs(data.durationSeconds - seconds) > 0.25 ||
-        !/^[a-f0-9]{64}$/u.test(data.sha256)) return null
-    const video = await containedFile(root, base + '.' + data.sha256 + '.mp4', videoLimit)
+        !Number.isFinite(data.durationSeconds) || Math.abs(data.durationSeconds - seconds) > 0.25 || !sha256.test(data.sha256)) return null
+    const video = await verifiedFile(root, base + '.' + data.sha256 + '.mp4', videoLimit, data.sha256)
     if (!video || video.info.size !== data.sizeBytes) return null
-    const key = JSON.stringify([video.path, video.info.mtimeMs, video.info.ctimeMs, video.info.size, data.sha256])
-    if (!verified.has(key)) {
-      if (verified.size >= 64) verified.delete(verified.keys().next().value)
-      verified.set(key, digest(video.path).then(value => value === data.sha256).catch(() => false))
-    }
-    if (!await verified.get(key)) return null
-    return { video, width: data.width, height: data.height, durationSeconds: data.durationSeconds }
+    const narrated = await narratedVariant(root, base, specHash, data.sha256)
+    return { video, ...narrated, width: data.width, height: data.height, durationSeconds: data.durationSeconds }
   }
 
   return {
@@ -90,11 +114,14 @@ export function createReviewedMotionMedia({ lookup, dir = motionMediaDir() }) {
       if (version > 2147483647) return missing()
       const spec = await lookup(request, { courseId, version, id, specHash })
       if (!spec) return missing()
-      if (ext === 'vtt') return { status: 200, text: toVtt(spec), type: 'text/vtt; charset=utf-8' }
       const render = await matchingRender(spec, specHash)
+      if (ext === 'vtt') {
+        const timed = render?.captions ? await readFile(render.captions.path, 'utf8').catch(() => null) : null
+        return { status: 200, text: timed ?? toVtt(spec), type: 'text/vtt; charset=utf-8' }
+      }
       if (ext === 'json') {
         return { status: 200, json: { rendered: Boolean(render), width: render?.width ?? null, height: render?.height ?? null,
-          durationSeconds: render?.durationSeconds ?? null } }
+          durationSeconds: render?.durationSeconds ?? null, narration: render?.narration ?? null } }
       }
       if (!render) return { status: 404, json: { error: 'The matching rendered lesson is unavailable. Open the interactive lesson.' } }
       return { file: { ...render.video, cacheControl: 'private, no-store' }, type: 'video/mp4' }

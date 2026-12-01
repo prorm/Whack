@@ -12,16 +12,18 @@ import type { ReviewedMotionArtifact } from '../platform/contract'
 import { PublishedAiProvenance } from './AiReview'
 import { ActionLink, Badge, Message, PageHeading, Panel } from './shared'
 
-type Status = { items: { id: string; rendered: boolean; specHash: string; durationSeconds: number | null }[] }
+type Render = { rendered: boolean; durationSeconds: number | null; narration?: 'elevenlabs-aligned' | null }
+type Status = { items: (Render & { id: string; specHash: string })[] }
 const isLesson = (value: string | undefined): value is LessonId => !!value && (LESSON_IDS as string[]).includes(value)
 const prefersReduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function useMediaStatus() {
-  const [status, setStatus] = useState<Status | null>(null)
+  const [status, setStatus] = useState<Status | null>()
   useEffect(() => {
     const controller = new AbortController()
     void fetch('/media/capx/motion/status', { signal: controller.signal, cache: 'no-store' }).then((response) => response.ok ? response.json() : null)
-      .then((value) => { if (!controller.signal.aborted) setStatus(value) }).catch(() => {})
+      .then((value) => { if (!controller.signal.aborted) setStatus(value) })
+      .catch(() => { if (!controller.signal.aborted) setStatus(null) })
     return () => controller.abort()
   }, [])
   return status
@@ -158,39 +160,81 @@ function reviewedSpec(artifact: ReviewedMotionArtifact): MotionLessonSpec | null
   return spec.provenance.reviewStatus === 'approved' && artifact.contentHash === contentHash(spec) ? spec : null
 }
 
-function PublishedMotionPlayer({ spec, courseVersion, autoPlay }: { spec: MotionLessonSpec; courseVersion: number; autoPlay?: boolean }) {
-  const [render, setRender] = useState<{ rendered: boolean; durationSeconds: number | null }>()
-  const [failed, setFailed] = useState(false)
-  const id = encodeURIComponent(spec.id)
-  const path = `/media/capx/reviewed-motion/${encodeURIComponent(spec.binding.courseId)}/${courseVersion}/${id}/${contentHash(spec)}`
+function reviewedMediaPath(spec: MotionLessonSpec, courseVersion: number) {
+  return `/media/capx/reviewed-motion/${encodeURIComponent(spec.binding.courseId)}/${courseVersion}/${encodeURIComponent(spec.id)}/${contentHash(spec)}`
+}
+
+function useReviewedRender(path: string | null) {
+  const [render, setRender] = useState<{ path: string; result: Render | null }>()
   useEffect(() => {
+    if (!path) return
     const controller = new AbortController()
     void fetch(`${path}.json`, { signal: controller.signal, cache: 'no-store' }).then((response) => response.ok ? response.json() : null).then((value) => {
-      if (!controller.signal.aborted && value && typeof value.rendered === 'boolean') setRender(value)
-    }).catch(() => {})
+      if (!controller.signal.aborted) setRender({ path, result: value && typeof value.rendered === 'boolean' ? value : null })
+    }).catch(() => { if (!controller.signal.aborted) setRender({ path, result: null }) })
     return () => controller.abort()
   }, [path])
+  return render?.path === path ? render?.result : undefined
+}
+
+function MotionVideo({ path, title, poster, autoPlay, onError }: {
+  path: string; title: string; poster?: string; autoPlay?: boolean; onError?: () => void
+}) {
+  return <div className="cx-motion-media">
+    <video controls playsInline autoPlay={autoPlay} preload="metadata" aria-label={title}
+      poster={poster} src={`${path}.mp4`} onError={onError}>
+      <track kind="captions" src={`${path}.vtt`} srcLang="en" label="English" default />
+    </video>
+  </div>
+}
+
+type PlaybackMode = 'interactive' | 'video'
+function MotionPlayback({ spec, path, render, initialMode, autoPlay }: {
+  spec: MotionLessonSpec; path: string; render?: Render | null; initialMode?: PlaybackMode; autoPlay?: boolean
+}) {
+  const [selected, setSelected] = useState<PlaybackMode | undefined>(initialMode)
+  const [failed, setFailed] = useState(false)
+  const available = render?.rendered && !failed
+  const narrated = available && render.narration === 'elevenlabs-aligned'
+  const mode = available ? selected ?? (narrated ? 'video' : 'interactive') : 'interactive'
+  if (render === undefined && !selected && autoPlay) return <Message>Loading playback options…</Message>
   return <>
-    <LessonPlayer spec={spec} compact={spec.aspect === '9:16'} autoPlay={autoPlay} />
-    {render?.rendered && !failed && <details><summary>Play the matching video</summary>
-      <video controls preload="metadata" src={`${path}.mp4`} onError={() => setFailed(true)}>
-        <track kind="captions" src={`${path}.vtt`} srcLang="en" label="English" default />
-      </video></details>}
+    {available && <div className="cx-actions" role="group" aria-label="Playback mode">
+      <button type="button" className="cx-button cx-secondary" aria-pressed={mode === 'video'} onClick={() => setSelected('video')}>
+        {narrated ? 'Watch with narration' : 'Watch captioned video'}
+      </button>
+      <button type="button" className="cx-button cx-secondary" aria-pressed={mode === 'interactive'} onClick={() => setSelected('interactive')}>
+        {spec.kind === 'revision-reel' ? 'Open interactive reel' : 'Try the interactive lesson'}
+      </button>
+    </div>}
+    {mode === 'video' ? <MotionVideo path={path} title={spec.title} autoPlay={autoPlay || selected === 'video'} onError={() => setFailed(true)} />
+      : <LessonPlayer spec={spec} compact={spec.aspect === '9:16'} autoPlay={autoPlay} />}
     {failed && <Message>The matching video could not load. Continue in the interactive lesson.</Message>}
     <details><summary>Accessible transcript</summary><pre className="cx-transcript">{transcript(spec)}</pre></details>
   </>
 }
 
+function PublishedMotionPlayer({ spec, courseVersion, autoPlay }: { spec: MotionLessonSpec; courseVersion: number; autoPlay?: boolean }) {
+  const path = reviewedMediaPath(spec, courseVersion)
+  const render = useReviewedRender(path)
+  return <MotionPlayback spec={spec} path={path} render={render} autoPlay={autoPlay} />
+}
+
 export function PublishedMotion({ artifact, courseVersion }: { artifact: ReviewedMotionArtifact; courseVersion: number }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState<PlaybackMode | null>(null)
   const spec = useMemo(() => reviewedSpec(artifact), [artifact])
+  const path = spec ? reviewedMediaPath(spec, courseVersion) : null
+  const render = useReviewedRender(path)
   if (!spec || spec.kind !== 'explainer') return null
   return <section className="cx-reviewed-motion">
     <h4>{spec.title}</h4>
     <p>{spec.summary}</p>
     <div className="cx-tags"><Badge tone="good">Human-approved lesson</Badge><Badge>{Math.round(durationInFrames(spec) / spec.fps)} seconds</Badge></div>
-    {open ? <PublishedMotionPlayer key={`${courseVersion}-${artifact.contentHash}`} spec={spec} courseVersion={courseVersion} /> :
-      <button type="button" className="cx-button cx-primary" onClick={() => setOpen(true)}>Open interactive lesson</button>}
+    {open ? <MotionPlayback key={`${courseVersion}-${artifact.contentHash}`} spec={spec} path={path!} render={render} initialMode={open} /> :
+      <div className="cx-actions">
+        {render?.narration === 'elevenlabs-aligned' && <button type="button" className="cx-button cx-primary" onClick={() => setOpen('video')}>Watch with narration</button>}
+        <button type="button" className="cx-button cx-secondary" onClick={() => setOpen('interactive')}>Open interactive lesson</button>
+      </div>}
     <PublishedAiProvenance value={artifact.provenance} label="Motion lesson" />
   </section>
 }
@@ -219,9 +263,17 @@ function LessonPage({ id }: { id?: string }) {
   }
   const render = status?.items.find((entry) => entry.id === lesson)
   const canonical = render?.rendered && render.specHash === contentHash(spec)
+  const media = <Panel title={render?.narration ? 'Narrated video and transcript' : 'Rendered video and transcript'} className="cx-motion-media">
+    {canonical ? <MotionVideo path={`/media/capx/motion/${lesson}`} title={spec.title} poster={`/media/capx/motion/${lesson}.jpg`} />
+      : <p>{value !== defaults[lesson] ? 'You changed the scenario, so only the interactive version matches it.' : 'No rendered MP4 matching this lesson version is available on this server. The interactive player above renders the same spec.'}</p>}
+    <details><summary>Accessible transcript</summary><pre className="cx-transcript">{transcript(spec)}</pre></details>
+    <p className="cx-note">Spec {spec.id} v{spec.version} · hash {contentHash(spec).slice(0, 12)} · {spec.provenance.origin} · {canonical && render?.narration ? 'ElevenLabs narration' : 'Captions'}</p>
+  </Panel>
+  const voiceFirst = canonical && render?.narration === 'elevenlabs-aligned'
   return <>
     <PageHeading section={`${spec.kind === 'explainer' ? 'Explainer' : 'Revision reel'} · ${spec.binding.unitId.split('-unit-').pop()} · DEMO course`} title={spec.title}>{spec.summary}</PageHeading>
     {!checked?.ok ? <Message error>This lesson failed validation and cannot play: {checked?.errors.slice(0, 3).join(' ')}</Message> : <>
+      {voiceFirst && media}
       <LessonPlayer key={contentHash(spec)} spec={spec} />
       {lesson in defaults && <Panel title="Change the scenario">
         <Inputs id={lesson} value={value} setValue={setValue} />
@@ -229,13 +281,7 @@ function LessonPage({ id }: { id?: string }) {
         <div className="cx-tags">{Object.entries(spec.facts[Object.keys(spec.facts)[0]]).filter(([, item]) => typeof item === 'string').slice(0, 5)
           .map(([key, item]) => <Badge key={key}>{key}: {String(item)}</Badge>)}</div>
       </Panel>}
-      <Panel title="Rendered video and transcript" className="cx-motion-media">
-        {canonical ? <video controls preload="metadata" poster={`/media/capx/motion/${lesson}.jpg`} src={`/media/capx/motion/${lesson}.mp4`}>
-          <track kind="captions" src={`/media/capx/motion/${lesson}.vtt`} srcLang="en" label="English" default />
-        </video> : <p>{value !== defaults[lesson] ? 'You changed the scenario, so only the interactive version matches it.' : 'No rendered MP4 matching this lesson version is available on this server. The interactive player above renders the same spec.'}</p>}
-        <details><summary>Accessible transcript</summary><pre className="cx-transcript">{transcript(spec)}</pre></details>
-        <p className="cx-note">Spec {spec.id} v{spec.version} · hash {contentHash(spec).slice(0, 12)} · {spec.provenance.origin} · narration: {spec.narration.mode}</p>
-      </Panel>
+      {!voiceFirst && media}
     </>}
   </>
 }
@@ -244,6 +290,7 @@ function LessonPage({ id }: { id?: string }) {
 export function RevisionReels({ learnedConcepts, reviewed = [] }: {
   learnedConcepts: string[]; reviewed?: { artifact: ReviewedMotionArtifact; courseVersion: number }[]
 }) {
+  const status = useMediaStatus()
   const reels = LESSON_IDS.map((id) => buildLesson(id)).filter((spec) => spec.kind === 'revision-reel' && spec.reviewTopic && learnedConcepts.includes(spec.reviewTopic))
   const published = reviewed.flatMap(({ artifact, courseVersion }) => {
     const spec = reviewedSpec(artifact)
@@ -261,7 +308,9 @@ export function RevisionReels({ learnedConcepts, reviewed = [] }: {
     </article>)}
     {reels.map((spec) => <article key={spec.id} className="cx-reel-item">
       <h3>{spec.title}</h3>
-      {open === spec.id ? <LessonPlayer spec={spec} compact autoPlay /> : <button className="cx-button cx-secondary" onClick={() => setOpen(spec.id)}>Play reel · {Math.round(durationInFrames(spec) / spec.fps)} s</button>}
+      {open === spec.id ? <MotionPlayback key={spec.id} spec={spec} path={`/media/capx/motion/${spec.id}`}
+        render={status === undefined ? undefined : status?.items.find(item => item.id === spec.id && item.specHash === contentHash(spec)) ?? null} autoPlay />
+        : <button className="cx-button cx-secondary" onClick={() => setOpen(spec.id)}>Play reel · {Math.round(durationInFrames(spec) / spec.fps)} s</button>}
       <p>{spec.summary}</p>
     </article>)}
   </div>

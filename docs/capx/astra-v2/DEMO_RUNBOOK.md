@@ -29,3 +29,7 @@ Set `APP_ORIGIN` and `PUBLIC_BASE_URL` to the actual listener, `CAPX_AI_MODE=fix
 Run `node scripts/capx/experience/verify_browser.mjs` for Paylane, and add `--beacon` for the Beacon rehearsal. These verifiers reset the disposable demo database via the supported reset route. Point `CAPX_BROWSER_URL` at that listener and supply `PLAYWRIGHT_MODULE` with the local Playwright entry point when needed. The verifier refuses a listener matching `APP_ORIGIN` in its own environment. In this setup the private fixture file defaults to port 4188, and only the server shell overrides the origins to 4189.
 
 Human content sign-off and two timed demonstrations are still pending. The rehearsal's gate decisions are scripted.
+
+## Narrated rehearsal
+
+The narrated local pilot is on port 4191 and uses the separate private `narrated-fixture.env` database profile. Open Watch for a voiced Topic Clip, choose **Watch with narration** in Explain, then open a studied reel from Revise. Set `CAPX_VERIFY_NARRATION=1` for the browser verifier to assert unmuted audio decoding. See the [narration report](../../../reports/astra-v2/NARRATION_REPORT.md) for the asset bundle and restore path.

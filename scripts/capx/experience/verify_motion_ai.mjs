@@ -209,6 +209,11 @@ try {
   await page.getByRole('heading', { name: 'Backoff doubles, then stops' }).waitFor()
   assert.equal(await page.getByRole('heading', { name: 'Cumulative refunds' }).count(), 0, 'refund reel stays hidden until refunds are practised')
   await page.getByRole('button', { name: /Play reel/ }).first().click()
+  const mode = await Promise.race([
+    page.getByRole('button', { name: 'Open interactive reel', exact: true }).first().waitFor({ timeout: 40000 }).then(() => 'chooser'),
+    page.getByRole('heading', { name: 'Predict before the reveal' }).first().waitFor({ timeout: 40000 }).then(() => 'prediction'),
+  ])
+  if (mode === 'chooser') await page.getByRole('button', { name: 'Open interactive reel', exact: true }).first().click()
   await page.getByRole('heading', { name: 'Predict before the reveal' }).waitFor({ timeout: 40000 })
   await shot('07-revision-reel.png')
 

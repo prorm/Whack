@@ -9,6 +9,19 @@ const roleId = 'role-beacon-observability'
 const courseId = 'course-beacon-101'
 const rehearsal = 'Scripted Astra fixture rehearsal. Review and publication are test actions.'
 const prefix = '/api/capx/v1'
+const expectNarration = process.env.CAPX_VERIFY_NARRATION === '1'
+
+async function verifyAudio(video) {
+  await video.evaluate(async element => {
+    element.muted = false
+    await element.play()
+    const until = performance.now() + 4000
+    while (element.webkitAudioDecodedByteCount === 0 && performance.now() < until) {
+      await new Promise(resolve => setTimeout(resolve, 75))
+    }
+    if (element.muted || !(element.webkitAudioDecodedByteCount > 0)) throw new Error('This player did not decode an unmuted audio track.')
+  })
+}
 
 export async function verifyBeacon({ browser, base, out, password }) {
   async function actor(email) {
@@ -71,7 +84,7 @@ export async function verifyBeacon({ browser, base, out, password }) {
     await page.getByText('Topic Clip Studio', { exact: true }).click()
     const studio = page.locator('.cx-topic-studio')
     const names = ['Counter resets and sampled rates', 'Grafana panels and error ratios', 'Cache TTL and LRU']
-    const timepoints = [0, 52, 105]
+    const timepoints = [0, 52, expectNarration ? 104 : 105]
     for (const [index, title] of names.entries()) {
       await studio.getByLabel('Learning unit').selectOption({ label: title })
       await studio.getByRole('button', { name: 'Find topic clips' }).click()
@@ -79,7 +92,8 @@ export async function verifyBeacon({ browser, base, out, password }) {
       await preview.click()
       if (index === 2) {
         await studio.getByText('Adjust the clip boundaries', { exact: true }).click()
-        await studio.getByLabel('Start in seconds').fill('105')
+        if (expectNarration) await studio.getByLabel('End in seconds').fill('155')
+        else await studio.getByLabel('Start in seconds').fill('105')
         await studio.getByRole('button', { name: 'Preview adjusted boundaries' }).click()
         await studio.getByText('Reviewer-adjusted chapter interval.', { exact: true }).waitFor()
       }
@@ -118,7 +132,9 @@ export async function verifyBeacon({ browser, base, out, password }) {
     const clip = unit.resources.find(resource => resource.media?.kind === 'topic-clip')
     assert.equal(clip.media.startMs, 52_000)
     assert.equal(clip.media.endMs, 104_000)
-    assert.equal(cache.resources.find(resource => resource.media?.kind === 'topic-clip').media.startMs, 105_000)
+    const cacheClip = cache.resources.find(resource => resource.media?.kind === 'topic-clip')
+    assert.equal(cacheClip.media.startMs, expectNarration ? 104_000 : 105_000)
+    if (expectNarration) assert.equal(cacheClip.media.endMs, 155_000)
     const location = new URLSearchParams({ courseId, courseVersion: String(course.version), unitId: unit.id })
     const videoPath = base + prefix + `/learner/topic-clips/${clip.id}/video?${location}`
     assert.equal((await learner.context.request.get(videoPath)).status(), 410)
@@ -130,7 +146,7 @@ export async function verifyBeacon({ browser, base, out, password }) {
     assert.equal((await learner.context.request.get(videoPath, { headers: { Range: 'bytes=999999999-' } })).status(), 416)
     assert.equal((await learner.context.request.head(videoPath)).status(), 200)
     const caption = await learner.context.request.get(videoPath.replace('/video?', '/captions?'))
-    assert.match(await caption.text(), /00:00:00\.000 --> 00:00:26\.000/)
+    assert.match(await caption.text(), expectNarration ? /00:00:00\.080 --> 00:00:[0-2]\d\.\d{3}/ : /00:00:00\.000 --> 00:00:26\.000/)
 
     for (const width of [1440, 360]) {
       const tab = learner.page
@@ -146,6 +162,7 @@ export async function verifyBeacon({ browser, base, out, password }) {
         return element.duration
       })
       assert.ok(Math.abs(duration - 52) <= 0.25, `Clip duration is ${duration}`)
+      if (expectNarration) await verifyAudio(video)
       await video.evaluate(element => new Promise((done, fail) => {
         const timeout = setTimeout(() => fail(new Error('Selected clip did not stop at its end.')), 4000)
         element.addEventListener('ended', () => { clearTimeout(timeout); done() }, { once: true })
@@ -164,6 +181,15 @@ export async function verifyBeacon({ browser, base, out, password }) {
     if (process.env.CAPX_VERIFY_RENDERED_MOTION === '1') {
       const sample = await learner.context.request.get(motionPath + '.mp4', { headers: { Range: 'bytes=0-31' } })
       assert.ok([200, 206].includes(sample.status()), 'The exact approved Beacon explainer render must be available.')
+    }
+    if (expectNarration) {
+      for (const artifact of [motion, ...[rate, cache].flatMap(item => item.reviewedAi.motion.filter(artifact => artifact.spec.kind === 'revision-reel'))]) {
+        const status = await learner.context.request.get(base + `/media/capx/reviewed-motion/${courseId}/${course.version}/${artifact.spec.id}/${artifact.contentHash}.json`)
+        assert.equal((await status.json()).narration, 'elevenlabs-aligned')
+      }
+      await rateArticle.getByRole('button', { name: 'Watch with narration', exact: true }).click()
+      await verifyAudio(rateArticle.locator('video'))
+      await tab.screenshot({ path: resolve(out, 'astra-narrated-explainer.png'), fullPage: false })
     }
     await rateArticle.getByRole('button', { name: 'practice', exact: true }).click()
     const placement = { courseId, version: course.version, unitId: rate.id }
@@ -186,6 +212,22 @@ export async function verifyBeacon({ browser, base, out, password }) {
     assert.equal((await learner.call(recallPath, recall)).dueAt, rated.dueAt)
     assert.equal((await learner.call('/learner/reviews')).reviewedToday, 1)
     await tab.screenshot({ path: resolve(out, 'astra-practice-360.png'), fullPage: false })
+    if (expectNarration) {
+      const cachePlacement = { courseId, version: course.version, unitId: cache.id }
+      const checkpointPath = '/learner/checkpoints/' + encodeURIComponent(cache.checkpointId)
+      const checkpoint = await learner.call(checkpointPath + '?' + new URLSearchParams(cachePlacement))
+      const answers = Object.fromEntries(checkpoint.items.map(item => [item.id, { confidence: 'not_sure',
+        ...(item.options.length ? { optionId: item.options.at(-1).id } : { text: '999999' }) }]))
+      assert.equal((await learner.call(checkpointPath + '/attempts', { ...cachePlacement, answers, idempotencyKey: randomUUID() })).passed, false)
+      await tab.goto(base + '/#/reels')
+      for (const title of ['Spot the counter reset', 'Read at the expiry boundary']) {
+        const reel = tab.locator('.cx-reel-item').filter({ has: tab.getByRole('heading', { name: title, exact: true }) })
+        await reel.getByRole('button', { name: /^Play reel/ }).click()
+        await verifyAudio(reel.getByRole('group', { name: 'Playback mode' }).locator('..').locator('video'))
+      }
+      await tab.screenshot({ path: resolve(out, 'astra-narrated-reel.png'), fullPage: false })
+      await tab.goto(base + '/#/courses/' + courseId)
+    }
 
     const capstoneArticle = tab.locator('article').filter({ has: tab.getByRole('heading', { name: capstone.title, exact: true }) })
     await capstoneArticle.getByRole('button', { name: 'practice', exact: true }).click()

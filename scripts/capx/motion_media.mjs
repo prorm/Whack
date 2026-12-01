@@ -48,7 +48,8 @@ export function createMotionMedia({ dir = motionMediaDir() } = {}) {
           const spec = buildLesson(id)
           const render = await rendered(id)
           return { id, kind: spec.kind, aspect: spec.aspect, specHash: contentHash(spec), rendered: Boolean(render),
-            durationSeconds: render?.entry.durationSeconds ?? null, width: render?.entry.width ?? null, height: render?.entry.height ?? null }
+            durationSeconds: render?.entry.durationSeconds ?? null, width: render?.entry.width ?? null, height: render?.entry.height ?? null,
+            narration: render?.entry.narration === 'elevenlabs-aligned' ? render.entry.narration : null }
         }))
         return { status: 200, json: { items } }
       }
