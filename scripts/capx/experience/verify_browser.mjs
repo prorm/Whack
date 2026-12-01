@@ -15,7 +15,7 @@ const merged = health.data?.intelligence === 'ready'
 assert.ok(health.data?.mode === 'demo' && (merged || health.data.intelligence === 'fixture'))
 assert.ok(process.env.CAPX_DEMO_PASSWORD, 'Seed the separate browser test database first.')
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright')
-const browser = await chromium.launch({ channel: 'chrome' })
+const browser = await chromium.launch(process.env.CAPX_BROWSER_CHANNEL === 'chromium' ? {} : { channel: process.env.CAPX_BROWSER_CHANNEL ?? 'chrome' })
 const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
 const learner = await desktop.newPage()
 learner.setDefaultTimeout(15000)
