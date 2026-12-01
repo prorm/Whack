@@ -3,7 +3,7 @@
 - Baseline `ab2aa27657f55bc18b772e2da6bcafaa51a98215`, fetched from `origin/demo-phase-final`.
 - Branch `codex/astra-v2`, worktree `D:/Whackiest26-astra-v2`.
 - Phase 0 source audit and fixture browser baseline reproduced. See the phase report for setup failures and corrections.
-- Next work is private tutorial storage and bounded metadata transport. Existing course pipeline, evidence and role worker retain ownership.
+- Implemented the local Beacon pilot through scoped learning completion. Existing course pipeline, evidence and role worker retain ownership.
 - Existing release database and signing key are outside the fixture path. The fixture PostgreSQL databases and fixture signing key are separate. No paid calls authorized for this run.
 
 | ID | Acceptance | Positive evidence | Negative evidence |
@@ -19,3 +19,11 @@
 | A9 | Hardening and release | Measured local load, restore and browser journeys | Unapproved, revoked, stale and offline paths |
 
 Human quality gates, a held-out interval review and the timed rehearsal are pending. Scripted test decisions are rehearsal actions.
+
+## Implementation checkpoints
+
+- `0350e01` recorded the fetched source audit and the original phase pack.
+- `aadc375` adds the pilot and additive migrations `intelligence/008_topic_clips.sql` and `platform/007_beacon_practice.sql` through `platform/010_course_certificates.sql`. The final verification report records test and media evidence.
+- Next human action is to open the Beacon G2–G4 materials with the assigned mentor and review the selected curriculum, clips, assignment and motion. Independent review of the unseen Beacon family is required before any proof-bearing release.
+
+See the phase reports and the known limitations for scope that is partial, conditional or still pending.
