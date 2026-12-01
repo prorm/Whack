@@ -4,7 +4,7 @@ import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import { C, CLAMP, Chip, FONT, Glyph, Heading, INOUT, Kicker, OUT, Panel, Stamp, TONE, lerp, pop, ramp, useStage } from "./stage";
 import { formatPaise, textOf, traceOf, type MotionLessonSpec, type Trace } from "./data";
 
-export interface SceneProps { spec: MotionLessonSpec; props: Record<string, unknown>; duration: number; interactive?: boolean }
+export interface SceneProps { spec: MotionLessonSpec; props: Record<string, unknown>; duration: number; interactive?: boolean; reduced?: boolean }
 
 // ---------------------------------------------------------------- title card
 export const TitleCard: React.FC<SceneProps> = ({ spec, props }) => {

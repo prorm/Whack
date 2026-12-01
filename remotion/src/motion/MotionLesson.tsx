@@ -1,14 +1,11 @@
 // The trusted renderer: maps a validated MotionLessonSpec onto whitelisted scene components.
 import React from "react";
 import { AbsoluteFill, Sequence, useCurrentFrame } from "remotion";
-import { Backdrop, C, CaptionBar, Chip, FONT, SceneFrame, ramp, useStage } from "./stage";
+import { Backdrop, C, CaptionBar, Chip, FONT, INOUT, SceneFrame, ramp, useStage } from "./stage";
+import { CharacterStage, ChatThread, Counterfactual, KineticCaption, ReactionBurst } from "./scenesReel";
 import { Architecture, LedgerScene, PacketFlow, SplitCompare, TitleCard, type SceneProps } from "./scenesFlow";
 import { BackoffTimeline, CodeDiff, Dag, IncidentTrace, NumberLine, Prediction, StateMachine, Summary, TestConsole } from "./scenesReason";
-import { resolveText, sceneStarts, validateLesson, type ComponentId, type MotionLessonSpec } from "../../../app/src/capx/motion/spec.ts";
-
-function Pending({ props }: SceneProps) {
-  return <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", color: C.muted, fontFamily: FONT.mono, fontSize: 28 }}>{String(props.title ?? props.text ?? "scene pending")}</AbsoluteFill>;
-}
+import { resolveText, sceneStarts, validateLesson, type CameraMove, type ComponentId, type MotionLessonSpec } from "../../../app/src/capx/motion/spec.ts";
 
 const REGISTRY: Record<ComponentId, React.FC<SceneProps>> = {
   "title-card": TitleCard,
@@ -25,15 +22,32 @@ const REGISTRY: Record<ComponentId, React.FC<SceneProps>> = {
   dag: Dag,
   prediction: Prediction,
   summary: Summary,
-  // Reel engine components: placeholders until the trusted scenes land (M2). They render a labelled static card.
-  "character-stage": Pending,
-  "chat-thread": Pending,
-  "reaction-burst": Pending,
-  "kinetic-caption": Pending,
-  counterfactual: Pending,
+  // Reel engine scenes.
+  "character-stage": CharacterStage,
+  "chat-thread": ChatThread,
+  "reaction-burst": ReactionBurst,
+  "kinetic-caption": KineticCaption,
+  counterfactual: Counterfactual,
 };
 
-export type MotionLessonProps = { spec: MotionLessonSpec; interactive?: boolean; reducedMotion?: boolean; showCaptions?: boolean; fonts?: React.ReactNode };
+/** Bounded camera move for one scene: a short push, pull, pan or punch. Reduced motion holds the frame still. */
+const CameraRig: React.FC<{ camera?: CameraMove; duration: number; reduced?: boolean; children: React.ReactNode }> = ({ camera, duration, reduced, children }) => {
+  const f = useCurrentFrame();
+  if (!camera || camera.move === "none" || camera.strength === 0 || reduced) return <>{children}</>;
+  const k = camera.strength;
+  const t = ramp(f, 0, duration, 0, 1, INOUT);
+  let scale = 1, x = 0;
+  if (camera.move === "push-in") scale = 1 + 0.035 * k * t;
+  else if (camera.move === "pull-out") scale = 1 + 0.035 * k * (1 - t);
+  else if (camera.move === "pan-left") { scale = 1.04; x = 24 * k * (0.5 - t) }
+  else if (camera.move === "pan-right") { scale = 1.04; x = -24 * k * (0.5 - t) }
+  else if (camera.move === "punch") scale = 1 + 0.06 * k * (1 - ramp(f, 2, 18));
+  return <AbsoluteFill style={{ transform: `translateX(${x}px) scale(${scale})`, transformOrigin: "50% 45%" }}>{children}</AbsoluteFill>;
+};
+
+/** Optional narration word timings (seconds from the lesson start), from an approved aligned recording. */
+export type WordTiming = { text: string; start: number; end: number };
+export type MotionLessonProps = { spec: MotionLessonSpec; interactive?: boolean; reducedMotion?: boolean; showCaptions?: boolean; fonts?: React.ReactNode; wordTimings?: WordTiming[] };
 
 const Chrome: React.FC<{ spec: MotionLessonSpec; starts: number[]; total: number }> = ({ spec, starts, total }) => {
   const f = useCurrentFrame();
@@ -61,7 +75,7 @@ const Chrome: React.FC<{ spec: MotionLessonSpec; starts: number[]; total: number
   );
 };
 
-export const MotionLesson: React.FC<MotionLessonProps> = ({ spec, interactive, reducedMotion, showCaptions = true, fonts }) => {
+export const MotionLesson: React.FC<MotionLessonProps> = ({ spec, interactive, reducedMotion, showCaptions = true, fonts, wordTimings }) => {
   const f = useCurrentFrame();
   const starts = sceneStarts(spec);
   const total = starts.at(-1)! + spec.scenes.at(-1)!.durationInFrames;
@@ -78,7 +92,12 @@ export const MotionLesson: React.FC<MotionLessonProps> = ({ spec, interactive, r
         return (
           <Sequence key={item.id} from={starts[i]} durationInFrames={item.durationInFrames} name={`${item.id} · ${item.component}`}>
             <SceneFrame duration={item.durationInFrames} reduced={reducedMotion}>
-              <Component spec={spec} props={item.props} duration={item.durationInFrames} interactive={interactive} />
+              <CameraRig camera={item.camera} duration={item.durationInFrames} reduced={reducedMotion}>
+                {item.component === "kinetic-caption"
+                  ? <KineticCaption spec={spec} props={item.props} duration={item.durationInFrames} interactive={interactive} reduced={reducedMotion}
+                    wordTimes={wordTimings?.filter((word) => word.start * spec.fps >= starts[i] && word.start * spec.fps < starts[i] + item.durationInFrames).map((word) => word.start * spec.fps - starts[i])} />
+                  : <Component spec={spec} props={item.props} duration={item.durationInFrames} interactive={interactive} reduced={reducedMotion} />}
+              </CameraRig>
             </SceneFrame>
           </Sequence>
         );

@@ -145,3 +145,37 @@ The new feed test covers:
 - scripted rehearsals are labelled `rehearsal` and never `human`
 
 This is the reel catalogue's review record, not a second course-publication gate.
+
+## M2 Creative lab: authored golden reels
+
+New trusted scenes are in `remotion/src/motion/scenesReel.tsx` and `characters.tsx`:
+
+- **character-stage:** original SVG characters, Bob and Alice. Expressions and reactions come from fixed lists, with a typewriter speech bubble.
+- **chat-thread**
+- **reaction-burst:** bounded particles, static at intensity 0 or with reduced motion.
+- **kinetic-caption:** shows words one at a time, with emphasis. It uses narration word timings when they exist.
+- **counterfactual:** has two modes, ledger and backoff. It plays the wrong answer through the simulator, rewinds, then replays the right answer.
+- **Camera rig:** a bounded camera move per scene, switched off with reduced motion.
+
+Three hand-authored refund reels share one fact pack: `reel-refunds-clean` (28.5 s), `reel-refunds-roast` (31.5 s) and `reel-refunds-pov` (31 s). Each was rendered locally to a 1080×1920 h264 MP4. Contact sheets with normal and reduced motion are in `D:/capx-reel-engine-local/motion/reels/qa/`.
+
+### What I inspected in the frames
+
+- **Hooks:** each hook lands inside 3 s.
+- **Counterfactual:** the ₹700-over-₹640 overflow, the burst at the limit marker, the rewind, and the replay where the second refund shows "422 ✓ rejected" all read clearly.
+- **Reduced motion:** text and characters render statically and stay legible.
+
+### Negative evidence
+
+- **Number-line scene:** it is the existing component, and its middle third is still empty in portrait. I did not change it, because that would alter how existing lessons render.
+- **Counterfactual layout:** a large empty band sits between the step list and the verdict stamp.
+- **Character-stage scenes:** the space between the speech bubble and the characters is under-used.
+- **Earlier versions:**
+  - The facepalm pose read as a green stripe until I redrew it.
+  - Chat avatars were cropped to hair until I fixed the framing.
+  - The first error burst fired during the rewind until I limited it to the "what if" phase.
+- **No narration yet:** narration needs a human-approved script (gate H3) and stays within the 4,200-character approval.
+
+### Human gate H1 is pending
+
+The owner should watch the three MP4s, or open them in the interactive player at `#/reel-review`, and say what to change.
