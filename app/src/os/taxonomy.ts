@@ -159,6 +159,19 @@ export const CAPABILITIES: Capability[] = [
   { id: 'customer-communication', title: 'Explaining fixes to customers', domain: 'communication', prereqs: [], hours: 3, lab: 'PeopleLab',
     terms: ['customer communication', 'customer-facing', 'customer support', 'customer service', 'complaint', 'complaints', 'stakeholder', 'stakeholders', 'explain fixes', 'explain to customers', 'explain the fix'],
     proof: { kind: 'human', label: 'Reviewed role-play (PeopleLab not built)' } },
+  // ---------------------------------------------------------------- machine learning (ML Intern pathway; study only, no validated assessment yet)
+  { id: 'data-exploration', title: 'Data exploration with pandas', domain: 'data', prereqs: ['programming'], hours: 6,
+    terms: ['pandas', 'numpy', 'data exploration', 'explore data', 'exploratory data analysis', 'eda', 'feature engineering', 'dataframe', 'dataframes'], proof: { kind: 'pending', label: 'No validated assessment yet (a DataLab pandas task would test this)' } },
+  { id: 'ml-fundamentals', title: 'Machine learning fundamentals', domain: 'data', prereqs: ['programming', 'data-exploration'], hours: 10,
+    terms: ['machine learning', 'ml', 'ml models', 'scikit-learn', 'scikit learn', 'sklearn', 'classification', 'classification models', 'train models', 'training models', 'supervised learning', 'regression models', 'data science'], proof: pending },
+  { id: 'model-evaluation', title: 'Evaluating models: accuracy, precision, recall', domain: 'data', prereqs: ['ml-fundamentals'], hours: 4,
+    terms: ['precision', 'recall', 'accuracy', 'f1', 'f1 score', 'confusion matrix', 'threshold', 'evaluation metrics', 'evaluate models', 'evaluate classification', 'model evaluation', 'roc', 'auc'], proof: pending },
+  { id: 'data-leakage', title: 'Avoiding data leakage and overfitting', domain: 'data', prereqs: ['ml-fundamentals'], hours: 4,
+    terms: ['data leakage', 'label leakage', 'leakage', 'overfitting', 'overfit', 'train test split', 'train/test split', 'validation set', 'cross-validation', 'cross validation', 'generalization'], proof: pending },
+  { id: 'imbalanced-classification', title: 'Fraud detection and imbalanced classes', domain: 'data', prereqs: ['model-evaluation'], hours: 4,
+    terms: ['fraud detection', 'fraud model', 'fraud', 'imbalanced', 'class imbalance', 'imbalanced data', 'anomaly detection'], proof: pending },
+  { id: 'results-communication', title: 'Explaining model results to stakeholders', domain: 'communication', prereqs: ['model-evaluation'], hours: 2,
+    terms: ['explain results', 'explain model results', 'present results', 'communicate findings', 'risk team'], proof: { kind: 'human', label: 'Trainer review against a rubric' } },
 ]
 
 export const CAP = Object.fromEntries(CAPABILITIES.map((c) => [c.id, c])) as Record<string, Capability>

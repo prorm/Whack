@@ -37,3 +37,4 @@ remotion/public/capx/score.wav
 *.mkv
 *.avi
 *.m4v
+_sess_*.json
