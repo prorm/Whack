@@ -7,9 +7,11 @@ import { useCourse } from '../flux/learn/courseStore'
 import { useReceipts } from '../os/store'
 import { MODULES, PAYLANE_GOAL, PAYLANE_REQ } from './curriculum'
 import { examHref, moduleHref, useProgress } from './state'
+import { useLiveRole } from './live'
 
 export function PaylaneHero({ lab }: { lab: ReactNode }) {
   const pp = usePassport()
+  const liveRole = useLiveRole()
   const course = useCourse()
   const { s: fx, now } = useFlux()
   const receipts = useReceipts()
@@ -41,6 +43,7 @@ export function PaylaneHero({ lab }: { lab: ReactNode }) {
         <a className="ln-btn primary big" href={nextM ? moduleHref(nextM.id) : examHref()}>{studied ? `Continue · Module ${nextM?.n ?? ''}` : 'Start the course'} →</a>
         <a className="hm-text-link" href="#/exchange?target=o-paylane">See the role &amp; my match</a>
       </div>
+      {liveRole && <p className="pl-banner" role="note">Your generated course: <b>{liveRole.title}</b> · {liveRole.org}. <a href={`#/paylane-course?role=${liveRole.id}`}>Open it →</a></p>}
       <ol className="pl-journey" aria-label="Your progress toward this role">{rows.map((r) => <li key={r.label} className={r.ok ? 'ok' : ''}>
         <span>{r.ok ? '✓' : '○'}</span><div><b>{r.label}</b><small>{r.state}</small></div><a href={r.href}>{r.cta} →</a></li>)}</ol>
     </div>

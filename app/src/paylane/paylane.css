@@ -201,3 +201,10 @@
 .pl-cutgrid details { border: 1px solid var(--line); border-radius: .7rem; padding: .5rem .8rem; }
 .pl-cutgrid summary { cursor: pointer; }
 .pl-cutgrid summary small { color: var(--muted); }
+
+/* live pipeline */
+.pl-busy { padding: .5rem .8rem; border: 1px dashed var(--volt); border-radius: .6rem; }
+.pl-pick { border: 1px solid var(--line); border-radius: .8rem; padding: .6rem .9rem; margin: .5rem 0; display: grid; gap: .35rem; }
+.pl-pick legend { font-weight: 800; padding: 0 .4rem; }
+.pl-pick label { display: flex; gap: .6rem; align-items: flex-start; }
+.pl-pick small { color: var(--muted); }

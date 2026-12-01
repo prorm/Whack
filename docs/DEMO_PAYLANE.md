@@ -23,16 +23,21 @@ Real: compiler, quote checks, graph, hard checks, resource scoring, server-issue
 ## Third-party content
 YouTube clips are bounded to the course guide's timestamps, privacy-enhanced, creator credited. Readings show their creator; sites that allow framing open in-page, others get CAPABLE's own study notes plus a credited link. No article text is copied.
 
-## Live new-role demo (CAPX pipeline, any role)
-One-time: Docker Desktop running, `docker compose --env-file .env up -d postgres`, `npm run capx:migrate --prefix app`, `npm run capx:seed --prefix app`, then `npm run build` is not needed: `npx vite build` in `app/` and `node scripts/capable_server.mjs`. Env lives in `.env` (git-ignored): `CAPX_AI_MODE=live`, `CAPX_VERTEX_LIVE=1`, an absolute `CAPX_VERTEX_ADC_PATH`, `CAPX_SOURCES_LIVE=1`, a YouTube key as `YOUTUBE_API_KEY`, and optionally `CAPX_YOUTUBE_SEARCHES_PER_DAY=40`. Demo sign-ins: `demo-employer@`, `demo-mentor@`, `demo-admin@`, `demo-ananya@capable.test` with `CAPX_DEMO_PASSWORD`.
+## Any role, live (the hiring workspace and course pages are not hardcoded)
+Paste any job post into **For employers → Post the role**. The curated Paylane post keeps its prepared 12-module course; any other post goes through the real CAPX pipeline: requirements (G1) → curriculum written by Gemini and checked by code (G2) → resources found on YouTube and scored, chosen by the mentor (G3) → media/assessment gates → Publish → the learner course at `#/paylane-course?role=<id>` (the same Watch / Read / Explain / Practice / Check pages, filled from the generated course). Skills with no validated test are labelled **study only**.
 
-**By hand in the app:** `#/employer` (paste a job post, compile, confirm G1) → `#/admin` (Pipeline: run, Run AI stages; Resources: discover) → `#/mentor` (approve G2, pick resources and approve G3) → `#/admin` Publish → `#/courses` as the learner.
-
-**Backup role: Machine Learning Intern** (never hardcoded; the course, resources and review are generated):
+**Run two servers** (with a database attached the site's own proof API is switched off, so they must be separate):
 ```
-node scripts/capx/dev/run_role.mjs "Machine Learning Intern" "Paylane Fintech (DEMO)" docs/demo/ml-intern.txt
-node scripts/capx/dev/approve_role.mjs role-<id printed above> --picks docs/demo/ml-intern.picks.json
+docker compose --env-file .env up -d postgres          # once; then capx:migrate and capx:seed in app/
+# pipeline (database, live AI, live sources) on 4189:
+PORT=4189 APP_ORIGIN=http://127.0.0.1:4189 PUBLIC_BASE_URL=http://127.0.0.1:4189 node scripts/capable_server.mjs
+# the site on 4173 (no database; unseen tests work) with the demo bridge to the pipeline:
+DATABASE_URL= CAPX_TEST_DATABASE_URL= CAPX_DEMO_UPSTREAM=http://127.0.0.1:4189 CAPABLE_ALLOW_EXAMPLE_VAULT=1 VAULT_DIR=$PWD/vault.example node scripts/capable_server.mjs
 ```
-`approve_role.mjs` is a rehearsal shortcut: its gate comments say "Scripted rehearsal review (DEMO)". For the real gates, click them yourself. A repeat run is nearly free (AI output is cached). The four voiced ML reels attach to the matching units once the learner enrolls and studies them (they are open in `?demo`).
+Env in `.env` (git-ignored): `CAPX_AI_MODE=live`, `CAPX_VERTEX_LIVE=1`, absolute `CAPX_VERTEX_ADC_PATH`, `CAPX_SOURCES_LIVE=1`, `YOUTUBE_API_KEY`, `CAPX_YOUTUBE_SEARCHES_PER_DAY=80`, `CAPX_DEMO_PASSWORD`. The bridge (`scripts/capx/dev/demo_proxy.mjs`) is demo-only: loopback callers, allowlisted pipeline paths, the DEMO accounts; every call still goes through CAPX auth, gates and the budget ledger.
 
-**Honest limits:** skills with no validated test (all ML skills, SQL, regression testing) are study-only; motion lessons are not generated for ML (no deterministic simulator); resource scores cannot tell Python from Java, so a mentor's G3 choice matters (the picks file is that choice); DEV and Hashnode sometimes return errors, so a unit can be videos-only.
+**Spending guards (paid):** Gemini is capped at $2 per day and $2 per course (`CAPX_DAY_BUDGET_MICRODOLLARS`, `CAPX_COURSE_BUDGET_MICRODOLLARS`) inside a global cap. A 19-unit post can exhaust a day's cap; the units that did pass are cached, and a retry costs only the rest. Raise the caps before demo day if you want big posts to finish in one go.
+
+**Backup role:** `docs/demo/ml-intern-pipeline.txt` (the same flow, also scriptable: `scripts/capx/dev/run_role.mjs`, `approve_role.mjs`).
+
+**Honest limits:** all ML skills, SQL and regression testing are study only; no motion lessons for subjects without a simulator; resource scoring can't tell Python from Java or a Git video from a Power BI one (the mentor's pick matters); DEV/Hashnode sometimes error; a role with an unfinished AI step shows objectives and videos but no written lesson.

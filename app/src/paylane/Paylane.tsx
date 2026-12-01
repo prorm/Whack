@@ -9,10 +9,12 @@ import { useEvidence, useReceipts } from '../os/store'
 import { stateOf } from '../os/evidence'
 import { CAP } from '../os/taxonomy'
 import {
-  AI_VIDEO_DIR, CAPSTONE, MODULES, PAYLANE_CAPS, PAYLANE_GOAL, PAYLANE_OPP, PAYLANE_REQ, STAGES, VIDEOS,
-  aiVideoSrc, embedUrl, fmt, moduleById, resourceSwarm, studyMinutes, type Clip, type Module, type Reading,
+  AI_VIDEO_DIR, CAPSTONE, PAYLANE_CAPS, PAYLANE_GOAL, PAYLANE_OPP, PAYLANE_REQ, VIDEOS,
+  aiVideoSrc, embedUrl, fmt, resourceSwarm, studyMinutes, type Clip, type Module, type Reading,
 } from './curriculum'
-import { ModuleCuts } from './cuts'
+import { ModuleCuts, UnitReels } from './cuts'
+import { useCourseView, type CourseView, type Lesson } from './live'
+import type React from 'react'
 import { examHref, moduleHref, useGates, useProgress, withFrom } from './state'
 import '../os/ui/os.css'
 import '../flux/flux.css'
@@ -41,13 +43,13 @@ function ClipPlayer({ clips }: { clips: Clip[] }) {
   const [i, setI] = useState(0)
   const c = clips[i]
   if (!c) return null
-  const v = VIDEOS[c.videoId]
+  const v = c.credit ?? VIDEOS[c.videoId]
   return <div className="pl-clips">
     <div className="pl-frame"><iframe key={embedUrl(c)} title={`${v.title} — ${c.label}`} src={embedUrl(c)} loading="lazy"
       allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div>
-    <p className="pl-credit">Video: <b>{v.title}</b> by <a href={v.channelUrl} target="_blank" rel="noreferrer">{v.channel}</a> on YouTube · plays only {fmt(c.start)}–{c.end ? fmt(c.end) : 'end'} · embedded with privacy-enhanced mode</p>
+    <p className="pl-credit">Video: <b>{v.title}</b> by <a href={v.channelUrl} target="_blank" rel="noreferrer">{v.channel}</a> on YouTube · {c.start || c.end ? <>plays only {fmt(c.start)}–{c.end ? fmt(c.end) : 'end'} · </> : null}embedded with privacy-enhanced mode</p>
     {clips.length > 1 && <ol className="pl-cliplist">{clips.map((x, k) => <li key={k}><button aria-pressed={k === i} onClick={() => setI(k)}>
-      <b>{x.label}</b><span>{VIDEOS[x.videoId].channel} · {fmt(x.start)}–{x.end ? fmt(x.end) : 'end'}{x.end ? ` · ${Math.round((x.end - x.start) / 60)} min` : ''}</span></button></li>)}</ol>}
+      <b>{x.label}</b><span>{(x.credit ?? VIDEOS[x.videoId]).channel} · {fmt(x.start)}–{x.end ? fmt(x.end) : 'end'}{x.end ? ` · ${Math.round((x.end - x.start) / 60)} min` : ''}</span></button></li>)}</ol>}
   </div>
 }
 
@@ -66,111 +68,143 @@ function ReadingCard({ r, revisit }: { r: Reading; revisit?: number }) {
   </article>
 }
 
-// ---------------------------------------------------------------- the course: #/paylane-course
-export function PaylaneCourse() {
+// ---------------------------------------------------------------- the course: #/paylane-course (curated Paylane) or ?role=<id> (generated, any role)
+function CourseGate({ children }: { children: (view: CourseView) => React.ReactNode }) {
+  const { view, error } = useCourseView()
+  if (view) return <>{children(view)}</>
+  return <Shell tab="learn"><main className="pl-page"><h1 className="sp-h1">{error ? 'This course could not open' : 'Opening the course…'}</h1>
+    <p role="status" className="os-muted">{error || 'Reading the published course from the pipeline.'}</p>
+    {error && <p className="pl-fine">The live pipeline server must be running. <a href="#/paylane-hire">Back to the hiring workspace</a></p>}</main></Shell>
+}
+export function PaylaneCourse() { return <CourseGate>{(view) => <CourseHub view={view} />}</CourseGate> }
+
+function CourseHub({ view }: { view: CourseView }) {
   const [progress, setProgress] = useProgress()
   const [gates] = useGates()
   const pp = usePassport()
   const isGoal = pp.s.goal === PAYLANE_GOAL
-  const done = Object.keys(progress.studied).length
-  const nextM = MODULES.find((m) => !progress.studied[m.id])
+  const rq = view.live ? view.key : undefined
+  const modules = view.modules
+  const done = modules.filter((m) => progress.studied[m.id]).length
+  const nextM = modules.find((m) => !progress.studied[m.id])
   useEffect(() => { if (routeParam('at') === 'capstone') document.getElementById('capstone')?.scrollIntoView() }, [])
+  const labs = [...new Map(modules.flatMap((m) => (m.lab ? [[m.lab.href, m.lab.label] as const] : []))).entries()]
   return <Shell tab="learn">
-    <header className="pl-head"><div><p className="fx-kicker">Course · Backend &amp; Payments Engineering</p>
-      <h1 className="sp-h1">Build a payment backend that never loses or doubles money</h1>
-      <p className="fx-sub">Built from {PAYLANE_REQ.org}’s own words for the {PAYLANE_REQ.role} role. 12 modules, one evolving payment service, a capstone, and unseen proof.</p>
-      <div className="pl-row">{nextM ? <a className="fx-cta in" href={moduleHref(nextM.id)}>{done ? `Continue · Module ${nextM.n}: ${nextM.title}` : 'Start · Module 1'} →</a>
-        : <a className="fx-cta in" href={examHref()}>All modules studied — take the proctored test →</a>}
-        <a className="fx-btn ghost" href="#/paylane-course?at=capstone">Capstone</a></div></div>
-      <div className="pl-goalbox">{isGoal ? <><b>Your goal</b><span>{PAYLANE_REQ.role} · Paylane</span><a href={`#/exchange?target=${PAYLANE_OPP}`}>See my match →</a></>
-        : <><b>Make this your goal?</b><span>Plan, Revise and Jobs will point at this role.</span><button className="fx-cta in" onClick={() => pp.setGoal(PAYLANE_GOAL)}>Set as my career goal</button></>}</div>
+    <header className="pl-head"><div><p className="fx-kicker">Course · {view.live ? `${view.role} · ${view.org}` : 'Backend & Payments Engineering'}</p>
+      <h1 className="sp-h1">{view.live ? view.title : 'Build a payment backend that never loses or doubles money'}</h1>
+      <p className="fx-sub">{view.subtitle}</p>
+      <div className="pl-row">{nextM ? <a className="fx-cta in" href={moduleHref(nextM.id, undefined, rq)}>{done ? `Continue · Module ${nextM.n}: ${nextM.title}` : 'Start · Module 1'} →</a>
+        : view.live ? <span className="os-state ok">All modules studied</span> : <a className="fx-cta in" href={examHref()}>All modules studied — take the proctored test →</a>}
+        {!view.live && <a className="fx-btn ghost" href="#/paylane-course?at=capstone">Capstone</a>}</div></div>
+      {!view.live && <div className="pl-goalbox">{isGoal ? <><b>Your goal</b><span>{PAYLANE_REQ.role} · Paylane</span><a href={`#/exchange?target=${PAYLANE_OPP}`}>See my match →</a></>
+        : <><b>Make this your goal?</b><span>Plan, Revise and Jobs will point at this role.</span><button className="fx-cta in" onClick={() => pp.setGoal(PAYLANE_GOAL)}>Set as my career goal</button></>}</div>}
     </header>
-    {(!gates.G2 || !gates.G3) && <p className="pl-banner" role="note">Preview: the mentor has not yet approved {!gates.G2 ? 'the curriculum (G2)' : ''}{!gates.G2 && !gates.G3 ? ' and ' : ''}{!gates.G3 ? 'its resources (G3)' : ''}. <a href="#/paylane-hire?step=curriculum">Open the mentor review →</a></p>}
-    <div className="pl-meter"><i style={{ width: `${(done / MODULES.length) * 100}%` }} /></div>
-    <p className="pl-fine">{done} of {MODULES.length} modules studied · studying never awards a skill; unseen graded work does.</p>
-    <VideoSlot moduleId="intro" title="Course introduction" />
-    {STAGES.slice(0, -1).map((st) => <section key={st.stage} className="pl-stagegroup"><h2 className="sp-h2">{st.stage} <small>· modules {st.modules} · {st.outcome}</small></h2>
-      <div className="pl-modgrid">{MODULES.filter((m) => m.stage === st.stage).map((m) => <ModuleCard key={m.id} m={m} studied={!!progress.studied[m.id]} next={m.id === nextM?.id} />)}</div></section>)}
-    <section id="capstone" className="pl-stagegroup"><h2 className="sp-h2">Capstone <small>· all modules · deliver a reliable payment backend</small></h2>
+    {!view.live && (!gates.G2 || !gates.G3) && <p className="pl-banner" role="note">Preview: the mentor has not yet approved {!gates.G2 ? 'the curriculum (G2)' : ''}{!gates.G2 && !gates.G3 ? ' and ' : ''}{!gates.G3 ? 'its resources (G3)' : ''}. <a href="#/paylane-hire?step=curriculum">Open the mentor review →</a></p>}
+    {view.live && <p className="pl-banner" role="note">{view.provenance}. Written by AI from the job post, checked by code, approved by a person. Skills with no validated test are <b>study only</b>: CAPABLE cannot award them. <a href="#/paylane-hire?step=post">Hiring workspace →</a></p>}
+    <div className="pl-meter"><i style={{ width: `${(done / Math.max(1, modules.length)) * 100}%` }} /></div>
+    <p className="pl-fine">{done} of {modules.length} modules studied · studying never awards a skill; unseen graded work does.</p>
+    {!view.live && <VideoSlot moduleId="intro" title="Course introduction" />}
+    {view.groups.map((g) => <section key={g.name} className="pl-stagegroup"><h2 className="sp-h2">{g.name} <small>· modules {g.modules} · {g.outcome}</small></h2>
+      <div className="pl-modgrid">{modules.filter((m) => m.stage === g.name).map((m) => <ModuleCard key={m.id} m={m} rq={rq} studied={!!progress.studied[m.id]} next={m.id === nextM?.id} />)}</div></section>)}
+    {!view.live && <section id="capstone" className="pl-stagegroup"><h2 className="sp-h2">Capstone <small>· all modules · deliver a reliable payment backend</small></h2>
       <div className="pl-two"><div><h3>Mandatory failure scenarios</h3>
         <table className="pl-table"><tbody>{CAPSTONE.scenarios.map((x) => <tr key={x.s}><td>{x.s}</td><td>{x.expect}</td><td><a href={moduleHref(`m${String(x.module).padStart(2, '0')}`)}>M{x.module}</a></td></tr>)}</tbody></table></div>
         <div><h3>Four invariants</h3><ol className="pl-notes">{CAPSTONE.invariants.map((i) => <li key={i.t}>{i.t}</li>)}</ol>
           <h3>Deliverables</h3><ul className="pl-notes">{CAPSTONE.deliverables.map((d) => <li key={d}>{d}</li>)}</ul>
           <label className="c2-field"><span>Your capstone repository (for mentor review)</span><input className="pl-input" placeholder="https://github.com/you/payment-backend" value={progress.repo ?? ''} onChange={(e) => setProgress({ ...progress, repo: e.target.value })} /></label>
           <p className="pl-fine">A repository link is practice for mentor review, not evidence. Proof comes from the unseen tests below.</p></div></div>
-    </section>
+    </section>}
     <section className="pl-stagegroup"><h2 className="sp-h2">Prove it</h2>
-      <p className="os-muted">Unseen work graded by code. Open any time; the more you have studied, the better you will do.</p>
-      <div className="pl-row"><a className="fx-cta in" href={examHref()}>Proctored unseen test</a><a className="fx-btn ghost" href="#/codelab?from=capstone">CodeLab unseen incident</a><a className="fx-btn ghost" href="#/ailab?from=capstone">AI Pair</a><a className="fx-btn ghost" href="#/paylane-certificate">Certificate</a></div></section>
+      {view.live ? <><p className="os-muted">None of this role’s skills has a validated unseen test yet, so CAPABLE shows them as study only instead of pretending. Practise in the labs; a reviewer can add a validated assessment later.</p>
+        <div className="pl-row">{labs.map(([href, label]) => <a key={href} className="fx-btn ghost" href={withFrom(href, 'capstone', rq)}>{label}</a>)}</div></>
+        : <><p className="os-muted">Unseen work graded by code. Open any time; the more you have studied, the better you will do.</p>
+          <div className="pl-row"><a className="fx-cta in" href={examHref()}>Proctored unseen test</a><a className="fx-btn ghost" href="#/codelab?from=capstone">CodeLab unseen incident</a><a className="fx-btn ghost" href="#/ailab?from=capstone">AI Pair</a><a className="fx-btn ghost" href="#/paylane-certificate">Certificate</a></div></>}
+    </section>
   </Shell>
 }
-function ModuleCard({ m, studied, next }: { m: Module; studied: boolean; next: boolean }) {
-  return <a className={`pl-mod ${studied ? 'done' : ''} ${next ? 'next' : ''}`} href={moduleHref(m.id)}>
+function ModuleCard({ m, studied, next, rq }: { m: Module & { studyOnly?: boolean }; studied: boolean; next: boolean; rq?: string }) {
+  return <a className={`pl-mod ${studied ? 'done' : ''} ${next ? 'next' : ''}`} href={moduleHref(m.id, undefined, rq)}>
     <span className="pl-modn">M{m.n}{next ? ' · up next' : ''}</span><b>{m.title}</b><span>{m.purpose}</span>
-    <small>{m.clips.length} clip{m.clips.length === 1 ? '' : 's'} · {m.readings.length} readings · ~{studyMinutes(m)} min{m.core ? '' : ' · extension'}{studied ? ' · ✓ studied' : ''}</small>
+    <small>{m.clips.length} video{m.clips.length === 1 ? '' : 's'} · {m.readings.length} reading{m.readings.length === 1 ? '' : 's'} · ~{studyMinutes(m)} min{m.core ? '' : ' · extension'}{m.studyOnly ? ' · study only' : ''}{studied ? ' · ✓ studied' : ''}</small>
   </a>
 }
 
-// ---------------------------------------------------------------- one module: #/paylane-module?m=m07
+// ---------------------------------------------------------------- one module: #/paylane-module?m=m07 (&role=<id> for a generated course)
 type Lane = 'watch' | 'read' | 'explain' | 'practice' | 'check'
 const LANES: Lane[] = ['watch', 'read', 'explain', 'practice', 'check']
 const cap1 = (s: string) => s[0].toUpperCase() + s.slice(1)
-export function PaylaneModule() {
-  const m = moduleById(routeParam('m')) ?? MODULES[0]
+export function PaylaneModule() { return <CourseGate>{(view) => <ModulePage view={view} />}</CourseGate> }
+function ModulePage({ view }: { view: CourseView }) {
+  const m = view.modules.find((x) => x.id === routeParam('m')) ?? view.modules[0]
+  const rq = view.live ? view.key : undefined
   const [progress, setProgress] = useProgress()
   const [lane, setLaneState] = useState<Lane>(() => (LANES.includes(routeParam('lane') as Lane) ? routeParam('lane') : 'watch') as Lane)
   const go = (l: Lane) => { setLaneState(l); window.scrollTo(0, 0) }
-  const swarm = useMemo(() => resourceSwarm().filter((x) => x.module === m.n), [m.n])
+  const swarm = useMemo(() => (view.live ? [] : resourceSwarm().filter((x) => x.module === m.n)), [m.n, view.live])
   const recall = progress.recall[m.id] ?? {}
   const tasks = progress.tasks[m.id] ?? []
-  const i = MODULES.indexOf(m)
+  const i = view.modules.indexOf(m)
   const answered = Object.keys(recall).length
   const studied = !!progress.studied[m.id]
   const li = LANES.indexOf(lane)
-  const prev = MODULES[i - 1], nextMod = MODULES[i + 1]
+  const prev = view.modules[i - 1], nextMod = view.modules[i + 1]
+  const end = view.live ? <a className="fx-cta in" href={`#/paylane-course?role=${view.key}`}>Back to the course →</a> : <a className="fx-cta in" href={examHref()}>Proctored test →</a>
   return <Shell tab="learn">
-    <a className="sp-back" href="#/paylane-course">← Backend &amp; Payments course</a>
-    <p className="fx-kicker">Module {m.n} of {MODULES.length} · {m.stage}{m.core ? '' : ' · extension'}</p>
+    <a className="sp-back" href={view.live ? `#/paylane-course?role=${view.key}` : '#/paylane-course'}>← {view.live ? view.title : 'Backend & Payments course'}</a>
+    <p className="fx-kicker">Module {m.n} of {view.modules.length} · {m.stage}{m.core ? '' : ' · extension'}</p>
     <h1 className="sp-h1">{m.title}</h1>
     <p className="fx-sub">{m.purpose}</p>
-    {m.caps.length > 0 && <p className="pl-fine">Teaches toward: {m.caps.map(capTitle).join(', ')} — proven only by unseen graded work.</p>}
+    {m.caps.length > 0 && <p className="pl-fine">Teaches toward: {m.caps.map(capTitle).join(', ')} — {(m as { studyOnly?: boolean }).studyOnly ? 'study only: no validated test exists yet, so it cannot be awarded.' : 'proven only by unseen graded work.'}</p>}
     <nav className="pl-lanes" role="tablist" aria-label="Learn lanes">{LANES.map((l, k) =>
       <button key={l} role="tab" aria-selected={lane === l} onClick={() => go(l)}>{k + 1} · {cap1(l)}{l === 'check' && answered ? ` · ${answered}/${m.recall.length}` : ''}</button>)}</nav>
     <section className="pl-lane-body">
-      {lane === 'watch' && <><VideoSlot moduleId={m.id} title={m.title} />
-        {m.clips.length ? <ClipPlayer clips={m.clips} /> : <p className="os-muted">No external clip fits this module — read the sources next.</p>}
+      {lane === 'watch' && <>{!view.live && <VideoSlot moduleId={m.id} title={m.title} />}
+        {m.clips.length ? <ClipPlayer clips={m.clips} /> : <p className="os-muted">No video was approved for this module — read the lesson next.</p>}
         {m.lessons.length > 0 && <p className="pl-row">{m.lessons.map((l) => <a key={l.id} className="fx-btn ghost" href={withFrom(`#/fl-lesson?id=${l.id}`, m.id)}>Interactive motion lesson: {l.title} →</a>)}</p>}</>}
-      {lane === 'read' && <div className="pl-reads">{m.readings.map((r, k) => <ReadingCard key={r.url + k} r={r} revisit={swarm[k]?.duplicateOf} />)}</div>}
+      {lane === 'read' && <div className="pl-reads">
+        {(m as { lesson?: Lesson }).lesson && <LessonCard lesson={(m as { lesson: Lesson }).lesson} />}
+        {m.readings.map((r, k) => <ReadingCard key={r.url + k} r={r} revisit={swarm[k]?.duplicateOf} />)}
+        {!m.readings.length && !(m as { lesson?: Lesson }).lesson && <p className="os-muted">No reading is attached to this module yet.</p>}</div>}
       {lane === 'explain' && <div>
         <h3>Key ideas</h3><ul className="pl-notes">{m.concepts.map((c) => <li key={c}>{c}</li>)}</ul>
         <h3>Explain it back</h3><p>{m.checkpoint}</p>
         <textarea className="pl-input pl-area" rows={6} aria-label="Your explanation" placeholder="In your own words…" value={progress.notes[m.id] ?? ''} onChange={(e) => setProgress({ ...progress, notes: { ...progress.notes, [m.id]: e.target.value } })} />
         <p className="pl-fine">Notes stay on this device. A mentor can read them only if you share them.</p></div>}
       {lane === 'practice' && <div>
-        <h3>Practical task · add it to your payment service</h3>
+        <h3>Practical task{view.live ? '' : ' · add it to your payment service'}</h3>
+        {(m as { lesson?: Lesson }).lesson?.context && <p className="os-muted">{(m as { lesson: Lesson }).lesson.context}</p>}
         <ul className="pl-tasks">{m.task.map((t, k) => <li key={t}><label><input type="checkbox" checked={tasks.includes(k)} onChange={() => setProgress({ ...progress, tasks: { ...progress.tasks, [m.id]: tasks.includes(k) ? tasks.filter((x) => x !== k) : [...tasks, k] } })} /> {t}</label></li>)}</ul>
         <div className="pl-row">{m.lessons.map((l) => <a key={l.id} className="fx-btn ghost" href={withFrom(`#/fl-lesson?id=${l.id}`, m.id)}>Motion lesson: {l.title}</a>)}
-          {m.lab && <a className="fx-cta in" href={withFrom(m.lab.href, m.id)}>{m.lab.label} →</a>}</div>
-        <p className="pl-fine">Practice is never proof. A bar at the top of the lab brings you back here.</p></div>}
+          {m.lab && <a className="fx-cta in" href={withFrom(m.lab.href, m.id, rq)}>{m.lab.label} →</a>}</div>
+        <p className="pl-fine">Practice is never proof. {m.lab ? 'A bar at the top of the lab brings you back here.' : ''}</p></div>}
       {lane === 'check' && <div>
         {m.recall.map((q, k) => <RecallQ key={k} q={q} picked={recall[k]} pick={(o) => setProgress({ ...progress, recall: { ...progress.recall, [m.id]: { ...recall, [k]: o } } })} />)}
+        {!m.recall.length && <p className="os-muted">This module has no recall questions yet. Explain it back in the Explain lane, then mark it studied.</p>}
         <div className="pl-row">
           <button className="fx-cta in" disabled={answered < m.recall.length || studied} onClick={() => setProgress({ ...progress, studied: { ...progress.studied, [m.id]: Date.now() } })}>{studied ? '✓ Module studied' : answered < m.recall.length ? `Answer all ${m.recall.length} checks to finish` : 'Mark module studied'}</button>
         </div>
         {studied && <div className="pl-done"><b>Module {m.n} done.</b>
           {m.lessons[0] && <span>Its revision reels appear in <a href="#/flux-reels?goal=job-payments-support">Revise</a> once you finish the motion lesson.</span>}
-          <div className="pl-row">{nextMod ? <a className="fx-cta in" href={moduleHref(nextMod.id)}>Next: Module {nextMod.n} · {nextMod.title} →</a> : <a className="fx-cta in" href={examHref()}>Take the proctored test →</a>}
-            {m.lab && <a className="fx-btn ghost" href={withFrom(m.lab.href, m.id)}>{m.lab.label}</a>}</div></div>}
-        <ModuleCuts moduleId={m.id} />
+          <div className="pl-row">{nextMod ? <a className="fx-cta in" href={moduleHref(nextMod.id, undefined, rq)}>Next: Module {nextMod.n} · {nextMod.title} →</a> : end}
+            {m.lab && <a className="fx-btn ghost" href={withFrom(m.lab.href, m.id, rq)}>{m.lab.label}</a>}</div></div>}
+        {view.live ? <UnitReels capabilityIds={m.caps} studied={studied} /> : <ModuleCuts moduleId={m.id} />}
         <p className="pl-fine">Recall checks are practice. They never award a skill.</p></div>}
     </section>
     <div className="pl-row pl-stepper">
       {li > 0 ? <button className="fx-btn ghost" onClick={() => go(LANES[li - 1])}>← {cap1(LANES[li - 1])}</button>
-        : prev ? <a className="fx-btn ghost" href={moduleHref(prev.id)}>← Module {prev.n}</a> : <span />}
+        : prev ? <a className="fx-btn ghost" href={moduleHref(prev.id, undefined, rq)}>← Module {prev.n}</a> : <span />}
       {li < LANES.length - 1 ? <button className="fx-cta in" onClick={() => go(LANES[li + 1])}>Next: {cap1(LANES[li + 1])} →</button>
-        : nextMod ? <a className="fx-cta in" href={moduleHref(nextMod.id)}>Module {nextMod.n} →</a> : <a className="fx-cta in" href={examHref()}>Proctored test →</a>}
+        : nextMod ? <a className="fx-cta in" href={moduleHref(nextMod.id, undefined, rq)}>Module {nextMod.n} →</a> : end}
     </div>
   </Shell>
+}
+function LessonCard({ lesson }: { lesson: Lesson }) {
+  return <article className="pl-read"><header><div><b>Lesson</b><span className="pl-credit">Drafted by AI from this role’s requirements · validated by code · approved by a mentor (DEMO)</span></div></header>
+    <p>{lesson.explanation}</p>
+    {lesson.workedExample && <><h4>Worked example</h4><p>{lesson.workedExample}</p></>}
+    {lesson.criteria.length > 0 && <><h4>You can do this when…</h4><ul className="pl-notes">{lesson.criteria.map((c) => <li key={c}>{c}</li>)}</ul></>}
+    {lesson.misconceptions.length > 0 && <><h4>Common mistake</h4>{lesson.misconceptions.map((x) => <p key={x.text}><b>✗ {x.text}</b><br />✓ {x.correction}</p>)}</>}
+  </article>
 }
 function RecallQ({ q, picked, pick }: { q: Module['recall'][number]; picked?: number; pick: (o: number) => void }) {
   const done = picked !== undefined

@@ -35,7 +35,7 @@ const TOOL_CANDIDATES = [
 const VAGUE_WORK = /\b(?:strong knowledge|fast[- ]paced|excellent skills|good understanding|rockstar|ninja)\b/iu
 const FILLER_UNKNOWN = /\b(?:behalf|candidate|developer|engineer|job|manager|reviewer|role|team|using|work)\b/iu
 // Greetings, sign-offs and our own redaction masks are never requirements.
-const NOISE_UNKNOWN = /^(?:hey|hi|hello|thanks|thank you|cheers|regards|questions?|please|bonus|redacted(?::[a-z_]+)?)$/iu
+const NOISE_UNKNOWN = /^(?:hey|hi|hello|thanks|thank you|cheers|regards|questions?|please|bonus|you|your|yours|we|us|our|they|them|it|this|that|redacted(?::[a-z_]+)?)$/iu
 const META_TEXT = /\b(?:ignore (?:all |previous |prior )?instructions|system prompt|override instructions|force approval|grant access)\b/iu
 const VALIDATION = new Set(['validated', 'awaiting_validation', 'supervised'])
 const sameText = text => text.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ')

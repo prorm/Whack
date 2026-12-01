@@ -7,12 +7,14 @@ import { approveAllGates, examHref, moduleHref, resetPaylane } from './state'
 export function CourseReturn() {
   const from = routeParam('from')
   if (!from) return null
+  const fromRole = routeParam('fromRole') ?? undefined
   const m = MODULES.find((x) => x.id === from)
-  if (!m && from !== 'capstone') return null
-  const href = m ? moduleHref(m.id, 'practice') : '#/paylane-course?at=capstone'
+  const liveModule = !m && from.startsWith('u-') && fromRole
+  if (!m && !liveModule && from !== 'capstone') return null
+  const href = m ? moduleHref(m.id, 'practice') : liveModule ? moduleHref(from, 'practice', fromRole) : fromRole ? `#/paylane-course?role=${fromRole}` : '#/paylane-course?at=capstone'
   return <div className="pl-return" role="navigation" aria-label="Return to your course">
-    <a href={href}>← Back to {m ? `Module ${m.n} · ${m.title}` : 'the capstone'}</a>
-    <span>Backend &amp; Payments course</span>
+    <a href={href}>← Back to {m ? `Module ${m.n} · ${m.title}` : liveModule ? 'your module' : fromRole ? 'the course' : 'the capstone'}</a>
+    <span>Your course</span>
   </div>
 }
 

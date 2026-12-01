@@ -12,6 +12,7 @@ import { capableUpgrade } from './capable_upgrade.mjs'
 import { quickChecks } from './capable_quickcheck.mjs'
 import { loadVault, provable } from './codelab_exams.mjs'
 import { loadEnvironment, localDemoPageRedirect } from './capx/platform/config.mjs'
+import { createDemoProxy } from './capx/dev/demo_proxy.mjs'
 import { createPlatform, legacyAuthError, platformDisabled, platformPath } from './capx/platform/index.mjs'
 import { createMotionMedia } from './capx/motion_media.mjs'
 import { createReviewedMotionMedia } from './capx/reviewed_motion_media.mjs'
@@ -54,6 +55,9 @@ const localCodeDemo = !platform && ['127.0.0.1', 'localhost', '::1'].includes(ho
 const upgrade = capableUpgrade(db, gemini, createVoice(modelDb, { env: legacyProviderEnv }), { vault, allowCodeRun: localCodeDemo })
 const narrate = createNarration(modelDb, { env: legacyProviderEnv })
 const quick = quickChecks(db)
+// Demo-only: drive the CAPX pipeline from this site when a CAPX server is running upstream (see scripts/capx/dev/demo_proxy.mjs).
+const demoBridge = process.env.CAPX_DEMO_UPSTREAM && !platform && ['127.0.0.1', 'localhost', '::1'].includes(host)
+  ? createDemoProxy({ upstream: process.env.CAPX_DEMO_UPSTREAM, password: process.env.CAPX_DEMO_PASSWORD }) : null
 
 const tokenPattern = /^Bearer ([a-f0-9-]{36})$/i
 const hash = (value) => createHash('sha256').update(value).digest()
@@ -231,6 +235,12 @@ createServer(async (request, response) => {
       return json(response, status, payload)
     }
     if (motionMedia.matches(pathname) || reviewedMotion.matches(pathname) || reelMedia.matches(pathname)) return await motion(request, response, pathname)
+    if (pathname === '/api/demo/capx' && demoBridge && request.method === 'POST') {
+      let body
+      try { body = await readJson(request, 64_000) } catch { return json(response, 400, { error: 'Invalid request.' }) }
+      const [status, payload] = await demoBridge(request, body)
+      return json(response, status, payload)
+    }
     if (pathname.startsWith('/api/')) await api(request, response, pathname)
     else await file(request, response, pathname === '/verify' ? '/' : pathname)
   } catch (error) {

@@ -37,9 +37,9 @@ export const approveAllGates = () => {
 
 /** The unseen, proctored check for a payments capability. `back` makes its result lead on to the job match and certificate. */
 export const examHref = (c: 'pay.idempotency' | 'pay.backoff' = 'pay.idempotency') => `#/paylane-exam?c=${c}&back=${PAYLANE_GOAL}`
-export const moduleHref = (id: string, lane?: string) => `#/paylane-module?m=${id}${lane ? `&lane=${lane}` : ''}`
+export const moduleHref = (id: string, lane?: string, role?: string) => `#/paylane-module?m=${id}${lane ? `&lane=${lane}` : ''}${role ? `&role=${role}` : ''}`
 /** Appends the "you came from module X" marker so a lab or lesson can lead back. */
-export const withFrom = (href: string, moduleId: string) => `${href}${href.includes('?') ? '&' : '?'}from=${moduleId}`
+export const withFrom = (href: string, moduleId: string, role?: string) => `${href}${href.includes('?') ? '&' : '?'}from=${moduleId}${role ? `&fromRole=${role}` : ''}`
 
 export function Gate({ id, gates, setGates }: { id: GateId; gates: GateState; setGates: (g: GateState) => void }) {
   const g = gates[id], meta = GATES[id]

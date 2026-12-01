@@ -14,7 +14,7 @@ export const PAYLANE_GOAL = 'job-payments-support'
 export const PAYLANE_COMPILED = compileRequirement(PAYLANE_REQ.text)
 export const PAYLANE_CAPS = closure(PAYLANE_COMPILED.matched.map((m) => m.id))
 
-export interface Clip { videoId: string; start: number; end?: number; label: string }
+export interface Clip { videoId: string; start: number; end?: number; label: string; credit?: { title: string; channel: string; channelUrl: string } }
 export interface Video { videoId: string; title: string; channel: string; channelUrl: string }
 export interface Reading {
   title: string; url: string; site: string; by: string
@@ -26,7 +26,7 @@ export interface Reading {
 }
 export interface Recall { q: string; options: { t: string; ok?: boolean }[]; why: string }
 export interface Module {
-  n: number; id: string; title: string; stage: Stage; purpose: string
+  n: number; id: string; title: string; stage: string; purpose: string
   concepts: string[]
   readings: Reading[]
   clips: Clip[]

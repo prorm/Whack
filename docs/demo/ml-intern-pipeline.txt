@@ -1,0 +1,8 @@
+Join our applied ML team as a Machine Learning Intern to clean datasets, build data pipelines, and deploy Python inference endpoints.
+In your first 30 days, you will:
+- Write Python scripts for data cleaning, handling messy data, duplicates, and data quality checks before model training.
+- Query PostgreSQL databases with SQL and joins, and reconcile metrics in spreadsheets and dashboards for weekly KPI analysis.
+- Wrap trained models in a REST API endpoint with proper HTTP status codes, error handling, and logging so we can trace failures.
+- Write unit tests and regression test cases for edge cases, and use GitHub pull requests for code review.
+- Use AI coding assistants (LLM / Copilot) safely while following AI governance and data protection rules (no secrets or customer data in prompts).
+- Package services with Docker containers and CI/CD pipelines on Linux.
