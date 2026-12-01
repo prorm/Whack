@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import type { Api, CapabilityDTO, CourseDTO, EvidenceSummaryDTO, RequirementDTO, RoleDTO } from '../platform/contract'
+import type { Api, CapabilityDTO, CourseDTO, EvidenceSummaryDTO, RequirementDTO, RoleDTO, UnitLessonDTO } from '../platform/contract'
 import { PublishedAiProvenance } from './AiReview'
 import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, paylane, paymentsTest, stamp, useAction, useRemote } from './shared'
 import { StudyTools } from './StudyTools'
@@ -53,6 +53,65 @@ function Roles({ roles }: { roles: RoleDTO[] }) {
     <p>{role.capabilityIds.length} role requirements</p>
     <ActionLink href={`#/gps/${role.id}`} secondary>View role requirements</ActionLink>
   </Panel>)}</div>
+}
+
+/** Prediction practice from the reviewed lesson. Answers stay in this browser; nothing is graded, sent or awarded. */
+function PredictFirst({ question, index }: { question: NonNullable<UnitLessonDTO['predictionQuestions']>[number]; index: number }) {
+  const [picked, setPicked] = useState<number | null>(null)
+  return <div className="cx-predict" role="group" aria-label={`Prediction ${index + 1}`}>
+    <p><strong>Predict first.</strong> {question.prompt}</p>
+    <div className="cx-actions">{question.choices.map((choice, i) => <button key={i} type="button" className="cx-button cx-secondary cx-small"
+      aria-pressed={picked === i} onClick={() => setPicked(i)}>{choice}</button>)}</div>
+    {picked !== null && <Message>{picked === question.answerIndex ? 'That matches the reviewed answer. ' : `The reviewed answer is "${question.choices[question.answerIndex]}". `}{question.explanation}</Message>}
+  </div>
+}
+
+function UnitLesson({ lesson, open }: { lesson: UnitLessonDTO; open: boolean }) {
+  return <details className="cx-lesson" open={open}>
+    <summary>Read the lesson</summary>
+    {lesson.workplaceContext && <p className="cx-lesson-context"><strong>At work.</strong> {lesson.workplaceContext}</p>}
+    {lesson.explanation && <><h4>The idea</h4><p className="cx-prose">{lesson.explanation}</p></>}
+    {lesson.workedExample && <><h4>Worked example</h4><p className="cx-prose">{lesson.workedExample}</p></>}
+    {lesson.misconceptions?.length ? <><h4>Watch out for</h4><ul>{lesson.misconceptions.map((item) => <li key={item.id}>
+      <strong>{item.text}</strong>{item.correction && <> {item.correction}</>}</li>)}</ul></> : null}
+    {lesson.predictionQuestions?.map((question, index) => <PredictFirst key={index} question={question} index={index} />)}
+    {lesson.successCriteria?.length ? <><h4>You can do this when</h4><ul>{lesson.successCriteria.map((item) => <li key={item}>{item}</li>)}</ul></> : null}
+    <p className="cx-note">Learning material only. Practice here never counts as evidence.</p>
+  </details>
+}
+
+type MentorReply = { kind: string; mode: string; model?: string | null; answer: string; workedExample?: string; followUpQuestion?: string
+  recommendedActivity?: string; escalateToMentor?: boolean; citations?: { field: string; index: number; text?: string }[]; notice?: string; aiStatus?: string }
+const mentorMode: Record<string, string> = { live: 'Live AI mentor', cached: 'Cached AI reply (same question asked before)', fixture: 'Synthetic fixture, not a model', deterministic: 'Rule-based reply from the published unit (no AI)' }
+
+/** Learner-facing mentor. The server answers only from this published unit; replies never grade, award or reveal assessments. */
+function MentorPanel({ api, courseId, version, unitId }: { api: Api; courseId: string; version: number; unitId: string }) {
+  const [question, setQuestion] = useState('')
+  const [reply, setReply] = useState<MentorReply | null>(null)
+  const action = useAction()
+  function ask() {
+    if (!question.trim()) return
+    void action.run(async () => setReply(await api<MentorReply>('/coach/ask', { method: 'POST', body: { courseId, version, unitId, question } })))
+  }
+  return <details className="cx-mentor">
+    <summary>Ask the mentor about this unit</summary>
+    <label className="cx-field"><span>Describe what you think, or where you are stuck</span>
+      <textarea rows={3} maxLength={600} value={question} onChange={(event) => setQuestion(event.target.value)}
+        placeholder="For example: if the webhook is retried with the same event ID, isn't that a second payment?" /></label>
+    <button type="button" className="cx-button cx-primary cx-small" disabled={action.busy || !question.trim()} onClick={ask}>{action.busy ? 'Thinking…' : 'Ask'}</button>
+    {action.error && <Message error>{action.error}</Message>}
+    {reply && <div className="cx-mentor-reply" aria-live="polite">
+      <div className="cx-tags"><Badge tone={reply.mode === 'live' || reply.mode === 'cached' ? 'info' : 'warn'}>{mentorMode[reply.mode] ?? reply.mode}</Badge>
+        {reply.model && <Badge>{reply.model}</Badge>}{reply.escalateToMentor && <Badge tone="warn">Needs a human mentor</Badge>}</div>
+      <p className="cx-prose">{reply.answer}</p>
+      {reply.workedExample && <><h4>A new worked example</h4><p className="cx-prose">{reply.workedExample}</p></>}
+      {reply.followUpQuestion && <p><strong>Check yourself:</strong> {reply.followUpQuestion}</p>}
+      {reply.recommendedActivity && <p><strong>Suggested next:</strong> {reply.recommendedActivity === 'workplace' ? 'the workplace ticket' : reply.recommendedActivity === 'checkpoint' ? 'the unit checkpoint' : `the ${reply.recommendedActivity} lane`}</p>}
+      {reply.citations?.length ? <details><summary>Grounded in {reply.citations.length} reviewed passage{reply.citations.length === 1 ? '' : 's'}</summary>
+        <ul>{reply.citations.map((item, index) => <li key={index}><code>{item.field}[{item.index}]</code> {item.text}</li>)}</ul></details> : null}
+      <p className="cx-note">{reply.notice ?? 'Practice help only. It does not grade or award anything.'}</p>
+    </div>}
+  </details>
 }
 
 export function Learner({ api }: { api: Api }) {
@@ -288,6 +347,12 @@ export function Courses({ api, id, userId }: { api: Api; id?: string; userId: st
           {previous ? 'Continue' : 'Start with'} {suggested.title}
         </button>}
       </div>
+      {course.aiPlan && <details className="cx-course-plan"><summary>How this course is planned</summary>
+        <p>{course.aiPlan.summary}</p>
+        <ol>{course.aiPlan.modules.map((module) => <li key={module.title}><strong>{module.title}</strong> · {module.purpose}</li>)}</ol>
+        {course.aiPlan.foundationalConcepts.length > 0 && <><h4>Foundations</h4><ul>{course.aiPlan.foundationalConcepts.map((item) => <li key={item}>{item}</li>)}</ul></>}
+        {course.aiPlan.provenance && <PublishedAiProvenance label="Curriculum plan" value={course.aiPlan.provenance} />}
+      </details>}
       <details className="cx-course-outline"><summary>Browse course outline</summary>
         <ul>{modules.map((module) => <li key={module.id}><strong>{module.title}</strong><ul>
           {module.units.map((unit) => <li key={unit.id}><button type="button" onClick={() => navigateUnit(unit.id)}>{unit.title}</button></li>)}
@@ -316,8 +381,10 @@ export function Courses({ api, id, userId }: { api: Api; id?: string; userId: st
           </div>
           {prerequisites.length > 0 && <p className="cx-unit-requires">Builds on {prerequisites.join(', ')}</p>}
           <ul>{unit.objectives.map((objective) => <li key={objective}>{objective}</li>)}</ul>
+          {unit.lesson && <UnitLesson lesson={unit.lesson} open={lane === 'read'} />}
           {unit.applicationTask && <p><strong>Work task</strong> {unit.applicationTask}</p>}
-          {unit.misconceptions?.length ? <details><summary>Common misconceptions</summary><ul>
+          {enrolled && <MentorPanel api={api} courseId={id!} version={version} unitId={unit.id} />}
+          {!unit.lesson && unit.misconceptions?.length ? <details><summary>Common misconceptions</summary><ul>
             {unit.misconceptions.map((item) => <li key={item}>{item}</li>)}
           </ul></details> : null}
           {unit.reviewedAi?.outline && <PublishedAiProvenance label="Learning objectives" value={unit.reviewedAi.outline} />}

@@ -3,6 +3,8 @@
 // (fixture transport, labelled) must stay inside each course's own units and approved evidence.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { compileOutline } from './outline-fixture.mjs'
+import { validateOutline } from '../../../scripts/capx/intelligence/ai/stages.mjs'
 import { compareRoleGraphs, compileWorkProfile } from '../../../scripts/capx/intelligence/compiler.mjs'
 import { buildCourse, validateCourse } from '../../../scripts/capx/intelligence/curriculum.mjs'
 import { createAiClient, createMemoryAiStore } from '../../../scripts/capx/intelligence/ai/client.mjs'
@@ -68,11 +70,13 @@ test('the shared foundation and employer branches come from the three real compi
 test('fixture-mode A2 proposals stay inside each course and link only approved evidence', async () => {
   const client = createAiClient({ store: createMemoryAiStore(), config: loadAiConfig({ CAPX_AI_MODE: 'fixture' }) })
   for (const { role, course } of courses) {
-    const a2 = await client.invoke({ stage: 'A2', context: { role, course, assessments } })
-    assert.equal(a2.status, 'succeeded', `${role.id}: ${JSON.stringify(a2.errors)}`)
+    const { outline } = await compileOutline(client, { role, course, assessments })
+    assert.ok(outline, `${role.id}: the staged outline assembled`)
+    const checked = validateOutline(outline, { role, course, assessments })
+    assert.equal(checked.ok, true, `${role.id}: ${checked.errors.join('; ')}`)
     const ids = new Set(course.modules.flatMap((module) => module.units).map((unit) => unit.id))
-    assert.ok(a2.output.units.every((unit) => ids.has(unit.unitId)))
-    const linked = a2.output.units.flatMap((unit) => unit.objectives).filter((objective) => objective.evidence !== 'learning-only')
+    assert.ok(outline.units.every((unit) => ids.has(unit.unitId)))
+    const linked = outline.units.flatMap((unit) => unit.objectives).filter((objective) => objective.evidence !== 'learning-only')
     if (role.id === 'role-synthetic-cloud') assert.equal(linked.length, 0, 'no approved assessment covers cloud delivery, so everything is learning-only')
     else assert.ok(linked.length > 0 || role.id === 'role-synthetic-api')
   }

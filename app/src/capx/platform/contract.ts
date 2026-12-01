@@ -93,6 +93,15 @@ export interface CourseDTO {
   modules: ModuleDTO[]
   demo: boolean
   provenance?: string
+  estimatedMinutes?: number
+  aiPlan?: {
+    summary: string
+    foundationalConcepts: string[]
+    modules: { title: string; purpose: string; unitIds: string[] }[]
+    misconceptionPriorities?: { unitId: string; focus: string }[]
+    rationale?: string
+    provenance?: ReviewedAiProvenance
+  }
 }
 
 export interface ModuleDTO {
@@ -118,11 +127,22 @@ export interface UnitDTO {
   validation: Validation
   misconceptions?: string[]
   applicationTask?: string
+  lesson?: UnitLessonDTO
   reviewedAi?: {
     outline?: ReviewedAiProvenance
     checkpoint?: ReviewedAiProvenance
     motion?: ReviewedMotionArtifact[]
   }
+}
+
+export interface UnitLessonDTO {
+  workplaceContext?: string
+  explanation?: string
+  workedExample?: string
+  misconceptions?: { id: string; text: string; correction: string | null }[]
+  predictionQuestions?: { prompt: string; choices: string[]; answerIndex: number; explanation: string; misconceptionId: string | null }[]
+  successCriteria?: string[]
+  resourceSearchConcepts?: string[]
 }
 
 export interface ReviewedAiProvenance {

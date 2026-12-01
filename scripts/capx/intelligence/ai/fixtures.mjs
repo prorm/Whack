@@ -22,23 +22,40 @@ export const SYNTHETIC = {
       start: item.span.start, end: item.span.end, reason: 'No canonical capability and no validated assessment.' }))
     return { workUnits, unsupported }
   },
-  A2(payload) {
+  'A2.1'(payload) {
+    // Group units into ordered modules of up to four refs; the input order already respects prerequisites.
+    const modules = []
+    payload.units.forEach((unit, index) => {
+      if (index % 4 === 0) modules.push({ title: `Synthetic module ${modules.length + 1}`, purpose: 'Synthetic fixture grouping in prerequisite order.', unitRefs: [] })
+      modules.at(-1).unitRefs.push(unit.ref)
+    })
     return {
-      units: payload.units.map((unit) => {
-        const base = unit.currentObjectives[0] ?? `Explain ${unit.title.toLowerCase()} in a workplace scenario.`
-        const verb = verbFor(base)
-        const covered = payload.approvedAssessments.find((item) => item.capabilityIds.some((id) => unit.capabilityIds.includes(id)))
-        return {
-          unitId: unit.unitId,
-          objectives: [{ text: `${verb[0].toUpperCase()}${verb.slice(1)} ${base.replace(/^Given /i, 'given ').replace(/\.$/, '')}.`, verb, evidence: covered ? `assessment:${covered.blueprintId}` : 'learning-only' }],
-          misconceptions: [{ id: `mc.${unit.unitId.split('-unit-').pop().slice(0, 40)}`, text: `A plausible ${unit.title.toLowerCase()} answer is accepted without an observable check.` }],
-          applicationTask: `Apply ${unit.title.toLowerCase()} to one synthetic Paylane ticket and record the check you ran.`,
-          effortMinutes: covered ? 45 : 30,
-        }
-      }),
-      capstone: { title: 'Synthetic capstone: resolve one week-one incident', brief: 'Investigate a synthetic incident end to end, write a regression test and a short report for mentor review.' },
-      rationale: 'Synthetic fixture: objectives are restated from the deterministic draft; evidence is linked only where an approved blueprint covers the unit.',
+      strategy: `Synthetic fixture strategy for ${payload.roleTitle}: start from the work profile, teach each unit through one realistic ticket, and keep every assessment link decided by the server.`,
+      modules, foundationalConcepts: ['Observable checks beat plausible explanations.', 'Every money movement must reconcile.'],
+      misconceptionPriorities: payload.units.slice(0, 3).map((unit) => ({ unitRef: unit.ref, focus: `A plausible ${unit.title.toLowerCase()} answer is accepted without a repeatable check.` })),
+      capstone: { title: 'Synthetic capstone: resolve one week-one incident', brief: 'Investigate a synthetic incident end to end, write a regression test and a short report for mentor review.',
+        successCriteria: ['The report names the failing invariant and the evidence for it.', 'A check fails before the fix and passes after it.'] },
+      rationale: 'Synthetic fixture: the plan restates the deterministic draft so the pipeline can be rehearsed without a model.',
     }
+  },
+  'A2.2'(payload) {
+    return { units: payload.units.map((unit) => {
+      const base = unit.currentObjectives[0] ?? `Explain ${unit.title.toLowerCase()} in a workplace scenario.`
+      const verb = verbFor(base)
+      return {
+        ref: unit.ref,
+        objectives: [{ verb, text: `${verb[0].toUpperCase()}${verb.slice(1)} ${base.replace(/^Given /i, 'given ').replace(/\.$/, '')}.` }],
+        workplaceContext: `Synthetic fixture: a Paylane DEMO ticket where ${unit.title.toLowerCase()} decides whether a customer is charged correctly.`,
+        explanation: `Synthetic fixture explanation for ${unit.title}. A working engineer treats every claim about ${unit.title.toLowerCase()} as something to observe, not assume. Start from the symptom in the ticket, state the rule the system must keep, then find the one observation that would show the rule holding or breaking. Repeat that observation after any change.`,
+        workedExample: `Synthetic worked example: the ticket reports 2 charges for 1 order. Step 1, list both events. Step 2, compare their keys. Step 3, state which rule allowed the second charge. Step 4, write the check that fails today and passes after the fix.`,
+        misconceptions: [{ name: `${unit.title} without a check`.slice(0, 48), text: `A plausible ${unit.title.toLowerCase()} answer is accepted without an observable check.`, correction: 'Name the observation that would prove the answer wrong, then run it.' }],
+        predictionQuestions: [{ prompt: `Which evidence best confirms a ${unit.title.toLowerCase()} fix?`, choices: ['A check that failed before and passes after', 'A confident explanation', 'More retries'], answerIndex: 0,
+          explanation: 'Only a repeatable observation separates a real fix from a coincidence.' }],
+        applicationTask: `Apply ${unit.title.toLowerCase()} to one synthetic Paylane ticket and record the check you ran.`,
+        successCriteria: ['States the rule the system must keep.', 'Shows one check that fails before and passes after.'],
+        effortMinutes: 15, resourceSearchConcepts: [unit.title.toLowerCase()],
+      }
+    }) }
   },
   A3(payload) {
     const findings = payload.units.filter((unit) => unit.effortMinutes > 90).map((unit) => ({ unitId: unit.unitId, severity: 'minor', category: 'duration',
@@ -99,7 +116,10 @@ export const SYNTHETIC = {
       difficulty: 'working', variantParameters: [{ name: 'amounts', range: 'whole paise, 1,000 to 100,000' }] } }
   },
   MENTOR(payload) {
-    return { answer: `From the unit objective: ${String(payload.passages.objective[0] ?? '').slice(0, 300)} Start there and check one observable result.`,
+    const objective = String(payload.passages.objective[0] ?? '').slice(0, 300)
+    return { answer: `Synthetic fixture: from the unit objective, ${objective} Start there and check one observable result.`,
+      workedExample: 'Synthetic fixture example: two webhook deliveries carry the same event ID; the second must find the stored result and return it without charging again.',
+      followUpQuestion: 'Which field tells you two deliveries are the same payment?', recommendedActivity: 'read',
       citations: payload.passages.objective.length ? [{ field: 'objective', index: 0 }] : [], confidence: 'medium', escalateToMentor: !payload.passages.objective.length }
   },
 }

@@ -306,7 +306,7 @@ export function createPipeline({ db, services, log }) {
       if (acceptedAi?.length) {
         const course = await loadCourseVersion(tx, row.role_id, row.role_version);
         if (!course || course.status !== 'draft') fail(409, 'CURRICULUM_MISSING', 'Load the current draft before selecting a proposal.');
-        const selected = selectAiArtifacts(row.kind, payload, acceptedAi, course, catalog);
+        const selected = selectAiArtifacts(row.kind, payload, acceptedAi, course, catalog, roleDto(role, true));
         payload = { ...payload, acceptedAi: selected };
         const checkpoints = row.kind === 'G3' ? await checkpointSpecs(tx, course) : [];
         subjectHash = aiReviewHash(row.kind, payload, checkpoints);
@@ -343,7 +343,7 @@ export function createPipeline({ db, services, log }) {
         "SELECT d.gate_id,d.subject_hash FROM capx_intel.gate_decisions d JOIN capx_intel.gates g ON g.id=d.gate_id AND g.version=d.gate_version WHERE d.decision='approved' AND g.id=ANY($1::text[])",
         [selected.map(row => row.id)],
       )).rows;
-      promotion = promoteAiArtifacts({ course: draft, checkpoints: baselineCheckpoints, gates: selected, assessments,
+      promotion = promoteAiArtifacts({ course: draft, checkpoints: baselineCheckpoints, gates: selected, assessments, role: roleDto(role, true),
         decisionHashes: new Map(decisions.map(({ gate_id, subject_hash }) => [gate_id, subject_hash])) });
     }
     const { course, checkpoints, promotedCheckpoints } = promotion;

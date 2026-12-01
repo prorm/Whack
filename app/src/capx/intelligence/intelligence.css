@@ -1,21 +1,21 @@
 .capx-intel {
-  --ci-bg: var(--cx-bg, #101216);
-  --ci-panel: var(--cx-panel, #181c23);
-  --ci-raised: var(--cx-panel-raised, #222832);
-  --ci-text: var(--cx-text, #f2f4f8);
-  --ci-muted: var(--cx-muted, #a5aebb);
-  --ci-accent: var(--cx-accent, #55e6c1);
-  --ci-info: var(--cx-info, #79aaff);
-  --ci-warn: var(--cx-warn, #f2b85b);
+  --ci-bg: var(--cx-bg, #0f0f0d);
+  --ci-panel: var(--cx-panel, #17180f);
+  --ci-raised: var(--cx-panel-raised, #222319);
+  --ci-text: var(--cx-text, #f3f1ea);
+  --ci-muted: var(--cx-muted, #bdbaa9);
+  --ci-accent: var(--cx-accent, #f9cc5d);
+  --ci-info: var(--cx-info, #a6cfb3);
+  --ci-warn: var(--cx-warn, #f29b5c);
   --ci-branch: var(--cx-branch, #b5a0ff);
   --ci-danger: var(--cx-danger, #f08080);
-  --ci-border: var(--cx-border, #343b47);
+  --ci-border: var(--cx-border, #35372b);
   --ci-radius: var(--cx-radius, 14px);
   --ci-mono: "IBM Plex Mono", Consolas, monospace;
   color: var(--ci-text);
   background: var(--ci-bg);
   color-scheme: dark;
-  font: 400 .925rem/1.5 Inter, system-ui, sans-serif;
+  font: 400 .925rem/1.5 var(--cap-font, Manrope, system-ui, sans-serif);
   text-align: start;
   accent-color: var(--ci-accent);
   caret-color: var(--ci-accent);
@@ -23,7 +23,7 @@
 }
 
 .capx-intel, .capx-intel *, .capx-intel *::before, .capx-intel *::after { box-sizing: border-box; }
-.capx-intel ::selection { color: #10201c; background: var(--ci-accent); }
+.capx-intel ::selection { color: #241d12; background: var(--ci-accent); }
 .capx-intel.ci-workspace { flex: 1 1 auto; width: 100%; min-width: 0; min-height: min(75vh, 48rem); padding: 32px clamp(16px, 3.5vw, 48px) 48px; }
 .capx-intel h1, .capx-intel h2, .capx-intel h3, .capx-intel h4, .capx-intel p { margin: 0; }
 .capx-intel h1 { color: var(--ci-text); font-size: 2rem; font-weight: 710; line-height: 1.17; letter-spacing: -.037em; }
@@ -60,8 +60,8 @@
   border: 1px solid transparent; border-radius: 8px; font-size: .83rem; font-weight: 650; line-height: 1.2; text-align: center;
   transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
-.capx-intel .ci-primary { background: var(--ci-accent); color: #101a18; }
-.capx-intel .ci-primary:hover:not(:disabled) { background: #83efd4; }
+.capx-intel .ci-primary { background: var(--ci-accent); color: #241d12; }
+.capx-intel .ci-primary:hover:not(:disabled) { background: #ffd979; }
 .capx-intel .ci-secondary, .capx-intel .ci-icon-button { border-color: var(--ci-border); background: var(--ci-panel); color: var(--ci-text); }
 .capx-intel .ci-secondary:hover:not(:disabled), .capx-intel .ci-icon-button:hover:not(:disabled) { background: var(--ci-raised); border-color: var(--ci-muted); }
 .capx-intel .ci-plain { background: none; color: var(--ci-muted); }
@@ -94,7 +94,7 @@
 .capx-intel .ci-timing { margin-inline-start: auto; font: .75rem/1.5 var(--ci-mono); }
 
 .capx-intel .ci-neutral { --ci-tone: var(--ci-muted); }
-.capx-intel .ci-mint { --ci-tone: var(--ci-accent); }
+.capx-intel .ci-mint { --ci-tone: var(--cx-good, #6fd08f); }
 .capx-intel .ci-blue { --ci-tone: var(--ci-info); }
 .capx-intel .ci-purple { --ci-tone: var(--ci-branch); }
 .capx-intel .ci-amber { --ci-tone: var(--ci-warn); }
@@ -136,7 +136,7 @@
   background: color-mix(in srgb, var(--ci-accent) 13%, var(--ci-panel)); color: var(--ci-text);
 }
 .capx-intel .ci-source-text .ci-span-pending { border-bottom-color: var(--ci-warn); background: color-mix(in srgb, var(--ci-warn) 14%, var(--ci-panel)); }
-.capx-intel .ci-source-text .ci-span-active { background: var(--ci-accent); color: #10201c; }
+.capx-intel .ci-source-text .ci-span-active { background: var(--ci-accent); color: #241d12; }
 .capx-intel .ci-source-text .ci-mask { border-bottom-color: var(--ci-danger); background: var(--ci-raised); color: var(--ci-danger); }
 .capx-intel .ci-redactions { padding: 10px 16px; color: var(--ci-muted); font-size: .79rem; }
 .capx-intel .ci-redactions > summary, .capx-intel .ci-trap > summary { width: fit-content; cursor: pointer; color: var(--ci-text); font-weight: 640; }
@@ -344,8 +344,8 @@
   .capx-intel *, .capx-intel *::before, .capx-intel *::after { animation-duration: .01ms; transition-duration: .01ms; scroll-behavior: auto; }
 }
 
-.capx-intel .ci-stage-runs { border-top: 1px solid var(--ci-border, #333d4a); margin-top: 1rem; padding-top: 1rem; display: grid; gap: .6rem; }
+.capx-intel .ci-stage-runs { border-top: 1px solid var(--ci-border, #35372b); margin-top: 1rem; padding-top: 1rem; display: grid; gap: .6rem; }
 .capx-intel .ci-stage-runs h4 { margin: 0; }
 .capx-intel .ci-stage-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
 .capx-intel .ci-stage-list li { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
-.capx-intel .ci-table small { color: var(--ci-muted, #a5aebb); }
+.capx-intel .ci-table small { color: var(--ci-muted, #bdbaa9); }

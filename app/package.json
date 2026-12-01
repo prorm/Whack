@@ -30,6 +30,7 @@
     "capx:all": "npm run test:all && npm run capx:check && npm run capx:ai-check && npm run capx:motion-check && npm run capx:assessment-check && npm run lint && npm run build"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@remotion/player": "4.0.546",

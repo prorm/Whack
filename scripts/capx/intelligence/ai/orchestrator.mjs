@@ -9,6 +9,8 @@ import { roleDto, roleRow } from '../roles.mjs'
 import { audit, fail, hash, json, operationsScope } from '../support.mjs'
 import { PROMPTS } from './prompts.mjs'
 import { applyOutline } from './review-promotion.mjs'
+import { STAGE_CONTRACTS, assembleOutline, planCurriculum, validateOutline } from './stages.mjs'
+import { prepareModelPayload } from './guard.mjs'
 
 export const AI_STAGE_ORDER = ['A2', 'A3', 'A8', 'A9', 'A10']
 const MAX_ATTEMPTS = 3
@@ -48,7 +50,7 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
     return db.transaction(async (tx) => {
       await tx.query(`INSERT INTO capx_intel.stage_runs (job_id,stage,role_version,status) VALUES ($1,$2,$3,'pending') ON CONFLICT (job_id,stage) DO NOTHING`, [job.id, stage, job.role_version])
       const row = (await tx.query('SELECT * FROM capx_intel.stage_runs WHERE job_id=$1 AND stage=$2 FOR UPDATE', [job.id, stage])).rows[0]
-      const previous = stage === 'A9' && row.role_version === job.role_version && Array.isArray(row.output) ? row.output : []
+      const previous = (stage === 'A9' || stage === 'A2') && row.role_version === job.role_version && Array.isArray(row.output) ? row.output : []
       const complete = new Set(previous.filter(successfulMotion).map(item => item.spec.kind))
       const remaining = kinds.filter(kind => !complete.has(kind))
       const partialRetry = targetedA9 && complete.size > 0 && remaining.length > 0
@@ -143,6 +145,70 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
       [gate.id, json(payload), subject, generatedMotion, generatedMotion ? 'Review the interactive motion drafts before selecting them for publication.' : gate.summary])
   }
 
+  // A2 staged compiler. Parts: one A2.1 plan, then one A2.2 entry per batch. A part is reused only when it succeeded
+  // for exactly the same guarded input, so a resumed run retries just the failed batches. Parts are written to the
+  // stage row as each one finishes, so a crash or timeout keeps every completed batch.
+  async function runCurriculum(job, role, course, claimed, signal) {
+    const assessments = await services.getAssessmentCatalog()
+    const context = { role, course, assessments }
+    const prior = Array.isArray(claimed.previous?.[0]?.parts) ? claimed.previous[0].parts : []
+    const parts = []
+    const inputKey = (stage, ctx) => hash([stage, PROMPTS[stage].id, PROMPTS[stage].version, prepareModelPayload(STAGE_CONTRACTS[stage].buildInput(ctx)).payload])
+    const reuse = (key) => prior.find(part => part.inputHash === key && part.status === 'succeeded' && part.output)
+    const save = async (status) => {
+      await db.query(`UPDATE capx_intel.stage_runs SET output=$3::jsonb,lease_until=now()+make_interval(secs=>$4),updated_at=now()
+        WHERE job_id=$1 AND stage='A2' AND lease_token=$2`, [job.id, claimed.token, json([{ status, mode: null, parts }]), LEASE_SECONDS])
+    }
+    const runPart = async (kind, stage, ctx, refs) => {
+      const inputHash = inputKey(stage, ctx)
+      const kept = reuse(inputHash)
+      if (kept) { parts.push({ ...kept, reused: true }); return kept }
+      let part
+      try {
+        const result = await client.invoke({ stage, context: ctx, courseId: course.id, jobId: job.id, signal })
+        const invocation = result.invocationId ? (await db.query('SELECT model,latency_ms,reservations FROM capx_intel.ai_invocations WHERE id=$1', [result.invocationId])).rows[0] : null
+        part = { kind, stage, refs, inputHash, status: result.status, mode: result.mode, invocationId: result.invocationId ?? null, model: invocation?.model ?? result.model ?? null,
+          promptVersion: `${PROMPTS[stage].id}@${PROMPTS[stage].version}`, latencyMs: invocation?.latency_ms ?? null,
+          reservedMicrodollars: (invocation?.reservations ?? []).reduce((total, item) => total + (item.microdollars ?? 0), 0),
+          output: result.status === 'succeeded' ? result.output : null, errors: result.errors ?? [], reason: result.reason ?? null }
+      } catch (error) {
+        part = { kind, stage, refs, inputHash, status: 'failed', mode: error.mode ?? 'unavailable', invocationId: error.invocationId ?? null, model: null,
+          promptVersion: `${PROMPTS[stage].id}@${PROMPTS[stage].version}`, output: null, errors: [], reason: ((error.code ? error.code + ': ' : '') + String(error.message)).slice(0, 300), code: error.code ?? null }
+        log?.warn?.('A2 part failed', { jobId: job.id, kind, code: error.code ?? 'ERROR' })
+      }
+      parts.push(part)
+      await save('running')
+      return part
+    }
+    const plan = planCurriculum(context)
+    const strategy = await runPart('plan', 'A2.1', context, plan.entries.map(entry => entry.ref))
+    const stop = part => part.status !== 'succeeded' && (signal?.aborted || ['BUDGET_EXCEEDED', 'PROVIDER_HALTED', 'PROVIDER_UNAVAILABLE', 'VERTEX_IDENTITY', 'ANTHROPIC_IDENTITY'].includes(part.code))
+    const batches = []
+    if (strategy.status === 'succeeded') {
+      for (const batch of plan.batches) {
+        const part = await runPart('units', 'A2.2', { role, batch, strategy: strategy.output }, batch.map(entry => entry.ref))
+        batches.push(part)
+        if (stop(part)) break
+      }
+    }
+    const complete = strategy.status === 'succeeded' && batches.length === plan.batches.length && batches.every(part => part.status === 'succeeded')
+    const live = parts.filter(part => part.mode && part.mode !== 'unavailable')
+    const mode = live.some(part => part.mode === 'live') ? 'live' : live.some(part => part.mode === 'fixture') ? 'fixture' : live.length ? 'cached' : 'unavailable'
+    const summary = { mode, model: [...new Set(parts.map(part => part.model).filter(Boolean))].join(' + ') || null,
+      promptVersion: [...new Set(parts.map(part => part.promptVersion))].join(' + '),
+      latencyMs: parts.reduce((total, part) => total + (part.reused ? 0 : part.latencyMs ?? 0), 0),
+      reservedMicrodollars: parts.reduce((total, part) => total + (part.reused ? 0 : part.reservedMicrodollars ?? 0), 0), parts }
+    if (!complete) {
+      const failed = parts.find(part => part.status !== 'succeeded')
+      const status = parts.some(part => part.status === 'failed') ? 'failed' : 'rejected'
+      return [{ ...summary, status, output: null, errors: failed?.errors ?? [], reason: failed ? `${failed.kind === 'plan' ? 'A2.1 plan' : 'A2.2 batch ' + failed.refs.join(',')}: ${failed.reason ?? failed.status}` : 'Incomplete.' }]
+    }
+    const outline = assembleOutline({ ...context, strategy: strategy.output, batches: batches.map(part => part.output) })
+    const checked = validateOutline(outline, context)
+    if (!checked.ok) return [{ ...summary, status: 'rejected', output: null, errors: checked.errors.slice(0, 20), reason: 'A2.3 assembly failed the full-course checks.' }]
+    return [{ ...summary, status: 'succeeded', output: outline, semantic: { coverage: checked.coverage }, errors: [], reason: null }]
+  }
+
   async function runStage(job, stage, role, course, earlier, signal, targetedA9) {
     const motionContexts = stage === 'A9' ? await contextFor(stage, role, course, earlier) : null
     const kinds = Array.isArray(motionContexts) ? motionContexts.map(context => context.kind) : []
@@ -156,7 +222,11 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
       log?.warn?.('AI stage failed', { jobId: job.id, stage, code: error.code ?? 'ERROR' })
       return message
     }
-    try {
+    let curriculum = null
+    if (stage === 'A2') {
+      try { curriculum = await runCurriculum(job, role, course, claimed, signal) } catch (error) { describeFailure(error) }
+    }
+    if (stage !== 'A2') try {
       const contexts = motionContexts ?? await contextFor(stage, role, course, earlier)
       if (!Array.isArray(contexts)) results = [{ mode: 'unavailable', status: 'unavailable', reason: contexts.unavailable }]
       else {
@@ -168,7 +238,7 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
           try {
             results.push({ ...await client.invoke({ stage, context: enriched, courseId: course.id, jobId: job.id, signal }), motionKind })
           } catch (error) {
-            results.push({ mode: 'unavailable', status: 'failed', reason: describeFailure(error), motionKind })
+            results.push({ mode: error.mode ?? 'unavailable', status: 'failed', reason: describeFailure(error), motionKind, invocationId: error.invocationId })
             if (signal?.aborted || ['BUDGET_EXCEEDED', 'PROVIDER_HALTED', 'PROVIDER_UNAVAILABLE', 'VERTEX_IDENTITY'].includes(error.code)) break
           }
         }
@@ -192,7 +262,9 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
         errors: item.errors ?? [], reason: item.reason ?? null,
       }
     }) ?? null
-    const output = kinds.length ? combineMotionOutput(kinds, claimed.previous, generated) : generated
+    if (stage === 'A2') results = curriculum ? curriculum[0].parts.filter(part => part.invocationId && !part.reused).map(part => ({ invocationId: part.invocationId, reason: part.reason })) : null
+    const output = stage === 'A2' ? curriculum : kinds.length ? combineMotionOutput(kinds, claimed.previous, generated) : generated
+    if (stage === 'A2' && curriculum?.[0]?.reason) detail ??= curriculum[0].reason.slice(0, 300)
     const successful = output?.find(item => item.status === 'succeeded')
     const status = successful ? 'succeeded' : !results || output?.some(item => item.status === 'failed') ? 'failed'
       : output?.every(item => item.status === 'unavailable') ? 'unavailable' : 'rejected'
@@ -206,7 +278,7 @@ export function createAiOrchestrator({ db, services, client, log, loadCourseVers
       await tx.query(`UPDATE capx_intel.stage_runs SET status=$3,mode=$4,output=$5::jsonb,invocation_id=COALESCE($6,invocation_id),detail=$7,lease_token=NULL,lease_until=NULL,version=version+1,updated_at=now()
         WHERE job_id=$1 AND stage=$2`, [job.id, stage, stale ? 'stale' : status, mode, json(output), results?.find((item) => item.invocationId)?.invocationId ?? null,
         stale ? 'The role or pipeline changed while this stage ran; the result was not attached.' : detail ?? results?.find((item) => item.reason)?.reason ?? null])
-      if (!stale && status === 'succeeded' && generated?.some(item => item.status === 'succeeded')) {
+      if (!stale && status === 'succeeded' && (stage === 'A2' || generated?.some(item => item.status === 'succeeded'))) {
         await attachToGate(tx, job, stage, { mode, generatedAt: new Date().toISOString(), items: output })
       }
       await tx.query("INSERT INTO capx_intel.runs (id,job_id,actor,stage,status,prompt_version,input_hash,output_ref,duration_ms,detail) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,0,$9)",

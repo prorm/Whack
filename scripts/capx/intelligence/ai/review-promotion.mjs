@@ -2,7 +2,7 @@ import { contentHash, validateLesson } from '../../../../app/src/capx/motion/spe
 import { fail, hash } from '../support.mjs'
 import { PROMPTS } from './prompts.mjs'
 import { validateAgainstSchema } from './schema.mjs'
-import { STAGE_CONTRACTS } from './stages.mjs'
+import { STAGE_CONTRACTS, validateOutline as validateAssembledOutline } from './stages.mjs'
 
 const PROMOTABLE = { G2: 'A2', G3: 'A8', G4: 'A9' }
 const MODES = new Set(['live', 'cached', 'fixture'])
@@ -11,10 +11,10 @@ const unitsOf = course => course.modules.flatMap(module => module.units)
 const identifier = value => typeof value === 'string' && /^mc\.[a-z0-9-]{2,50}$/u.test(value)
 const unavailable = () => fail(422, 'AI_PROPOSAL_UNAVAILABLE', 'Select a validated proposal attached to this gate.')
 
-function validateOutline(output, course, assessments) {
-  return validateAgainstSchema(output, PROMPTS.A2.schema).length === 0
-    && output.units.length > 0
-    && STAGE_CONTRACTS.A2.validate(output, { course, assessments }).ok
+// The assembled A2 outline (capx.outline/2) is re-checked against the course being published: full unit coverage,
+// stable objective IDs, evidence bound to approved assessments, effort limits and content safety.
+function validateOutline(output, course, assessments, role) {
+  return validateAssembledOutline(output, { course, assessments, role }).ok
     && output.units.every(unit => unit.objectives.every(objective => objective.text.trim().length >= 20))
 }
 
@@ -35,7 +35,7 @@ function boundMotion(spec, course, unit) {
   return spec.binding.capabilityIds.some(id => REVISION_TOPICS[id] && REVISION_TOPICS[id] === spec.reviewTopic)
 }
 
-export function selectAiArtifacts(gateKind, reviewPayload, requested, course, assessments) {
+export function selectAiArtifacts(gateKind, reviewPayload, requested, course, assessments, role = null) {
   if (requested === undefined || Array.isArray(requested) && requested.length === 0) return []
   if (!Array.isArray(requested) || requested.length > 10) {
     fail(400, 'INVALID_AI_SELECTION', 'Choose up to ten proposals from this gate.')
@@ -53,7 +53,7 @@ export function selectAiArtifacts(gateKind, reviewPayload, requested, course, as
     if (item?.status !== 'succeeded' || !MODES.has(item.mode)) unavailable()
 
     let identity = stage
-    if (stage === 'A2' && !validateOutline(item.output, course, assessments)) unavailable()
+    if (stage === 'A2' && !validateOutline(item.output, course, assessments, role)) unavailable()
     if (stage === 'A8') {
       const unit = units.get(item.output?.items?.[0]?.unitId)
       if (!validateCheckpoint(item.output, unit)) unavailable()
@@ -104,14 +104,29 @@ export function applyOutline(course, output, source) {
     unit.misconceptions = entry.misconceptions.map(({ text }) => text)
     unit.misconceptionIds = [...new Set([...unit.misconceptionIds, ...entry.misconceptions.map(({ id }) => id)])]
     unit.applicationTask = entry.applicationTask
+    if (Number.isSafeInteger(entry.effortMinutes)) unit.effortMinutes = entry.effortMinutes
+    if (entry.lesson) {
+      unit.lesson = {
+        workplaceContext: entry.lesson.workplaceContext, explanation: entry.lesson.explanation, workedExample: entry.lesson.workedExample,
+        misconceptions: entry.misconceptions.map(({ id, text, correction }) => ({ id, text, correction: correction ?? null })),
+        predictionQuestions: entry.lesson.predictionQuestions, successCriteria: entry.lesson.successCriteria,
+        resourceSearchConcepts: entry.lesson.resourceSearchConcepts,
+      }
+    }
     if (source) review(unit, 'outline', source)
   }
   const capstone = course.modules.find(module => module.level === 'capstone')?.units.find(unit => unit.contentId?.startsWith('practice-capstone:'))
   if (capstone) {
     capstone.title = output.capstone.title
     capstone.applicationTask = output.capstone.brief
+    if (Array.isArray(output.capstone.successCriteria)) capstone.lesson = { ...(capstone.lesson ?? {}), successCriteria: output.capstone.successCriteria }
     if (source) review(capstone, 'outline', source)
   }
+  if (output.strategy) {
+    course.aiPlan = { summary: output.strategy.summary, foundationalConcepts: output.strategy.foundationalConcepts, modules: output.strategy.modules,
+      misconceptionPriorities: output.strategy.misconceptionPriorities, rationale: output.rationale, ...(source ? { provenance: source } : {}) }
+  }
+  course.estimatedMinutes = course.modules.reduce((sum, module) => sum + module.units.reduce((total, unit) => total + unit.effortMinutes, 0), 0)
 }
 
 function promoteCheckpoint(checkpoint, unit, output, source) {
@@ -146,7 +161,7 @@ function check(value, message) {
 }
 
 /** Returns a new immutable edition snapshot. Only the publisher persists the result. */
-export function promoteAiArtifacts({ course, checkpoints, gates, assessments, decisionHashes }) {
+export function promoteAiArtifacts({ course, checkpoints, gates, assessments, decisionHashes, role = null }) {
   const next = structuredClone(course)
   const originalByUnit = new Map(checkpoints.map(item => [item.unitId, item]))
   const byUnit = new Map(originalByUnit)
@@ -155,7 +170,7 @@ export function promoteAiArtifacts({ course, checkpoints, gates, assessments, de
     const accepted = gate.review_payload.acceptedAi
     if (accepted === undefined) continue
     check(Array.isArray(accepted) && accepted.length > 0, 'The approved artifact selection is unreadable.')
-    const expected = selectAiArtifacts(gate.kind, gate.review_payload, accepted.map(({ stage, index }) => ({ stage, index })), next, assessments)
+    const expected = selectAiArtifacts(gate.kind, gate.review_payload, accepted.map(({ stage, index }) => ({ stage, index })), next, assessments, role)
     check(gate.status === 'approved' && hash(expected) === hash(accepted)
       && gate.subject_hash === aiReviewHash(gate.kind, gate.review_payload, checkpoints) && gate.subject_hash === decisionHashes.get(gate.id),
     'The selected artifact changed after review. An exact human approval is required.')

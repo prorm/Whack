@@ -6,7 +6,8 @@ import { buildCourse, validateCourse } from '../../../scripts/capx/intelligence/
 import { DEMO_ROLES } from '../../../scripts/capx/intelligence/demo-fixtures.mjs'
 import { SYNTHETIC } from '../../../scripts/capx/intelligence/ai/fixtures.mjs'
 import { aiReviewHash, promoteAiArtifacts, selectAiArtifacts } from '../../../scripts/capx/intelligence/ai/review-promotion.mjs'
-import { STAGE_CONTRACTS } from '../../../scripts/capx/intelligence/ai/stages.mjs'
+import { STAGE_CONTRACTS, validateOutline } from '../../../scripts/capx/intelligence/ai/stages.mjs'
+import { syntheticOutline } from './outline-fixture.mjs'
 import { getFixtureAssessments, getFixtureCapabilities } from '../../../scripts/capx/intelligence/registry-fixture.mjs'
 
 const capabilities = getFixtureCapabilities()
@@ -29,12 +30,16 @@ function publication(baseline, gates) {
   return promoteAiArtifacts({ ...baseline, assessments, gates, decisionHashes: new Map(gates.map(gate => [gate.id, gate.subject_hash])) })
 }
 
-function outline(unit) {
-  return { units: [{ unitId: unit.id, objectives: [{ text: 'Trace a capped retry in a synthetic incident and name the observable stopping condition.', verb: 'trace', evidence: 'learning-only' }],
-    misconceptions: [{ id: 'mc.retries', text: 'A retry delay keeps growing after the cap.' }],
-    applicationTask: 'Compare the timed requests in a sanitized trace.', effortMinutes: 35 }],
-  capstone: { title: 'Review one reliability incident', brief: 'Document the result and cite the recorded checks.' },
-  rationale: 'The objective uses an observable result from the supplied trace.' }
+// A complete assembled outline (every content unit), with the retries unit rewritten so assertions can find it.
+function outline(unit, course) {
+  return syntheticOutline({ role, course, assessments }, (assembled) => {
+    const entry = assembled.units.find(item => item.unitId === unit.id)
+    entry.objectives = [{ objectiveId: unit.id + '-objective-1', verb: 'trace', text: 'Trace a capped retry in a synthetic incident and name the observable stopping condition.', evidence: entry.objectives[0].evidence }]
+    entry.misconceptions = [{ id: 'mc.retries', text: 'A retry delay keeps growing after the cap.', correction: 'The cap bounds every later delay.' }]
+    entry.applicationTask = 'Compare the timed requests in a sanitized trace.'
+    entry.effortMinutes = 18
+    return assembled
+  })
 }
 
 function checkpoint(unit) {
@@ -63,7 +68,7 @@ function motion(unit, kind) {
 test('explicit gate selections promote only the reviewed learning artifacts and keep private practice answers out of the course', () => {
   const baseline = draft()
   const unit = retries(baseline.course)
-  const g2 = approvedGate('G2', 'A2', [item({ output: outline(unit) })], [0], baseline)
+  const g2 = approvedGate('G2', 'A2', [item({ output: outline(unit, baseline.course) })], [0], baseline)
   const g3 = approvedGate('G3', 'A8', [item({ output: checkpoint(unit) })], [0], baseline)
   const reel = motion(unit, 'revision-reel')
   const video = motion(unit, 'explainer')
@@ -76,7 +81,12 @@ test('explicit gate selections promote only the reviewed learning artifacts and 
   assert.equal(revised.id, unit.id)
   assert.deepEqual(revised.capabilityIds, unit.capabilityIds)
   assert.deepEqual(revised.assessmentBlueprintIds, unit.assessmentBlueprintIds)
-  assert.equal(revised.effortMinutes, unit.effortMinutes)
+  assert.equal(revised.effortMinutes, 18, 'the reviewed effort estimate survives promotion')
+  assert.equal(published.course.estimatedMinutes, unitsOf(published.course).reduce((sum, item) => sum + item.effortMinutes, 0))
+  assert.match(revised.lesson.explanation, /Synthetic fixture explanation/)
+  assert.equal(revised.lesson.misconceptions[0].correction, 'The cap bounds every later delay.')
+  assert.ok(revised.lesson.predictionQuestions.length >= 1 && revised.lesson.successCriteria.length >= 2)
+  assert.ok(published.course.aiPlan.modules.length > 0 && published.course.aiPlan.provenance.approval === 'human_approved')
   assert.match(revised.objectives[0], /observable stopping condition/)
   assert.deepEqual(revised.misconceptions, ['A retry delay keeps growing after the cap.'])
   assert.equal(revised.reviewedAi.outline.mode, 'fixture')
@@ -117,7 +127,13 @@ test('unknown selections, advisory stages, unbound motion, duplicate artifacts a
   const select = (kind, payload, accepted) => selectAiArtifacts(kind, { aiProposals: payload }, accepted, baseline.course, assessments)
   assert.throws(() => select('G5', { A10: group([item({ output: {} })]) }, [{ stage: 'A10', index: 0 }]), { code: 'INVALID_AI_SELECTION' })
   assert.throws(() => select('G3', { A8: group([item({ output: checkpoint(unit) })]) }, [{ stage: 'A8', index: 0 }, { stage: 'A8', index: 0 }]), { code: 'INVALID_AI_SELECTION' })
-  assert.throws(() => select('G2', { A2: group([item({ output: outline(unit) })]) }, [{ stage: 'A2', index: 9 }]), { code: 'AI_PROPOSAL_UNAVAILABLE' })
+  assert.throws(() => select('G2', { A2: group([item({ output: outline(unit, baseline.course) })]) }, [{ stage: 'A2', index: 9 }]), { code: 'AI_PROPOSAL_UNAVAILABLE' })
+  const partial = outline(unit, baseline.course)
+  partial.units.pop()
+  assert.throws(() => select('G2', { A2: group([item({ output: partial })]) }, [{ stage: 'A2', index: 0 }]), { code: 'AI_PROPOSAL_UNAVAILABLE' }, 'a partial outline cannot be selected')
+  const legacy = { units: [{ unitId: unit.id, objectives: [{ text: 'Trace a capped retry and name the stopping condition.', verb: 'trace', evidence: 'learning-only' }], misconceptions: [], applicationTask: 'x', effortMinutes: 35 }],
+    capstone: { title: 't', brief: 'b' }, rationale: 'r' }
+  assert.throws(() => select('G2', { A2: group([item({ output: legacy })]) }, [{ stage: 'A2', index: 0 }]), { code: 'AI_PROPOSAL_UNAVAILABLE' }, 'single-shot outlines are no longer promotable')
   const unrelated = motion(unit, 'revision-reel')
   unrelated.binding.unitId = 'another-unit'
   assert.throws(() => select('G4', { A9: group([item({ spec: unrelated })]) }, [{ stage: 'A9', index: 0 }]), { code: 'AI_PROPOSAL_UNAVAILABLE' })

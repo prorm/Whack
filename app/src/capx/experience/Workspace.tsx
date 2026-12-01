@@ -48,8 +48,10 @@ function Login({ setSession, route }: { setSession: (value: Session) => void; ro
         <label>Email<input type="email" name="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label>Password<input type="password" name="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         {action.error && <Message error>{action.error}</Message>}
-        <button className="cx-button cx-primary" disabled={action.busy}>{action.busy ? 'Signing in…' : 'Sign in'}</button>
-        <a href="#/home">Open FLUX Learn practice</a>
+        <div className="cx-actions">
+          <button className="cx-button cx-primary" disabled={action.busy}>{action.busy ? 'Signing in…' : 'Sign in'}</button>
+          <a href="#/home">Open FLUX Learn practice</a>
+        </div>
       </form>
     </Panel>
   </main></div>

@@ -5,7 +5,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createBudgetLedger, providerBudgetConfig, ProviderError } from '../providers.mjs'
-import { loadAiConfig } from './config.mjs'
+import { createAnthropicTransport } from './anthropic.mjs'
+import { loadAiConfig, reservationFor } from './config.mjs'
 import { FIXTURE_MODEL, createFixtureTransport } from './fixtures.mjs'
 import { prepareModelPayload } from './guard.mjs'
 import { PROMPTS, promptHash, schemaHash } from './prompts.mjs'
@@ -66,10 +67,11 @@ export function createMemoryAiStore() {
 
 /** Vertex generateContent over HTTPS with a timeout, no redirects and a response size cap. */
 export function createVertexTransport({ fetchImpl = fetch, timeoutMs = 60_000 } = {}) {
-  return async ({ url, token, body, signal }) => {
+  return async ({ url, token, body, signal, timeoutMs: callTimeoutMs }) => {
     let response
     try {
-      const timeout = AbortSignal.timeout(Math.max(1, Math.min(timeoutMs, 120_000)))
+      // Stay under the 150-second paid-worker lock so no second reservation can start while this one is open.
+      const timeout = AbortSignal.timeout(Math.max(1, Math.min(callTimeoutMs ?? timeoutMs, 140_000)))
       response = await fetchImpl(url, { method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body })
     } catch {
@@ -97,13 +99,14 @@ export function createVertexTransport({ fetchImpl = fetch, timeoutMs = 60_000 } 
   }
 }
 
-function meter(usage, price, requestedOutput) {
-  const input = usage?.promptTokenCount
-  const output = usage?.candidatesTokenCount
-  const thoughts = usage?.thoughtsTokenCount ?? 0
+function meter(usage, price, requestedOutput, inputBound = price.maxInputTokens) {
+  const anthropic = price.provider === 'anthropic'
+  const input = anthropic ? usage?.inputTokens : usage?.promptTokenCount
+  const output = anthropic ? usage?.outputTokens : usage?.candidatesTokenCount
+  const thoughts = anthropic ? 0 : usage?.thoughtsTokenCount ?? 0
   if (![input, output, thoughts].every((value) => Number.isSafeInteger(value) && value >= 0)) return {}
   return { inputTokens: input, outputTokens: output + thoughts,
-    ceilingExceeded: input > price.maxInputTokens || (price.combinedOutputCap
+    ceilingExceeded: input > Math.min(inputBound, price.maxInputTokens) || (price.combinedOutputCap
       ? output + thoughts > requestedOutput : output > price.maxOutputTokens || thoughts > price.maxReasoningTokens),
     estimatedMicrodollars: Math.ceil(input * price.inputUsdPerMillion + (output + thoughts) * price.outputUsdPerMillion) }
 }
@@ -119,9 +122,11 @@ function parseOutput(text, stage, context) {
 }
 
 export function createAiClient({ db, store = db ? createPgAiStore(db) : createMemoryAiStore(), env = process.env, config: fixedConfig, getAccessToken,
-  vertexTransport = createVertexTransport(), fixtureTransport = createFixtureTransport(), ledger = db ? createBudgetLedger(db, budgetConfig(env)) : null,
+  vertexTransport = createVertexTransport(), anthropicTransport = null, fixtureTransport = createFixtureTransport(), ledger = db ? createBudgetLedger(db, budgetConfig(env)) : null,
   sleep = delay, maxRepairs = 1, maxTransportAttempts = 2, log } = {}) {
   const configuration = () => fixedConfig ?? loadAiConfig(env)
+  let anthropic = anthropicTransport
+  const anthropicCall = (request) => (anthropic ??= createAnthropicTransport({ apiKey: env.ANTHROPIC_API_KEY }))(request)
 
   async function invoke({ stage, context, courseId = 'unscoped', jobId = null, signal }) {
     const started = performance.now()
@@ -129,7 +134,7 @@ export function createAiClient({ db, store = db ? createPgAiStore(db) : createMe
     if (!prompt || !STAGE_CONTRACTS[stage]) throw new ProviderError('UNKNOWN_STAGE', `Unknown AI stage ${stage}.`, 400)
     const config = configuration()
     const stageConfig = config.stages[stage]
-    const base = { id: randomUUID(), stage, promptId: prompt.id, promptVersion: prompt.version, promptHash: promptHash(prompt), location: config.location,
+    const base = { id: randomUUID(), stage, promptId: prompt.id, promptVersion: prompt.version, promptHash: promptHash(prompt), location: stageConfig.location ?? config.location,
       courseId: String(courseId).slice(0, 160), jobId, attempts: 0, reservations: [], usage: {}, validation: {}, outputHash: null, cacheKey: null, reason: null }
     let guarded
     try {
@@ -151,8 +156,8 @@ export function createAiClient({ db, store = db ? createPgAiStore(db) : createMe
       return { mode: 'unavailable', status: 'unavailable', reason: stageConfig.reason, output: null, invocationId: record.id }
     }
     const model = stageConfig.mode === 'fixture' ? FIXTURE_MODEL : stageConfig.model
-    const cacheKey = sha(['wire-schema-v2', model, config.location, prompt.id, prompt.version, promptHash(prompt), schemaHash(prompt), inputHash,
-      stageConfig.price?.thinkingLevel, stageConfig.price?.thinkingBudget])
+    const cacheKey = sha(['wire-schema-v2', stageConfig.provider ?? 'vertex', model, base.location, prompt.id, prompt.version, promptHash(prompt), schemaHash(prompt), inputHash,
+      stageConfig.price?.thinkingLevel, stageConfig.price?.thinkingBudget, stageConfig.price?.effort])
     base.cacheKey = cacheKey
 
     // Cached live output is re-validated against today's registry before reuse.
@@ -167,7 +172,9 @@ export function createAiClient({ db, store = db ? createPgAiStore(db) : createMe
       }
     }
 
-    const messages = [{ role: 'user', parts: [{ text: JSON.stringify({ stage, data: guarded.payload, instructionLikeTextFlagged: guarded.injectionFlags.map(({ path }) => path) }) }] }]
+    const userText = JSON.stringify({ stage, data: guarded.payload, instructionLikeTextFlagged: guarded.injectionFlags.map(({ path }) => path) })
+    const messages = [{ role: 'user', parts: [{ text: userText }] }]
+    const repairs = []
     let lastErrors = []
     for (let attempt = 0; attempt <= maxRepairs; attempt++) {
       signal?.throwIfAborted()
@@ -177,12 +184,14 @@ export function createAiClient({ db, store = db ? createPgAiStore(db) : createMe
         raw = await fixtureTransport({ stage, payload: guarded.payload, context, attempt })
       } else {
         try {
-          raw = await liveCall({ stageConfig, prompt, messages, config, courseId: base.courseId, signal, base })
+          raw = stageConfig.provider === 'anthropic'
+            ? await anthropicLiveCall({ stageConfig, prompt, userText, repairs, courseId: base.courseId, signal, base })
+            : await liveCall({ stageConfig, prompt, messages, config, courseId: base.courseId, signal, base })
         } catch (error) {
-          const reason = error instanceof ProviderError ? `${error.code}: ${error.message}`.slice(0, 300) : 'The Vertex request could not complete.'
+          const reason = error instanceof ProviderError ? `${error.code}: ${error.message}`.slice(0, 300) : 'The provider request could not complete.'
           const attempted = base.reservations.length > 0
           const record = await finish({ model, mode: attempted ? 'live' : 'unavailable', status: attempted ? 'failed' : 'unavailable', reason })
-          if (error && typeof error === 'object') error.invocationId = record.id
+          if (error && typeof error === 'object') Object.assign(error, { invocationId: record.id, mode: attempted ? 'live' : 'unavailable' })
           throw error
         }
       }
@@ -197,6 +206,7 @@ export function createAiClient({ db, store = db ? createPgAiStore(db) : createMe
       log?.warn?.('AI stage output failed validation', { stage, attempt, errors: lastErrors.length })
       // Bounded repair: tell the model exactly which checks failed. Each repair is a new reservation.
       const repair = { text: JSON.stringify({ validationErrors: lastErrors, instruction: 'Return a corrected JSON object that passes these checks.' }) }
+      repairs.push({ previous: raw.text.slice(0, 8_000), errors: lastErrors })
       if (stageConfig.price?.combinedOutputCap) messages[0].parts.push(repair)
       else messages.push({ role: 'model', parts: [{ text: raw.text.slice(0, 8_000) }] }, { role: 'user', parts: [repair] })
     }
@@ -214,26 +224,28 @@ export function createAiClient({ db, store = db ? createPgAiStore(db) : createMe
     if (price.thinkingLevel || price.combinedOutputCap) generationConfig.thinkingConfig = { thinkingLevel: price.thinkingLevel ?? 'LOW' }
     else if (Number.isSafeInteger(price.thinkingBudget)) generationConfig.thinkingConfig = { thinkingBudget: Math.min(price.thinkingBudget, price.maxReasoningTokens) }
     const body = JSON.stringify({ systemInstruction: { parts: [{ text: prompt.system }] }, contents: messages, generationConfig })
-    if (Buffer.byteLength(body) + 1_024 > price.maxInputTokens) throw new ProviderError('MODEL_INPUT_TOO_LARGE', 'The request exceeds the verified input ceiling.', 422)
+    const inputBound = Buffer.byteLength(body) + 1_024
+    if (inputBound > price.maxInputTokens) throw new ProviderError('MODEL_INPUT_TOO_LARGE', 'The request exceeds the verified input ceiling.', 422)
+    const reservationMicrodollars = reservationFor(price, prompt.maxOutputTokens, inputBound)
     const host = config.location === 'global' ? 'aiplatform.googleapis.com' : `${config.location}-aiplatform.googleapis.com`
     const endpoint = price.combinedOutputCap ? 'v1beta1' : 'v1'
     const url = `https://${host}/${endpoint}/projects/${config.project}/locations/${config.location}/publishers/google/models/${model}:generateContent`
     const basis = JSON.stringify({ source: price.source, verifiedOn: price.verifiedOn, validThrough: price.validThrough, inputUsdPerMillion: price.inputUsdPerMillion,
       outputUsdPerMillion: price.outputUsdPerMillion, maxInputTokens: price.maxInputTokens,
       maxOutputTokens: price.combinedOutputCap ? prompt.maxOutputTokens : price.maxOutputTokens, maxReasoningTokens: price.maxReasoningTokens,
-      combinedOutputCap: price.combinedOutputCap, requestAllowanceMicrodollars: price.requestAllowanceMicrodollars })
+      combinedOutputCap: price.combinedOutputCap, requestAllowanceMicrodollars: price.requestAllowanceMicrodollars, inputTokenBound: inputBound })
     const transportLimit = maxTransportAttempts === 1 ? 1 : 2
     for (let transportAttempt = 0; transportAttempt < transportLimit; transportAttempt++) {
       let token
       try { token = await getAccessToken({ signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000) }) }
       catch { throw new ProviderError('VERTEX_IDENTITY', 'The configured service identity is unavailable.') }
-      const reservation = await ledger.reserve({ courseId, model, promptVersion: `${prompt.id}:${prompt.version}`, priceBasis: basis, microdollars: stageConfig.reservationMicrodollars })
+      const reservation = await ledger.reserve({ courseId, model, promptVersion: `${prompt.id}:${prompt.version}`, priceBasis: basis, microdollars: reservationMicrodollars })
       base.reservations.push({ id: reservation.id, microdollars: reservation.reservedMicrodollars })
       base.attempts++
       const requestStarted = performance.now()
       try {
-        const result = await vertexTransport({ url, token, body, signal })
-        const usage = meter(result.usage, price, prompt.maxOutputTokens)
+        const result = await vertexTransport({ url, token, body, signal, timeoutMs: prompt.timeoutMs })
+        const usage = meter(result.usage, price, prompt.maxOutputTokens, inputBound)
         const accounted = await ledger.settle(reservation.id, { ...usage, durationMs: Math.round(performance.now() - requestStarted) })
         base.usage = { inputTokens: (base.usage.inputTokens ?? 0) + (usage.inputTokens ?? 0), outputTokens: (base.usage.outputTokens ?? 0) + (usage.outputTokens ?? 0),
           estimatedMicrodollars: (base.usage.estimatedMicrodollars ?? 0) + (usage.estimatedMicrodollars ?? 0) }
@@ -246,6 +258,47 @@ export function createAiClient({ db, store = db ? createPgAiStore(db) : createMe
       }
     }
     throw new ProviderError('VERTEX_UNAVAILABLE', 'Vertex did not complete the request.')
+  }
+
+  async function anthropicLiveCall({ stageConfig, prompt, userText, repairs, courseId, signal, base }) {
+    if (!ledger) throw new ProviderError('PROVIDER_UNAVAILABLE', 'A budget ledger is required for live calls.')
+    const { price, model } = stageConfig
+    // A repair shows the model its previous answer and the exact failed checks; the final turn is always the user's.
+    const messages = [{ role: 'user', content: userText }]
+    for (const repair of repairs) messages.push({ role: 'assistant', content: repair.previous },
+      { role: 'user', content: JSON.stringify({ validationErrors: repair.errors, instruction: 'Return a corrected JSON object that passes these checks.' }) })
+    const inputBound = Buffer.byteLength(prompt.system) + Buffer.byteLength(JSON.stringify(messages)) + Buffer.byteLength(JSON.stringify(prompt.schema)) + 2_048
+    if (inputBound > price.maxInputTokens) throw new ProviderError('MODEL_INPUT_TOO_LARGE', 'The request exceeds the verified input ceiling.', 422)
+    const reservationMicrodollars = reservationFor(price, prompt.maxOutputTokens, inputBound)
+    const basis = JSON.stringify({ provider: 'anthropic', source: price.source, verifiedOn: price.verifiedOn, validThrough: price.validThrough, inputUsdPerMillion: price.inputUsdPerMillion,
+      outputUsdPerMillion: price.outputUsdPerMillion, maxOutputTokens: prompt.maxOutputTokens, inputTokenBound: inputBound, effort: price.effort ?? null,
+      requestAllowanceMicrodollars: price.requestAllowanceMicrodollars })
+    const transportLimit = maxTransportAttempts === 1 ? 1 : 2
+    for (let transportAttempt = 0; transportAttempt < transportLimit; transportAttempt++) {
+      const reservation = await ledger.reserve({ provider: 'anthropic', courseId, model, promptVersion: `${prompt.id}:${prompt.version}`, priceBasis: basis, microdollars: reservationMicrodollars })
+      base.reservations.push({ id: reservation.id, microdollars: reservation.reservedMicrodollars, provider: 'anthropic' })
+      base.attempts++
+      const requestStarted = performance.now()
+      try {
+        const result = await anthropicCall({ model, system: prompt.system, messages, schema: prompt.schema, maxTokens: prompt.maxOutputTokens,
+          effort: price.effort ?? 'low', timeoutMs: prompt.timeoutMs ?? 60_000, signal })
+        const usage = meter(result.usage, price, prompt.maxOutputTokens, inputBound)
+        const accounted = await ledger.settle(reservation.id, { ...usage, durationMs: Math.round(performance.now() - requestStarted) })
+        base.usage = { inputTokens: (base.usage.inputTokens ?? 0) + (usage.inputTokens ?? 0), outputTokens: (base.usage.outputTokens ?? 0) + (usage.outputTokens ?? 0),
+          estimatedMicrodollars: (base.usage.estimatedMicrodollars ?? 0) + (usage.estimatedMicrodollars ?? 0) }
+        if (!accounted) throw new ProviderError('PROVIDER_HALTED', 'Usage exceeded the verified ceiling; paid calls are halted.')
+        return result
+      } catch (error) {
+        if (error.code !== 'PROVIDER_HALTED') {
+          // A refusal or truncated answer was still generated and billed: settle it with the reported usage.
+          const usage = error.usage ? meter(error.usage, price, prompt.maxOutputTokens, inputBound) : {}
+          await ledger.settle(reservation.id, { ...usage, durationMs: Math.round(performance.now() - requestStarted) }).catch(() => {})
+        }
+        if (!error.retryable || transportAttempt + 1 === transportLimit || signal?.aborted) throw error
+        await sleep(1_000 * (transportAttempt + 1), undefined, { signal })
+      }
+    }
+    throw new ProviderError('ANTHROPIC_UNAVAILABLE', 'Anthropic did not complete the request.')
   }
 
   return { invoke, configuration }

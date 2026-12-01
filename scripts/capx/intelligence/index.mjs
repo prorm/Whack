@@ -8,6 +8,7 @@ import { createPipeline, loadCourseVersion } from './pipeline.mjs';
 import { compileInput, currentEmployerRole, insertRoleVersion, registerRoleRoutes, roleRow } from './roles.mjs';
 import { assertVersion, audit, expectedVersion, fail, json, limitOf, localRole, operationsScope, page, paged, shortText, wrapRoute } from './support.mjs';
 import { createAiClient } from './ai/client.mjs';
+import { mentorPassages } from './ai/stages.mjs';
 import { loadAiConfig, publicAiConfig } from './ai/config.mjs';
 import { createAiOrchestrator } from './ai/orchestrator.mjs';
 
@@ -30,7 +31,7 @@ function rateLimiter(maximum, windowMs) {
   };
 }
 
-export async function registerIntelligence({ route, db, services, env = {}, log }) {
+export async function registerIntelligence({ route, db, services, env = {}, log, aiOptions = {} }) {
   const add = (method, path, handler) => wrapRoute(route, log, method, path, handler);
   const pipeline = createPipeline({ db, services, log });
   const roles = registerRoleRoutes({ add, db, services, log, ...pipeline, loadCourseVersion });
@@ -43,7 +44,7 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
     sanitize: text => redactKnownPatterns(text).sourceText,
   });
   const scouts = createSourceScouts({ db, env });
-  const ai = createAiClient({ db, env, getAccessToken: services.getVertexAccessToken, log });
+  const ai = createAiClient({ db, env, getAccessToken: services.getVertexAccessToken, log, ...aiOptions });
   const orchestrator = createAiOrchestrator({ db, services, client: ai, log, loadCourseVersion });
   const limitAnalysis = rateLimiter(6, 60_000);
   const limitProposal = rateLimiter(4, 60_000);
@@ -193,7 +194,9 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
   add('GET', '/admin/budget', async ({ principal, query }) => {
     operationsScope(principal);
     const summary = await ledger.summary(query.courseId);
-    return { ...summary, capMicrodollars: summary.globalCapMicrodollars, ...semantic.status(), elevenLabs: publicAiConfig(loadAiConfig(env)).elevenLabs.mode };
+    const anthropic = await ledger.summary(query.courseId, 'anthropic');
+    return { ...summary, capMicrodollars: summary.globalCapMicrodollars, ...semantic.status(), elevenLabs: publicAiConfig(loadAiConfig(env)).elevenLabs.mode,
+      anthropic: { capMicrodollars: anthropic.globalCapMicrodollars, committedMicrodollars: anthropic.committedMicrodollars, estimatedMicrodollars: anthropic.estimatedMicrodollars, remainingMicrodollars: anthropic.remainingMicrodollars, uncertainReservations: anthropic.uncertainReservations } };
   });
   add('GET', '/admin/source-health', async ({ principal }) => {
     operationsScope(principal);
@@ -240,7 +243,11 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
     if (fallback.kind === 'assessment_redirect' || ai.configuration().stages.MENTOR.mode === 'unavailable') return { ...fallback, mode: 'deterministic' };
     const result = await ai.invoke({ stage: 'MENTOR', courseId, context: { unit: { ...unit, notes: unit.resources?.find(item => item.notes)?.notes?.summary }, question } });
     if (result.status !== 'succeeded') return { ...fallback, mode: 'deterministic', aiStatus: result.status };
-    return { ...fallback, mode: result.mode, answer: result.output.answer, citations: result.output.citations, escalateToMentor: result.output.escalateToMentor,
+    const passages = mentorPassages(unit);
+    return { ...fallback, kind: 'mentor', mode: result.mode, model: result.model ?? null, promptVersion: result.promptVersion ?? null, invocationId: result.invocationId,
+      answer: result.output.answer, workedExample: result.output.workedExample, followUpQuestion: result.output.followUpQuestion,
+      recommendedActivity: result.output.recommendedActivity, confidence: result.output.confidence, escalateToMentor: result.output.escalateToMentor,
+      citations: result.output.citations.map(citation => ({ ...citation, text: String(passages[citation.field]?.[citation.index] ?? '').slice(0, 240) })),
       notice: 'Practice help only. It does not grade or award anything.' };
   });
 
