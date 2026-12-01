@@ -26,6 +26,11 @@ import './learn.css'
 
 const DUR = (VO as { durations: Record<string, number> }).durations
 const routeCourse = () => courseById(routeParam('course'))
+/** Each course's own cinematic story — the same ideas as one narrative, a fast alternative to the full lessons. */
+const COURSE_STORY: Record<string, { route: string; title: string; mins: number; blurb: string }> = {
+  'solar-101': { route: 'flux-solar', title: 'The Cold Morning Killer', mins: 8, blurb: 'The whole solar idea as one interactive story' },
+  'pay-101': { route: 'flux-pay', title: 'Charged Twice', mins: 5, blurb: 'Retries and idempotency as one interactive story' },
+}
 /** English stays vo_<id>.m4a; a chosen language loads vo_<lang>_<id>.m4a and falls back to the timer if absent. */
 const voSrc = (id: string, lang: Lang) => `/media/learn/vo_${lang === 'en' ? '' : lang + '_'}${id}.m4a`
 
@@ -531,10 +536,14 @@ export function CourseMap() {
       </li> : <li className="ln-node proof" style={{ ['--mood' as string]: '#16c47f' }}>
         <span className="ln-dot">◆</span>
         <div className="ln-card">
-          <span className="ln-kick">Prove it alone · unseen incident · graded by code</span><b>Fix a payment bug you've never seen</b>
-          <p className="ln-muted">CodeLab draws an incident you didn't practise, re-runs your fix against hidden tests in a sandbox, and signs the receipt. AI Pair grades whether you can catch an assistant's confident mistake.</p>
-          <span className="ln-pills"><i>CodeLab</i><i>AI Pair</i><i>Ed25519 receipt</i></span>
-          <a className="ln-link" href="#/codelab">→ Open CodeLab</a>{' '}
+          <span className="ln-kick">Prove it alone · unseen tasks · graded by code</span><b>Earn evidence employers can inspect</b>
+          <p className="ln-muted">Each proves a different skill, to its own standard — they are not interchangeable.</p>
+          <ul className="ln-proofs">
+            {([['pay.idempotency', 'Idempotency check · reasoning'], ['pay.backoff', 'Retry backoff check · reasoning']] as const).map(([c, label]) =>
+              <li key={c} className={st(c)}><a href={`#/sp-assess?c=${c}&back=job-payments-support`}>{label}</a><span>{st(c) === 'evidenced' ? 'proven' : st(c) === 'failed' ? 'retake' : 'not yet'}</span></li>)}
+            <li><a href="#/codelab">Unseen CodeLab repair · multi-file debugging</a><span>unseen · signed</span></li>
+            <li><a href="#/ailab">AI Pair · catch the confident mistake · AI judgement</a><span>unseen · signed</span></li>
+          </ul>
           <a className="ln-link" href="#/sp-job?id=job-payments-support">→ Payments Support Engineer (DEMO): see my match</a>
         </div>
       </li>}
@@ -542,9 +551,11 @@ export function CourseMap() {
 
     <section className="ln-more">
       <h2>More to learn</h2>
+      {COURSE_STORY[bundle.id] && <p className="ln-muted">Same ideas, faster: prefer a story to the full {bundle.lessons.length} lessons?</p>}
       <div className="ln-more-grid">
+        {COURSE_STORY[bundle.id] && <a href={`#/${COURSE_STORY[bundle.id].route}`} className="ln-more-card"><span className="ln-kick">Story · {COURSE_STORY[bundle.id].mins} min · same material</span><b>{COURSE_STORY[bundle.id].title}</b><small>{COURSE_STORY[bundle.id].blurb}</small></a>}
         {others.map((c) => <a key={c.id} href={`#/fl-course?course=${c.id}`} className="ln-more-card"><span className="ln-kick">Course · {c.lessons.length} lessons</span><b>{c.course.title}</b><small>{c.course.subtitle}</small></a>)}
-        <a href="#/flux-ev" className="ln-more-card"><span className="ln-kick">Story episode · 6 min</span><b>The 9 PM Blackout</b><small>EV charger load and breakers</small></a>
+        <a href="#/flux-ev" className="ln-more-card"><span className="ln-kick">Story · 6 min</span><b>The 9 PM Blackout</b><small>EV charger load and breakers</small></a>
       </div>
     </section>
   </div>

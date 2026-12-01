@@ -143,6 +143,12 @@ export function Home() {
             <p>Read a solar nameplate, confirm each value, then size a string for a cold morning on an unseen work order.</p>
             <span className="hm-lab-go">Open the lab <span aria-hidden="true">→</span></span></div>
         </a>
+        <a className="hm-lab-entry" href="#/infralab">
+          <div className="hm-lab-noart" aria-hidden="true"><code>FROM node:20‑slim<br />COPY . .<br />USER app</code></div>
+          <div><span className="hm-field">Cloud · InfraLab <small>preview</small></span><h3>Containerise the service</h3>
+            <p>Fix a Dockerfile that fails a security review: pinned base, no baked-in secrets, non-root, multi-stage. Practice only — no receipt yet.</p>
+            <span className="hm-lab-go">Open the preview <span aria-hidden="true">→</span></span></div>
+        </a>
         <a className="hm-lab-entry hm-lab-wide" href="#/ailab">
           <img src="/media/labs/aipair.webp" alt="" loading="lazy" width="803" height="559" />
           <div><span className="hm-field">Every field · AI Pair</span><h3>Catch the AI when it’s wrong</h3>

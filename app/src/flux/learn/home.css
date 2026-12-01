@@ -395,6 +395,14 @@
   padding: .9rem;
   background: #1c3027;
 }
+.hm-lab-noart {
+  width: 100%; min-height: 12rem; display: grid; place-items: center;
+  background: #15150f; border-bottom: 1px solid rgba(255, 255, 255, .06);
+}
+.hm-lab-noart code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: .8rem; line-height: 1.7;
+  color: #8bd6a8; opacity: .85; text-align: left;
+}
 
 .hm-lab-entry > div {
   display: grid;
