@@ -4,7 +4,7 @@
 //   node scripts/capx/dev/approve_role.mjs role-<uuid>
 import { readFileSync } from 'node:fs'
 process.loadEnvFile?.(new URL('../../../.env', import.meta.url))
-const ORIGIN = process.env.APP_ORIGIN || 'http://127.0.0.1:4173', B = `${ORIGIN}/api/capx/v1`
+const ORIGIN = process.env.CAPX_DEMO_UPSTREAM || 'http://127.0.0.1:4189', B = `${ORIGIN}/api/capx/v1`
 const ROLE = process.argv[2]
 // Optional: --picks file.json maps a skill id to a title fragment to prefer (the mentor's choice), or null to skip that unit.
 const picksFile = process.argv.includes('--picks') ? process.argv[process.argv.indexOf('--picks') + 1] : null

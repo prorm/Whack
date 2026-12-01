@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 
 process.loadEnvFile?.(new URL('../../../.env', import.meta.url))
-const ORIGIN = process.env.APP_ORIGIN || 'http://127.0.0.1:4173'
+const ORIGIN = process.env.CAPX_DEMO_UPSTREAM || 'http://127.0.0.1:4189'
 const B = `${ORIGIN}/api/capx/v1`
 const [title, company, file] = process.argv.slice(2)
 if (!title || !company || !file) { console.error('Usage: run_role.mjs "<role title>" "<company (DEMO)>" <job-description.txt>'); process.exit(2) }
