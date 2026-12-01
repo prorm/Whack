@@ -15,6 +15,7 @@ import { byId, type CompetencyId } from '../flux/skills'
 import {
   MODULES, PAYLANE_CAPS, PAYLANE_REQ, STAGES, VIDEOS, allClips, criticNotes, fmt, hardChecks, resourceSwarm,
 } from './curriculum'
+import { CUT_MAP, CutPlayer, useCuts } from './cuts'
 import { Gate, useGates, usePost, type GateId } from './state'
 import './paylane.css'
 
@@ -43,6 +44,7 @@ export function PaylaneHire() {
   const checks = useMemo(() => hardChecks(MODULES, caps), [caps])
   const swarm = useMemo(() => resourceSwarm(), [])
   const clips = useMemo(() => allClips(), [])
+  const cuts = useCuts()
   const ev = useEvidence()
   const os = useOs()
   const opp = opportunitiesFrom(os.reqs).filter((o) => o.id === 'o-paylane')
@@ -119,6 +121,8 @@ export function PaylaneHire() {
         <p>Reels only repeat concepts a learner has already studied, right before they are forgotten. They never award anything.</p>
         <ul className="pl-list"><li><b>Interactive reels · Charged twice, Webhooks, Refund balance</b><span>Predict → counterfactual payoff → fresh-number check · <a href="#/flux-reels">Open Revise</a></span></li>
           <li><b>Incident reel · the refund bug</b><span>Narrated, word-synced captions · <a href="#/incident-reel?v=refund">Open</a></span></li></ul>
+        <h4>{cuts.length} voiced 30-second reels · review each, then approve</h4>
+        <div className="pl-cutgrid">{cuts.map((c) => <details key={c.id}><summary><b>{c.title}</b><small> revises Module {Number(CUT_MAP[c.id].module.slice(1))}</small></summary><CutPlayer cut={c} /><p className="pl-fine">Answer: {c.transfer.options[c.transfer.answerIndex]}</p></details>)}</div>
         <Gate id="G4" gates={gates} setGates={setGates} />
       </>}
 

@@ -15,6 +15,7 @@ import { useFlux, useScars } from './store'
 import { MotionStage } from './motion/engine'
 import { E, N, SCENES, type SceneId } from './motion/scenes'
 import { rankForGoal, type Slot } from './goal'
+import { CUT_MAP, CutPlayer, useCuts, useUnlocked, type Cut } from '../paylane/cuts'
 import { allJobs, usePassport } from './passportStore'
 import { byId, type CompetencyId } from './skills'
 import { readRecaps } from '../os/recapStore'
@@ -414,6 +415,19 @@ export function Reels() {
     const learned = new Set(Object.keys(s.memory.cards))
     return orderFeed(all.filter((r) => (track === 'all' || r.track === track) && (r.communityId || learned.has(r.concept))), s.memory, sessionId, now()).map(({ reel, why }) => ({ type: 'reel' as const, reel, why: why || 'You learned this', tag: 'gap' as const }))
   }, [track, gen, sessionId, scars.length, job?.id, pp.s.records.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Voiced payments reels join the feed for modules already studied: right after a reel of the same concept, else at the end.
+  const cuts = useCuts()
+  const unlocked = useUnlocked()
+  type Item = Slot<Reel> | { type: 'cut'; cut: Cut }
+  const items: Item[] = useMemo(() => {
+    const out: Item[] = [...feed]
+    if (track === 'solar') return out
+    for (const cut of cuts.filter(unlocked)) {
+      const at = out.findIndex((x) => x.type === 'reel' && x.reel.concept === CUT_MAP[cut.id].concept)
+      out.splice(at < 0 ? out.length : at + 1, 0, { type: 'cut', cut })
+    }
+    return out
+  }, [feed, cuts, track]) // eslint-disable-line react-hooks/exhaustive-deps
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const els = box.current?.querySelectorAll('[data-i]')
@@ -421,7 +435,7 @@ export function Reels() {
     const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { setActive(+(e.target as HTMLElement).dataset.i!); sfx('whoosh', 0.15) } }), { root: box.current, threshold: 0.6 })
     els.forEach((el) => io.observe(el))
     return () => io.disconnect()
-  }, [feed])
+  }, [items])
   useEffect(() => { const on = () => setMute(isMuted()); addEventListener('flux:mute', on); return () => removeEventListener('flux:mute', on) }, [])
   useEffect(() => () => stopVoice(), [])
   // A quiet music bed under the feed; ducks automatically while a reel's voice plays, and stops on mute/leave.
@@ -441,22 +455,24 @@ export function Reels() {
       </header>
       {paused && <div className="sp-paused" role="status"><b>Paused</b><span>Timers are stopped. Nothing is lost: skip, leave or resume any time.</span><button className="fx-cta in" onClick={() => setPaused(false)}>Resume</button></div>}
       <div className="fx-feed" ref={box} key={`${track}-${gen}-${job?.id ?? ''}`}>
-        {feed.map((slot, i) => <section className="fx-reel-slot" data-i={i} key={slot.type === 'reel' ? slot.reel.id : `proof-${slot.competency}`}>
+        {items.map((slot, i) => <section className="fx-reel-slot" data-i={i} key={slot.type === 'reel' ? slot.reel.id : slot.type === 'cut' ? slot.cut.id : `proof-${slot.competency}`}>
           {Math.abs(i - active) > 1 ? <div className="fx-reel placeholder" />
+            : slot.type === 'cut' ? <div className="fx-reel pl-cut-slot"><span className="fx-kicker">Payments reel · revision</span>
+              <CutPlayer cut={slot.cut} fill autoPlay={i === active} paused={paused} onAnswer={(ok) => { const c = CUT_MAP[slot.cut.id].concept; if (c) grade(c, ok, slot.cut.id); setCombo(ok ? combo + 1 : 0) }} /></div>
             : slot.type === 'proof' ? <ProofSlot competency={slot.competency} why={slot.why} goal={job!.id} />
               : <ReelView reel={slot.reel} active={i === active} why={slot.why} combo={combo + 1} paused={paused}
                 batt={battery(s.memory.cards[slot.reel.concept], now())} onBgTap={() => setPaused((p) => !p)}
                 onAnswer={(ok) => { grade(slot.reel.concept, ok, slot.reel.id); setCombo(ok ? combo + 1 : 0) }} />}
-          {i === active && i < feed.length - 1 && <span className="fx-swipe" aria-hidden="true">swipe ↑</span>}
+          {i === active && i < items.length - 1 && <span className="fx-swipe" aria-hidden="true">swipe ↑</span>}
         </section>)}
-        {feed.length === 0 && <section className="fx-reel-slot" data-i={0}><div className="fx-reel end">
+        {items.length === 0 && <section className="fx-reel-slot" data-i={0}><div className="fx-reel end">
           <span className="fx-kicker">Revise</span>
           <h2 className="fx-h1">Nothing to revise yet.</h2>
           <p className="fx-sub">Reels bring back what you learned in FLUX Learn, right before you forget it. Finish a lesson and its reels appear here.</p>
           <button className="fx-cta in" onClick={() => go('home')}>Go to my course →</button>
           {hasIncidentRecaps && <a className="fx-cta fx-mistakes in" href="#/incident-reel">Replay your AI Pair mistake →</a>}
         </div></section>}
-        <section className="fx-reel-slot" data-i={Math.max(1, feed.length)}>
+        <section className="fx-reel-slot" data-i={Math.max(1, items.length)}>
           <div className="fx-reel end">
             <span className="fx-kicker">{job ? 'Goal feed cleared' : 'Feed cleared'}</span>
             <h2 className="fx-h1">{job ? (left ? `${left} proof check${left > 1 ? 's' : ''} left for this job.` : 'Every in-app skill for this job is proven.') : 'That\'s today\'s recall.'}</h2>

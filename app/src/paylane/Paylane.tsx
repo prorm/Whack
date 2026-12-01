@@ -12,6 +12,7 @@ import {
   AI_VIDEO_DIR, CAPSTONE, MODULES, PAYLANE_CAPS, PAYLANE_GOAL, PAYLANE_OPP, PAYLANE_REQ, STAGES, VIDEOS,
   aiVideoSrc, embedUrl, fmt, moduleById, resourceSwarm, studyMinutes, type Clip, type Module, type Reading,
 } from './curriculum'
+import { ModuleCuts } from './cuts'
 import { examHref, moduleHref, useGates, useProgress, withFrom } from './state'
 import '../os/ui/os.css'
 import '../flux/flux.css'
@@ -160,6 +161,7 @@ export function PaylaneModule() {
           {m.lessons[0] && <span>Its revision reels appear in <a href="#/flux-reels?goal=job-payments-support">Revise</a> once you finish the motion lesson.</span>}
           <div className="pl-row">{nextMod ? <a className="fx-cta in" href={moduleHref(nextMod.id)}>Next: Module {nextMod.n} · {nextMod.title} →</a> : <a className="fx-cta in" href={examHref()}>Take the proctored test →</a>}
             {m.lab && <a className="fx-btn ghost" href={withFrom(m.lab.href, m.id)}>{m.lab.label}</a>}</div></div>}
+        <ModuleCuts moduleId={m.id} />
         <p className="pl-fine">Recall checks are practice. They never award a skill.</p></div>}
     </section>
     <div className="pl-row pl-stepper">

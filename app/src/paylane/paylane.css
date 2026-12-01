@@ -181,3 +181,23 @@
 .pl-journey b { display: block; font-size: .92rem; }
 .pl-journey small { opacity: .7; }
 .pl-journey a { font-weight: 800; font-size: .84rem; color: inherit; white-space: nowrap; }
+
+/* voiced payments reels */
+.pl-cuts { display: grid; gap: .6rem; margin-top: 1.2rem; }
+.pl-cut-open { display: flex; gap: .8rem; align-items: center; text-align: left; width: 100%; padding: .5rem; background: var(--panel); color: var(--text); border: 1px solid var(--line-strong); border-radius: .8rem; cursor: pointer; font: inherit; }
+.pl-cut-open img { border-radius: .5rem; object-fit: cover; }
+.pl-cut-open span { display: grid; gap: .2rem; } .pl-cut-open small { color: var(--muted); }
+.pl-cut { display: grid; gap: .6rem; max-width: 24rem; }
+.pl-cut-frame video { width: 100%; max-height: 70vh; aspect-ratio: 9 / 16; background: #000; border-radius: .8rem; }
+.pl-cut-q fieldset { border: 1px solid var(--line); border-radius: .7rem; padding: .6rem .8rem; display: grid; gap: .4rem; margin: 0; }
+.pl-cut-q legend { font-weight: 700; padding: 0 .3rem; }
+.pl-cut-q label { display: flex; gap: .5rem; }
+.pl-ok { color: var(--ok); } .pl-bad { color: var(--danger); }
+.pl-cut-slot { justify-content: flex-start !important; padding: 3.6rem .8rem 1rem; gap: .5rem; overflow-y: auto; background: #07080d; }
+.pl-cut-slot::before { display: none; }
+.pl-cut-slot .pl-cut { max-width: none; }
+.pl-cut-slot .pl-cut-frame video { max-height: 58vh; margin: 0 auto; display: block; }
+.pl-cutgrid { display: grid; gap: .4rem; }
+.pl-cutgrid details { border: 1px solid var(--line); border-radius: .7rem; padding: .5rem .8rem; }
+.pl-cutgrid summary { cursor: pointer; }
+.pl-cutgrid summary small { color: var(--muted); }
