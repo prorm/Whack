@@ -26,6 +26,25 @@ node scripts/motion.mjs stills explainer-duplicate-charge                       
 
 `GET /media/capx/motion/status` must show `"rendered": true` for all five. Without renders, the Explain lane says so and the interactive lesson still plays.
 
+## Viral reels and the reel studio (branch `reel-studio`)
+
+Pull and run on a new laptop. Needs Node 22.18+ (it runs the TypeScript specs directly) and Git.
+
+```sh
+git fetch origin && git checkout reel-studio && git pull
+npm ci --prefix app && npm ci --prefix remotion   # remotion/ is needed: the app bundles the reel engine from it
+npm run demo --prefix app                         # build + server on http://127.0.0.1:4173
+```
+
+- `#/reel-studio` plays all 11 reels (7 payments, 4 ML) from `app/public/reels/` with no keys at all.
+- To let the studio draft "explain/change this part" reels, put in the repo-root `.env` (never commit it):
+  `ANTHROPIC_API_KEY=…` (drafts, ~$0.13–0.22 each), optionally `ELEVENLABS_API_KEY=…` (real voice; without it the
+  $0 dry-run voice is used, which needs `pip install edge-tts` in `.venv`, else Windows SAPI or a placeholder), and
+  `MAX_TEST_BUDGET_USD=…` (the ledger cap; `reports/cost_log.jsonl` is local, so a fresh laptop starts at $0).
+- Studio requests only work from the same machine (loopback). Draft ready in ~40–65 s; the MP4 button renders in ~2 min.
+  No GPU? Set `VIRAL_GL=swiftshader` before rendering. Re-render the reels themselves with
+  `npm run viral:render --prefix remotion` (uses the committed audio, no TTS calls).
+
 ## Prep before each demo (about 3 minutes, by hand)
 
 1. Sign in as `demo-admin@capable.test` → Platform administration → type `reset demo` → **Reset demo**. (Scoped to DEMO identities; never deletes the issuer key.)
