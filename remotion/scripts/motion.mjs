@@ -21,6 +21,29 @@ const media = resolve(process.env.CAPX_MEDIA_DIR ?? join(root, "..", "outputs", 
 const [mode = "stills", ...rest] = process.argv.slice(2);
 const flags = Object.fromEntries(rest.filter((arg) => arg.startsWith("--")).map((arg) => arg.slice(2).split("=")));
 const ids = rest.filter((arg) => !arg.startsWith("--"));
+// render-spec <file.json>: any validated MotionLessonSpec (for example a reviewed A9 draft) through the generic
+// MotionLesson composition. Output goes to <media>/drafts/, which the product never serves to learners.
+if (mode === "render-spec") {
+  const { readFile: read } = await import("node:fs/promises");
+  const spec = JSON.parse(await read(resolve(ids[0]), "utf8"));
+  const checked = validateLesson(spec);
+  if (!checked.ok) throw new Error(`Spec rejected:\n${checked.errors.join("\n")}`);
+  const serveUrl = await bundle({ entryPoint: join(root, "src", "index.ts"), onProgress: () => {} });
+  const browser = [process.env.REMOTION_BROWSER, "/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell"].filter(Boolean).find((path) => existsSync(path)) ?? null;
+  const comp = await selectComposition({ serveUrl, id: "MotionLesson", inputProps: { spec }, browserExecutable: browser, chromiumOptions: { gl: "swiftshader" } });
+  const dir = join(media, "drafts");
+  await mkdir(dir, { recursive: true });
+  const output = join(dir, `${spec.id}.mp4`);
+  await renderMedia({ composition: comp, serveUrl, codec: "h264", crf: 20, outputLocation: output, inputProps: { spec }, browserExecutable: browser,
+    chromiumOptions: { gl: "swiftshader" }, scale: Number(flags.scale ?? 1), concurrency: Number(flags.concurrency ?? 3), imageFormat: "jpeg", jpegQuality: 92 });
+  await writeFile(join(dir, `${spec.id}.vtt`), toVtt(spec));
+  await writeFile(join(dir, `${spec.id}.json`), JSON.stringify({ spec, specHash: contentHash(spec), renderedAt: new Date().toISOString(),
+    label: spec.provenance.model?.startsWith("fixture:") ? "synthetic fixture draft, not a model output, unreviewed" : "model draft, unreviewed" }, null, 2));
+  const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", output], { encoding: "utf8" }));
+  const video = probe.streams.find((stream) => stream.codec_type === "video");
+  console.log(`${spec.id}: ${video.width}x${video.height} ${video.codec_name} ${Number(probe.format.duration).toFixed(2)}s → ${output}`);
+  process.exit(0);
+}
 const lessons = (ids.length ? ids : LESSON_IDS).map((id) => {
   if (!LESSON_IDS.includes(id)) throw new Error(`Unknown lesson ${id}`);
   const spec = buildLesson(id);

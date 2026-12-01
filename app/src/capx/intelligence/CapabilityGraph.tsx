@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import type { Capability, GraphNode, Role } from './types';
 import { readable } from './format';
@@ -81,6 +81,15 @@ export function CapabilityGraph({ role, capabilities, selectedId, onSelect, chan
     setScale(Math.max(0.55, Math.min(1, scroller.current.clientWidth / width)));
     scroller.current.scrollTo({ top: 0, left: 0 });
   }
+
+  // Fit every lane into view on first render (projector widths clipped the last lane); manual zoom stays manual.
+  const autoFitted = useRef(false);
+  useEffect(() => {
+    const element = scroller.current;
+    if (autoFitted.current || !element || view !== 'graph') return;
+    autoFitted.current = true;
+    if (element.clientWidth < width) setScale(Math.max(0.55, Math.min(1, element.clientWidth / width)));
+  }, [width, view]);
 
   if (!nodes.length) return <Empty title="No capability map yet">Compile a work profile to see its requirements and prerequisites.</Empty>;
 

@@ -29,6 +29,13 @@ Session: cloud release engineering, 2026-12-01 (UTC). Operator constraints: clou
 - Golden journey passed twice from reset; motion/AI verifier passed.
 - Release docs written: PROGRESS, REQUIREMENTS_MATRIX, BLOCKERS, TEST_RESULTS, GCP_ACTIVATION, DEMO_RUNBOOK, HANDOFF, DEFECTS, DECISIONS, COST_LEDGER, MODEL_MATRIX.
 
+## M4 · Polish and generalized rendering
+
+- Capability map auto-fits all four lanes at projector widths; Motion lessons link in every role's sidebar.
+- `motion.mjs render-spec` renders any validated spec through the generic composition; the synthetic A9 draft rendered at 1080×1920 (26 s).
+- Refund explainer and cumulative-refund reel re-rendered after D-013; frames inspected.
+- `capture_dashboards.mjs`: 18 captures at 1280 px and 360 px, no overflow, no page errors.
+
 ## Spend
 
 USD 0 (see COST_LEDGER).

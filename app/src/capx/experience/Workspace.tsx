@@ -114,6 +114,7 @@ function Shell({ route, session, setSession, health }: { route: WorkspaceRoute; 
         </button>
         <nav id="cx-nav" className={menu ? 'cx-nav is-open' : 'cx-nav'} aria-label="Workspace navigation">
           {links.map(([page, label]) => <a key={page} href={`#/${page}`} aria-current={route.page === page ? 'page' : undefined}>{label}</a>)}
+          <a href="#/motion" aria-current={route.page === 'motion' ? 'page' : undefined}>Motion lessons</a>
           <a href="#/home">FLUX Learn</a>
           <a href={session.role === 'learner' ? '#/reels' : '#/flux-reels'}>Revise</a>
         </nav>

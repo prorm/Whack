@@ -16,6 +16,8 @@ P0 = demo or integrity blocker, P1 = fidelity, P2 = polish. Every fixed defect h
 | D-010 | P2 | Revision reels did not start after the learner pressed *Play reel*, and the prediction panel could sit outside the scrollable feed. | `verify_motion_ai.mjs` | Autoplay on that explicit gesture; prediction panel scrolls into view. | `verify_motion_ai.mjs`. | Fixed `e8fd838` |
 | D-012 | P1 | The judge-style profile listed `hey` (from "Hey!") and `REDACTED` (the masked email) as requirements awaiting validation. | Demo script dry run | Greetings, sign-offs and redaction masks are filtered from unknown labels; gold set unchanged. | `profiles.test.mjs` judge-profile assertions. | Fixed (this release) |
 | D-013 | P2 | The over-limit label in the number line collided with the limit line, then ran to the 16:9 frame edge. | Frame inspection | Right-anchored left of the line in both orientations. | Re-rendered explainer and reel; frames inspected. | Fixed (this release) |
+| D-014 | P2 | At 1280 px the capability map clipped its fourth lane (*Awaiting validation*) behind the inspector. | Dashboard capture | Auto-fit on first render; manual zoom unchanged. | `capture_dashboards.mjs` screenshot. | Fixed (this release) |
+| D-015 | P2 | The Motion lessons page had no navigation entry. | Dashboard capture | Sidebar link for every role (mentors and admins review G4 media). | `capture_dashboards.mjs`. | Fixed (this release) |
 | D-011 | P2 | `verify_browser.mjs` required the Chrome channel, which Linux CI and this container lack. | Baseline run | `CAPX_BROWSER_CHANNEL=chromium`. | Both browser verifiers run on Playwright Chromium. | Fixed |
 
 ## Open

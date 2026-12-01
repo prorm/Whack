@@ -50,6 +50,10 @@ The login limiter (25 sign-ins per address and 20 role switches per user per 15 
 | `reel-key-scope` | 1080×1920 | h264 | 30 | 810 | 27.00 s | 4.6 MB |
 | `reel-cumulative-refunds` | 1080×1920 | h264 | 30 | 810 | 27.00 s | 4.8 MB |
 
+Generalized rendering: the labelled synthetic A9 draft `draft-reel-094079b368` ("Backoff doubles, then stops", backoff simulator, not one of the authored lessons) was exported from `capx_intel.stage_runs`, validated and rendered with `node scripts/motion.mjs render-spec <file>` through the generic `MotionLesson` composition: 1080×1920 h264, 26.00 s, written to `outputs/capx-media/drafts/` (never served to learners).
+
+`capture_dashboards.mjs` captured all four role dashboards plus course, GPS, motion, reels and passport pages at 1280 px and 360 px (18 screenshots) with no horizontal overflow and no page errors (`outputs/capx-qa/dashboards/`).
+
 Representative frames at every scene (mid, late, prediction reveal) were rendered as contact sheets and inspected; defects D-003, D-008, D-009 and D-013 were found that way and fixed. Captions are WebVTT generated from the spec; the browser reports one caption track on the Explain-lane video.
 
 ## Not run
