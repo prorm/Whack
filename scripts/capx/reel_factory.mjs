@@ -6,12 +6,13 @@
 //       Writes candidate scripts on identical fact packs, critiques each with the other model family, repairs flagged
 //       scenes (at most two rounds per script, a global cap on repair calls), and stores everything for the blinded
 //       human selection at gate H2 (#/reel-review). Nothing is approved and nothing is shown to learners.
-//   node scripts/capx/reel_factory.mjs promote --run=<id> [--hooks]
+//   node scripts/capx/reel_factory.mjs promote --run=<id> [--render] [--reviewer=<id>] [--hooks]
 //       Registers the candidates a human selected at H2 as reel variants pending review (gate H3). With --hooks it also
 //       asks for five alternative hooks per selected script (paid in live mode).
 //   node scripts/capx/reel_factory.mjs report --run=<id>
 //       Writes the benchmark report: candidates, Layer A status, critic scores, usage and critic-vs-human agreement.
 import { randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { CONCEPTS } from '../../app/src/capx/motion/concepts.ts'
@@ -24,6 +25,7 @@ import { readableScript, REEL_CONTRACTS, specFromReelDraft } from './intelligenc
 import { loadEnvironment } from './platform/config.mjs'
 import { migrate, openDatabase } from './platform/db.mjs'
 import { registerVariant } from './experience/reels.mjs'
+import { reelRender } from './reel_media.mjs'
 
 loadEnvironment()
 const [command, ...rest] = process.argv.slice(2)
@@ -172,16 +174,37 @@ function shuffle(items, rng) {
 async function promote() {
   const runId = flags.run
   if (!runId) throw new Error('Name the benchmark run with --run=<id>.')
-  const { rows: votes } = await db.query("SELECT * FROM capx_core.reel_benchmark_votes WHERE run_id=$1 AND actor_kind='human' ORDER BY created_at", [runId])
+  if (!/^[a-z0-9][a-z0-9-]{2,100}$/u.test(runId)) throw new Error('Use a valid benchmark run ID.')
+  const { rows: [run] } = await db.query('SELECT mode, finished_at FROM capx_core.reel_benchmark_runs WHERE id=$1', [runId])
+  if (run?.mode !== 'live' || !run.finished_at) throw new Error('Promotion requires a finished live benchmark.')
+  const { rows: votes } = await db.query(`SELECT * FROM capx_core.reel_benchmark_votes WHERE run_id=$1 AND actor_kind='human'
+    AND ($2::text IS NULL OR reviewer_id::text=$2) ORDER BY created_at`, [runId, flags.reviewer ?? null])
   if (!votes.length) throw new Error('No human H2 selection is recorded for this run. A mentor selects the best three at #/reel-review first.')
-  const selected = [...new Set(votes.flatMap((vote) => vote.selected))]
+  if (votes.length !== 1 || new Set(votes[0].selected).size !== 3) throw new Error('Select one reviewer’s three choices with --reviewer=<id>.')
+  const selected = votes[0].selected
+  const out = join(outputRoot, runId, 'selected')
+  await mkdir(out, { recursive: true })
+  const renderer = resolve(import.meta.dirname, '../../remotion/scripts/reel.mjs')
+  const qa = resolve(import.meta.dirname, '../../remotion/scripts/reel_qa.mjs')
+  const { motionMediaDir } = await import('./motion_media.mjs')
+  const media = motionMediaDir()
   for (const id of selected) {
-    const { rows: [candidate] } = await db.query("SELECT * FROM capx_core.reel_benchmark_candidates WHERE id=$1 AND status='valid'", [id])
-    if (!candidate) continue
+    const { rows: [candidate] } = await db.query("SELECT * FROM capx_core.reel_benchmark_candidates WHERE id=$1 AND run_id=$2 AND status='valid'", [id, runId])
+    if (!candidate) throw new Error('A selected candidate no longer matches the benchmark.')
     const meta = { conceptId: candidate.concept_id, misconceptionId: candidate.misconception_id, format: candidate.format, toneLevel: candidate.tone_level,
       editorialPrior: candidate.critic ? candidate.critic.total / 100 : 0.6 }
     const hash = await registerVariant(db, candidate.spec, meta)
-    console.log(`${candidate.blind_label}: registered ${candidate.spec.id} (${hash.slice(0, 12)}) pending human review (H3).`)
+    const specPath = join(out, `${candidate.spec.id}.${hash}.json`)
+    await writeFile(specPath, JSON.stringify(candidate.spec, null, 2) + '\n')
+    console.log(`${candidate.blind_label}: ${candidate.spec.id} (${hash}) pending human review (H3). Spec: ${specPath}`)
+    const metaArgs = [`--concept=${meta.conceptId}`, `--misconception=${meta.misconceptionId}`, `--format=${meta.format}`, `--tone=${meta.toneLevel}`]
+    if (flags.render && !await reelRender(candidate.spec.id, hash, { requireQa: true })) {
+      execFileSync(process.execPath, [renderer, 'render', specPath], { stdio: 'inherit', env: { ...process.env, CAPX_MEDIA_DIR: media } })
+      const render = await reelRender(candidate.spec.id, hash)
+      if (!render) throw new Error('The new preview did not match its render manifest.')
+      execFileSync(process.execPath, [qa, specPath, ...metaArgs, `--video=${render.video.path}`], { stdio: 'inherit', env: { ...process.env, CAPX_MEDIA_DIR: media } })
+    }
+    console.log(`Layer A parameters: ${metaArgs.join(' ')}`)
     if (flags.hooks) {
       await assertWithinApproval('RH')
       const hooks = await client.invoke({ stage: 'RH', context: { spec: candidate.spec }, courseId: 'reel-benchmark' })
@@ -199,7 +222,7 @@ async function report(runId = flags.run) {
     FROM capx_intel.cost_ledger WHERE course_id = 'reel-benchmark' GROUP BY provider, model ORDER BY provider, model`)
   const human = votes.filter((vote) => vote.actor_kind === 'human')
   const agreement = agreementOf(candidates, human)
-  const lines = [`# Reel benchmark ${runId}`, '', `Mode: **${run.mode}**${run.mode === 'fixture' ? ' (synthetic fixture outputs, not model output)' : ''}. ${run.notes}`, '',
+  const lines = [`# Reel benchmark ${runId}`, '', `Mode: **${run.mode}**${run.mode === 'fixture' ? ' (synthetic fixture outputs)' : ''}. ${candidates.length} scripts across ${new Set(candidates.map(row => row.concept_id)).size} concepts, ${new Set(candidates.map(row => row.format)).size} formats and ${new Set(candidates.map(row => row.writer_stage)).size} writers.`, '',
     '| Label | Concept | Format | Writer | Status | Critic | Repairs | Tokens in/out | Est. USD |', '|---|---|---|---|---|---|---|---|---|',
     ...candidates.map((c) => `| ${c.blind_label} | ${c.concept_id.replace('payments.', '')} | ${c.format} | ${c.writer_stage} ${c.model ?? ''} | ${c.status}${c.errors.length ? ` (${c.errors.length} errors)` : ''} | ${c.critic?.total ?? '-'} | ${c.repairs} | ${c.usage.inputTokens ?? 0}/${c.usage.outputTokens ?? 0} | ${((c.usage.estimatedMicrodollars ?? 0) / 1e6).toFixed(4)} |`),
     '', '## Ledger (capx_intel.cost_ledger, course reel-benchmark)', '', '| Provider | Model | Calls | Estimated USD | Reserved USD |', '|---|---|---|---|---|',

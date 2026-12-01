@@ -12,12 +12,14 @@ import { renderMedia, renderStill, selectComposition } from "@remotion/renderer"
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GOLDEN_REELS } from "../../app/src/capx/motion/reels.ts";
 import { contentHash, durationInFrames, sceneStarts, toVtt, transcript, validateLesson } from "../../app/src/capx/motion/spec.ts";
+import { loadEnvironment } from "../../scripts/capx/platform/config.mjs";
 
+loadEnvironment();
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const media = resolve(process.env.CAPX_MEDIA_DIR ?? join(root, "..", "outputs", "capx-media"));
 const [mode = "stills", ...rest] = process.argv.slice(2);
@@ -25,6 +27,10 @@ const flags = Object.fromEntries(rest.filter((arg) => arg.startsWith("--")).map(
 const reduced = flags.reduced === "1";
 const targets = rest.filter((arg) => !arg.startsWith("--"));
 if (!targets.length) throw new Error("Name at least one golden reel id or spec JSON file.");
+const timedRender = mode === "timed";
+if (timedRender && (targets.length !== 1 || !flags.timings || !flags.output)) throw new Error("Timed render needs one spec, --timings=FILE and --output=FILE.");
+const wordTimings = timedRender ? JSON.parse(await readFile(resolve(flags.timings), "utf8")).words : undefined;
+if (timedRender && (!Array.isArray(wordTimings) || !wordTimings.length)) throw new Error("The timed render needs aligned narration words.");
 
 async function load(target) {
   const spec = Object.hasOwn(GOLDEN_REELS, target) ? GOLDEN_REELS[target].build() : JSON.parse(await readFile(resolve(target), "utf8"));
@@ -37,7 +43,10 @@ const browserExecutable = [process.env.REMOTION_BROWSER, "/opt/pw-browsers/chrom
 const chromiumOptions = { gl: "swiftshader" };
 console.log("Bundling Remotion project…");
 const serveUrl = await bundle({ entryPoint: join(root, "src", "index.ts"), onProgress: () => {} });
-const props = (spec) => ({ spec, reducedMotion: reduced });
+const props = (spec) => ({ spec, reducedMotion: reduced, wordTimings });
+const render = (comp, spec, outputLocation) => renderMedia({ composition: comp, serveUrl, codec: "h264", crf: 20, outputLocation,
+  inputProps: props(spec), browserExecutable, chromiumOptions, scale: Number(flags.scale ?? 1), concurrency: Number(flags.concurrency ?? 3),
+  pixelFormat: "yuv420p", imageFormat: "jpeg", jpegQuality: 92 });
 
 /** Frames worth looking at: the hook at 1 s and 2.9 s, then early, middle and late in every scene, and each prediction reveal. */
 export function sampleFrames(spec) {
@@ -56,9 +65,10 @@ for (const target of targets) {
   const spec = await load(target);
   const comp = await selectComposition({ serveUrl, id: "MotionLesson", inputProps: props(spec), browserExecutable, chromiumOptions });
   const specHash = contentHash(spec);
-  if (mode === "stills") {
+  if (timedRender) {
+    await render(comp, spec, resolve(flags.output));
+  } else if (mode === "stills") {
     const dir = join(media, "reels", "qa", spec.id + (reduced ? "-reduced" : ""));
-    await rm(dir, { recursive: true, force: true });
     await mkdir(dir, { recursive: true });
     const frames = sampleFrames(spec);
     const scale = Number(flags.scale ?? 0.5);
@@ -66,7 +76,7 @@ for (const target of targets) {
       await renderStill({ composition: comp, serveUrl, output: join(dir, `frame-${String(frame).padStart(5, "0")}.png`), frame, inputProps: props(spec), browserExecutable, chromiumOptions, scale });
     }
     // Contact sheet: up to 18 frames, 6 per row, in frame order (frames.json lists the frame numbers).
-    const files = (await readdir(dir)).filter((name) => name.startsWith("frame-")).sort().slice(0, 24);
+    const files = frames.slice(0, 24).map((frame) => `frame-${String(frame).padStart(5, "0")}.png`);
     const columns = Math.min(6, files.length);
     const inputs = files.flatMap((name) => ["-i", join(dir, name)]);
     const labelled = files.map((name, i) => `[${i}:v]scale=270:-1[v${i}]`).join(";");
@@ -81,8 +91,7 @@ for (const target of targets) {
     const base = specHash + (reduced ? ".reduced" : "");
     const staging = join(dir, `${base}.${randomUUID()}.partial.mp4`);
     try {
-      await renderMedia({ composition: comp, serveUrl, codec: "h264", crf: 20, outputLocation: staging, inputProps: props(spec), browserExecutable, chromiumOptions,
-        scale: Number(flags.scale ?? 1), concurrency: Number(flags.concurrency ?? 3), pixelFormat: "yuv420p", imageFormat: "jpeg", jpegQuality: 92 });
+      await render(comp, spec, staging);
       const probe = JSON.parse(execFileSync(process.env.FFPROBE_PATH || "ffprobe", ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", staging], { encoding: "utf8" }));
       const video = probe.streams.find((stream) => stream.codec_type === "video");
       const durationSeconds = Number(probe.format.duration);

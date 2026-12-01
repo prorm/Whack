@@ -255,7 +255,7 @@ This run used real paid calls.
 ### Gates H2 and H3 are pending
 
 - **H2:** a mentor opens `#/reel-review` → **H2 · Blinded scripts**. Order is shuffled per reviewer, and the writer, model and critic are hidden until the reviewer submits exactly three choices.
-- **After H2:** `npm run reel:factory -- promote --run=live-bench-1 [--hooks]` registers the three picks for H3 review. Narration runs only after H3, within 4,200 characters.
+- **After H2:** `npm.cmd run reel:factory --prefix app -- promote --run=live-bench-1 --render` exports the three exact picks, registers them for H3 and runs preview QA. If multiple signed reviewers vote, the command needs `--reviewer=<id>` to use one reviewer’s shortlist.
 - **Not done in this run:** no model script was rendered, narrated or approved. Nothing was promoted.
 - **Critic vs human agreement:** pending until there are human ratings.
 
@@ -319,3 +319,41 @@ The critic is not validated yet: agreement with humans is pending H2 ratings.
 - delayed transfer: none yet, because it needs real elapsed time
 
 There are no learner-level views.
+
+## M5 Recommender and feed
+
+Revise shows the due card or an eligible reel with the stored selection reason and score breakdown. Tone opt-out, retirement and edition changes also apply when an old session is replayed. A recently shown variant falls back to a due text card when no other variant qualifies. The learner chooses whether to add non-due practice or join the randomized variant experiment.
+
+Playback and prediction store telemetry. Wrong prediction and recall options record a misconception for ranking. Only answering and rating the existing FSRS card schedules a review. For feed cards, the rating and its impression link commit together, and replay returns the saved result. The next-day transfer opens 24 hours after the immediate answer. The date boundary was exercised with fixture timestamps in a disposable database. No day-later retention result has been collected.
+
+## M6 Closed loop
+
+The browser rehearsals used two synthetic learner accounts in the dedicated local rehearsal database. Each applied the capture-only guard in the Paylane practice ticket, waited until the actual FSRS card came due, saw a recommendation targeting that mistake, selected the wrong prediction, and saw the `what-if` scene. The mobile rehearsal used reduced motion and keyboard input, lost connectivity during prediction, and retried after reconnecting.
+
+Both learners rated recall once and answered a fresh-number problem correctly. The recorded outcomes restored after reload. Passive playback and the prediction left explicit FSRS ratings at zero. One rating produced one FSRS event, and the full path produced zero evidence receipts. These are scripted journeys and establish product behavior only. The live learner cohort is empty and the critic has no human agreement data yet.
+
+The full CAPABLE X suite passed 239 tests with one unrelated standalone intelligence browser test skipped. The assessment registry validated 384 variants. All three authored previews passed the local Layer A render check and all nine negative QA cases failed their intended gates. The five legacy Payments specs and three Beacon specs match the Astra baseline. Their eight narrated MP4 copies also match the baseline byte hashes and all contain AAC audio.
+
+Run the browser check from the worktree with a local `CAPX_ENV_FILE` for a database named `capx_reel_rehearsal*`, a matching listener, and `PLAYWRIGHT_MODULE` pointing to the installed Playwright entry.
+
+```powershell
+node scripts/capx/experience/rehearsal_approve.mjs reel-refunds-clean reel-refunds-roast reel-refunds-pov
+node scripts/capx/experience/verify_reels.mjs
+npm.cmd run capx:all --prefix app
+npm.cmd run reel:qa --prefix app -- reel-refunds-clean
+npm.cmd run reel:qa --prefix app -- reel-refunds-roast
+npm.cmd run reel:qa --prefix app -- reel-refunds-pov
+npm.cmd run reel:qa --prefix app -- --selftest
+```
+
+The owner review runs at [Reel review](http://127.0.0.1:4193/#/reel-review). The rehearsal runs at [Paylane practice ticket](http://127.0.0.1:4195/#/workplace/role-paylane-backend) and [Revise](http://127.0.0.1:4195/#/reels). The media and screenshots are in `D:/capx-reel-engine-local/motion/reels` and `D:/capx-reel-engine-local/browser-evidence`. The three authored previews have no narration track. The existing narrated Payments library was kept separate from this catalogue.
+
+### Remaining human and media gates
+
+1. Watch the authored previews in H1. Submit the three picks and optional script ratings in H2.
+2. Run `npm.cmd run reel:factory --prefix app -- promote --run=live-bench-1 --render` with the owner-review environment and local Remotion browser. The command refuses promotion before H2. Each model preview needs a passing Layer A report tied to its MP4 hash before H3.
+3. Approve the exact model variants in H3 or request changes. If the advisory editorial score is below 80, an approval records the reviewer’s explicit editorial exception.
+4. With the exact approved hashes, run `node scripts/capx/narrate_motion.mjs --check --max-characters=4200 --reels=HASH1,HASH2,HASH3` for a count. The authorized synthesis command replaces `--check` with `--yes-spend` and can take `--voice-env=FILE` for the separate reconciled ElevenLabs ledger. It uses the existing included-credit guard and returns the media and word-timing paths.
+5. For each narrated reel, run `npm.cmd run reel:qa --prefix app -- SPEC.json --concept=ID --misconception=ID --format=FORMAT --tone=N --video=MP4 --narration=WORDS.json --require-audio`. Promotion prints the exact spec path and assignment flags. Narration prints the MP4 and timing paths. Only the approved hash with a matching narrated render and passing audio QA is available to learners.
+
+No additional live model calls or ElevenLabs synthesis ran during the continuation. The model preview, critic agreement and live narrated output depend on the owner’s actual choices. The authored render and isolated learning-loop proof cannot substitute for those checks.

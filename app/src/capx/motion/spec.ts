@@ -410,11 +410,14 @@ export function contentHash(spec: MotionLessonSpec): string {
   return sha256Hex(canonicalJson({ ...content, provenance: { ...provenance, reviewer: null, reviewStatus: null } }))
 }
 
-export function captionCues(spec: MotionLessonSpec) {
+export function captionCues(spec: MotionLessonSpec, { narrateKinetic = false } = {}) {
   const starts = sceneStarts(spec)
-  return spec.scenes.flatMap((scene, index) => scene.captions.map((caption) => ({
-    start: starts[index] + caption.from, end: starts[index] + caption.to, text: resolveText(caption.text, spec.facts),
-  })))
+  return spec.scenes.flatMap((scene, index) => {
+    if (narrateKinetic && scene.component === 'kinetic-caption') return [{
+      start: starts[index], end: starts[index] + scene.durationInFrames, text: resolveText(scene.props.text as string, spec.facts),
+    }]
+    return scene.captions.map((caption) => ({ start: starts[index] + caption.from, end: starts[index] + caption.to, text: resolveText(caption.text, spec.facts) }))
+  })
 }
 
 const stamp = (frame: number) => {
@@ -445,6 +448,8 @@ export function transcript(spec: MotionLessonSpec): string {
 export function predictionPauses(spec: MotionLessonSpec) {
   const starts = sceneStarts(spec)
   return spec.scenes.flatMap((scene, index) => scene.component === 'prediction'
-    ? [{ sceneId: scene.id, frame: starts[index] + (scene.props as { thinkFrames: number }).thinkFrames - 1, ...(scene.props as { question: string; choices: string[]; answerIndex: number; explanation: string }) }]
+    ? [{ sceneId: scene.id, frame: starts[index] + (scene.props as { thinkFrames: number }).thinkFrames - 1, ...(scene.props as {
+      question: string; choices: string[]; answerIndex: number; explanation: string; branches?: { choice: number; scene: string; misconceptionId: string }[]
+    }) }]
     : [])
 }

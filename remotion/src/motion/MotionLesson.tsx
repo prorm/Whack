@@ -104,7 +104,8 @@ export const MotionLesson: React.FC<MotionLessonProps> = ({ spec, interactive, r
         );
       })}
       <Chrome spec={spec} starts={starts} total={total} />
-      {showCaptions && caption && <div data-qa-caption><CaptionBar text={resolveText(caption.text, spec.facts)} age={local - caption.from} remaining={caption.to - local} /></div>}
+      {showCaptions && caption && !(wordTimings && scene.component === "kinetic-caption") &&
+        <div data-qa-caption><CaptionBar text={resolveText(caption.text, spec.facts)} age={local - caption.from} remaining={caption.to - local} /></div>}
       {qa && <QaProbe />}
     </AbsoluteFill>
   );

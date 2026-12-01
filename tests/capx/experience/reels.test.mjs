@@ -153,22 +153,31 @@ test('reel feed: misconception events, human-approved variants, counterfactual p
   const replay = await learner.get(`/learner/reels/impressions/${refund.impressionId}/prediction`, { choice: 1 })
   assert.equal(replay.choice, 0)
   assert.equal(replay.replayed, true)
+  assert.equal((await learner.request(`/learner/reels/impressions/${refund.impressionId}/transfer`, {})).status, 409)
   await learner.get(`/learner/reels/impressions/${refund.impressionId}/progress`, { completed: true, watchMs: 31000 })
   assert.equal(await fsrsEvents(), mistakeEvents, 'watching, predicting and finishing create no FSRS event')
+  const { rows: predictionMisses } = await db.query("SELECT misconception_id FROM capx_core.reel_misconception_events WHERE learner_id=$1 AND producer='prediction'", [users.learner.id])
+  assert.deepEqual(predictionMisses, [{ misconception_id: 'mc.refund-vs-capture-only' }])
   const { rows: evidence } = await db.query('SELECT count(*)::int AS n FROM capx_core.receipts r JOIN capx_core.trials t ON t.id = r.id WHERE t.learner_id = $1', [users.learner.id])
   assert.equal(evidence[0].n, 0, 'reels award no evidence')
 
   // Explicit recall: rate through the existing FSRS route exactly once, then link it.
   assert.equal((await learner.request(`/learner/reels/impressions/${refund.impressionId}/recall`, { eventId: randomUUID() })).status, 409)
-  const eventId = randomUUID()
-  await learner.get(`/learner/reviews/${refund.card.id}/rate`, { eventId, rating: 'Good', option: 0, expectedVersion: refund.card.expectedVersion })
-  assert.equal((await learner.request(`/learner/reviews/${refund.card.id}/rate`, { eventId, rating: 'Good', option: 0, expectedVersion: refund.card.expectedVersion })).ok, true, 'a replayed rating is idempotent')
+  const eventId = refund.impressionId
+  const rating = { eventId, reelImpressionId: refund.impressionId, rating: 'Good', option: 0, expectedVersion: refund.card.expectedVersion }
+  assert.equal((await learner.request(`/learner/reviews/${refund.card.id}/rate`, { ...rating, reelImpressionId: randomUUID() })).status, 404)
+  assert.equal(await fsrsEvents(), mistakeEvents, 'a failed reel link rolls back the rating')
+  await learner.get(`/learner/reviews/${refund.card.id}/rate`, rating)
+  const { rows: [linked] } = await db.query('SELECT recall_event_id FROM capx_core.reel_outcomes WHERE impression_id = $1', [refund.impressionId])
+  assert.equal(linked.recall_event_id, `review:${eventId}`)
+  assert.equal((await learner.request(`/learner/reviews/${refund.card.id}/rate`, rating)).ok, true, 'a replayed rating is idempotent')
   await learner.get(`/learner/reels/impressions/${refund.impressionId}/recall`, { eventId })
   await learner.get(`/learner/reels/impressions/${refund.impressionId}/recall`, { eventId })
   assert.equal(await fsrsEvents(), mistakeEvents + 1, 'exactly one FSRS event')
 
   // Fresh-parameter transfer: answer stays on the server, first answer wins, never the reel's numbers.
-  const item = await learner.get(`/learner/reels/impressions/${refund.impressionId}/transfer`, {})
+  const [item, retryItem] = await Promise.all([1, 2].map(() => learner.get(`/learner/reels/impressions/${refund.impressionId}/transfer`, {})))
+  assert.equal(item.id, retryItem.id)
   assert.doesNotMatch(JSON.stringify(item), /answerIndex|misconception|capturePaise/)
   assert.doesNotMatch(item.question, /₹640\b/)
   assert.equal((await learner.get(`/learner/reels/impressions/${refund.impressionId}/transfer`, {})).id, item.id)
@@ -179,6 +188,17 @@ test('reel feed: misconception events, human-approved variants, counterfactual p
   const again = await learner.get(`/learner/reels/transfer/${item.id}/answer`, { choice: (held.answer_index + 1) % item.options.length })
   assert.equal(again.correct, true)
   assert.equal(again.replayed, true)
+  const restored = await learner.get(`/learner/reels/impressions/${refund.impressionId}/transfer`, {})
+  assert.equal(restored.result.correct, true)
+  assert.deepEqual((await learner.get('/learner/reels/follow-ups')).items, [])
+  assert.equal((await learner.request(`/learner/reels/impressions/${refund.impressionId}/transfer`, { delayed: true })).status, 409)
+  // Use a synthetic old answer in this test database to exercise the elapsed-time boundary.
+  await db.query("UPDATE capx_core.reel_transfer_items SET answered_at=now()-interval '25 hours' WHERE id=$1", [item.id])
+  assert.deepEqual((await learner.get('/learner/reels/follow-ups')).items.map(row => row.impressionId), [refund.impressionId])
+  const delayed = await learner.get(`/learner/reels/impressions/${refund.impressionId}/transfer`, { delayed: true })
+  assert.notEqual(delayed.id, item.id)
+  const { rows: [heldDelayed] } = await db.query('SELECT item FROM capx_core.reel_transfer_items WHERE id=$1', [delayed.id])
+  assert.notDeepEqual(heldDelayed.item.params, held.item.params)
 
   // Cross-learner access is denied everywhere.
   assert.equal((await other.request(`/learner/reels/impressions/${refund.impressionId}/prediction`, { choice: 1 })).status, 404)
@@ -195,13 +215,17 @@ test('reel feed: misconception events, human-approved variants, counterfactual p
   assert.equal(saved.version, 1)
   assert.equal((await learner.request('/learner/reels/prefs', { toneMax: 0, preferredFormat: 'any', experimentConsent: false, profanityOptIn: false, expectedVersion: 0 })).status, 409)
   await db.transaction((tx) => consumeMisconception(tx, { ...event, sourceAttemptId: 'mock-attempt-2' }, { producer: 'mock' }))
-  const spicy = (await learner.get('/learner/reels/session', { sessionKey: key() })).items.find((entry) => entry.conceptId === 'payments.cumulative-refunds')
+  const spicyKey = key()
+  const spicy = (await learner.get('/learner/reels/session', { sessionKey: spicyKey, includeExtras: true })).items.find((entry) => entry.conceptId === 'payments.cumulative-refunds')
   assert.equal(spicy.variant.lessonId, 'reel-refunds-roast')
   assert.match(spicy.variant.reason, /the style you chose/)
   // One tap back to clean: tone 0 filters the roast again.
   await learner.get('/learner/reels/prefs', { toneMax: 0, preferredFormat: 'clean', experimentConsent: false, profanityOptIn: false, expectedVersion: 1 })
   const calm = (await learner.get('/learner/reels/session', { sessionKey: key() })).items.find((entry) => entry.conceptId === 'payments.cumulative-refunds')
   assert.ok(!calm || calm.variant?.lessonId !== 'reel-refunds-roast')
+  const replayAfterOptOut = await learner.get('/learner/reels/session', { sessionKey: spicyKey })
+  assert.ok(replayAfterOptOut.items.every((entry) => entry.variant?.lessonId !== 'reel-refunds-roast'))
+  assert.equal((await learner.request(`/learner/reels/impressions/${spicy.impressionId}/transfer`, {})).status, 404)
 
   // Layer C statistics: honest n, an interval, and "insufficient data" below the minimum.
   const stats = await admin.get('/admin/reels/outcomes')
@@ -212,6 +236,16 @@ test('reel feed: misconception events, human-approved variants, counterfactual p
   assert.match(clean.delayedTransfer.note, /real elapsed time/)
   assert.equal(clean.correctPerMinute, null)
 
+  const draft = refundCleanReel()
+  draft.id = 'reel-fixture-model-preview-pending'
+  draft.provenance = { ...draft.provenance, origin: 'model-draft', model: 'fixture:synthetic', promptVersion: 'test-v1' }
+  const draftHash = await registerVariant(db, draft, { conceptId: 'payments.cumulative-refunds', misconceptionId: 'mc.refund-vs-capture-only', format: 'clean', toneLevel: 0 })
+  const decision = await mentor.request(`/mentor/reels/variants/${draftHash}/decision`, { decision: 'approved', reason: 'A missing media report must block this fixture.' })
+  assert.equal(decision.status, 409, 'model preview media QA is required for H3')
+
+  await mentor.get(`/mentor/reels/variants/${refund.variant.artifactHash}/decision`, { decision: 'retired', reason: 'Retire this exact artifact in the test database.' })
+  const retired = await learner.get('/learner/reels/session', { sessionKey })
+  assert.ok(retired.items.every(item => item.variant?.artifactHash !== refund.variant.artifactHash))
   // Golden catalogue registration is idempotent, and nothing became approved without a decision row.
   await ensureGoldenCatalog(db)
   const { rows: unreviewed } = await db.query(`SELECT count(*)::int AS n FROM capx_core.reel_variants v WHERE status = 'approved'

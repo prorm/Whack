@@ -4,7 +4,7 @@
 // merely links an impression to a review event the learner already created there.
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { CONCEPTS, conceptForTopic, isConcept, publicTransfer, transferItem } from '../../../app/src/capx/motion/concepts.ts'
+import { CONCEPTS, conceptForTopic, isConcept, publicTransfer, RECALL_MISCONCEPTIONS, transferItem } from '../../../app/src/capx/motion/concepts.ts'
 import { buildSession, chooseVariant } from '../../../app/src/capx/motion/recommender.ts'
 import { GOLDEN_CONCEPT, GOLDEN_MISCONCEPTION, GOLDEN_REELS } from '../../../app/src/capx/motion/reels.ts'
 import { rngFor, wilson } from '../../../app/src/capx/motion/rng.ts'
@@ -12,10 +12,11 @@ import { readableScript } from '../intelligence/ai/reel-stages.mjs'
 import { contentHash, validateLesson } from '../../../app/src/capx/motion/spec.ts'
 import { checkVariant, sidecarFor } from '../../../app/src/capx/motion/variants.ts'
 import { ApiError, invalid, notFound, requireRole, uuid } from '../platform/errors.mjs'
-import { cardView, queueMistake, retrievabilityOf, reviewSettingsFor } from './reviews.mjs'
+import { cardView, linkReelRecall, queueMistake, retrievabilityOf, reviewSettingsFor } from './reviews.mjs'
+import { reelRender } from '../reel_media.mjs'
 
 export const REEL_POLICY = JSON.parse(readFileSync(new URL('../../../config/reel_recommender.json', import.meta.url), 'utf8'))
-const PRODUCERS = new Set(['checkpoint', 'practice', 'workplace', 'trial', 'mock'])
+const PRODUCERS = new Set(['checkpoint', 'practice', 'workplace', 'trial', 'mock', 'prediction', 'recall'])
 const FORMATS = ['any', 'clean', 'roast', 'pov']
 const DEFAULT_PREFS = { toneMax: 0, preferredFormat: 'any', experimentConsent: false, profanityOptIn: false, version: 0 }
 
@@ -35,8 +36,18 @@ export async function consumeMisconception(tx, event, { producer = 'mock', fsrsE
   const inserted = await tx.query(`INSERT INTO capx_core.reel_misconception_events (id, learner_id, concept_id, misconception_id, evidence_ref, source_attempt_id, producer)
     VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (learner_id, source_attempt_id, concept_id) DO NOTHING`,
   [randomUUID(), learnerId, conceptId, misconceptionId, evidenceRef, sourceAttemptId, producer])
-  await queueMistake(tx, learnerId, concept.reviewTopic, fsrsEventId ?? sourceAttemptId)
+  if (inserted.rowCount && producer !== 'prediction' && producer !== 'recall') {
+    await queueMistake(tx, learnerId, concept.reviewTopic, fsrsEventId ?? sourceAttemptId)
+  }
   return { recorded: inserted.rowCount === 1 }
+}
+
+export async function recordRecallMistake(tx, { learnerId, topic, version, option, eventId }) {
+  const misconceptionId = RECALL_MISCONCEPTIONS[topic]?.[version % 2]?.[option]
+  const concept = conceptForTopic(topic)
+  if (!misconceptionId || !concept) return
+  await consumeMisconception(tx, { learnerId, conceptId: concept.id, misconceptionId,
+    evidenceRef: `recall:${topic}`, sourceAttemptId: eventId }, { producer: 'recall' })
 }
 
 /** For existing producers that know only a review topic: map it to a concept (or keep the plain FSRS path). */
@@ -62,20 +73,23 @@ export async function registerVariant(db, spec, meta) {
   return sidecar.artifactHash
 }
 
-let catalog = null
-/** Golden authored reels are catalogued once per process as pending review. Approval is always a separate human act. */
+const catalogs = new WeakMap()
+/** Golden authored reels are catalogued once per database handle, pending review. */
 export function ensureGoldenCatalog(db) {
-  catalog ??= (async () => {
-    for (const { build, format, toneLevel } of Object.values(GOLDEN_REELS)) {
-      await registerVariant(db, build(), { conceptId: GOLDEN_CONCEPT, misconceptionId: GOLDEN_MISCONCEPTION, format, toneLevel, editorialPrior: 0.7 })
-    }
-  })().catch((error) => { catalog = null; throw error })
-  return catalog
+  if (!catalogs.has(db)) {
+    catalogs.set(db, (async () => {
+      for (const { build, format, toneLevel } of Object.values(GOLDEN_REELS)) {
+        await registerVariant(db, build(), { conceptId: GOLDEN_CONCEPT, misconceptionId: GOLDEN_MISCONCEPTION, format, toneLevel, editorialPrior: 0.7 })
+      }
+    })().catch((error) => { catalogs.delete(db); throw error }))
+  }
+  return catalogs.get(db)
 }
 
 /** Records a reviewer's decision on one exact artifact. actorKind 'rehearsal' is for scripted test runs only. */
-export async function decideVariant(db, { artifactHash, reviewerId, decision, reason, actorKind = 'human' }) {
+export async function decideVariant(db, { artifactHash, reviewerId, decision, reason, actorKind = 'human', editorialOverride = false }) {
   if (!/^[a-f0-9]{64}$/.test(artifactHash ?? '') || !['approved', 'changes_requested', 'retired'].includes(decision)
+    || !['human', 'rehearsal'].includes(actorKind)
     || typeof reason !== 'string' || reason.trim().length < 10 || reason.length > 1000) throw invalid('Choose a decision and give a reason of at least ten characters.')
   return db.transaction(async (tx) => {
     const { rows: [row] } = await tx.query('SELECT * FROM capx_core.reel_variants WHERE artifact_hash = $1 FOR UPDATE', [artifactHash])
@@ -86,6 +100,14 @@ export async function decideVariant(db, { artifactHash, reviewerId, decision, re
       if (contentHash(spec) !== artifactHash) throw new ApiError(409, 'ARTIFACT_DRIFT', 'The stored spec no longer matches its hash.')
       const errors = checkVariant(spec, rowSidecar(row))
       if (errors.length) throw new ApiError(422, 'VARIANT_CHECKS', `This reel fails its checks: ${errors.slice(0, 3).join(' ')}`)
+      if (row.origin === 'model-draft' && (actorKind !== 'human' || !(await reelRender(row.lesson_id, artifactHash, { requireQa: true })))) {
+        throw new ApiError(409, 'REEL_PREVIEW_QA', 'Render this exact candidate and pass Layer A preview checks before H3 approval.')
+      }
+      if (row.origin === 'model-draft' && row.editorial_prior < 0.8) {
+        if (editorialOverride !== true) throw new ApiError(409, 'REEL_EDITORIAL_REVIEW', 'Confirm the editorial exception and explain your decision for this score below 80.')
+        reason = `Editorial exception below 80/100. ${reason.trim()}`
+        if (reason.length > 1000) throw invalid('Keep the editorial exception reason under 965 characters.')
+      }
     }
     await tx.query(`INSERT INTO capx_core.reel_variant_reviews (id, artifact_hash, reviewer_id, decision, reason, actor_kind) VALUES ($1,$2,$3,$4,$5,$6)`,
       [randomUUID(), artifactHash, reviewerId, decision, reason.trim(), actorKind])
@@ -108,7 +130,7 @@ async function prefsFor(db, learnerId) {
 // ---------------------------------------------------------------- session
 async function variantsFor(db, learnerId, conceptId) {
   const { rows } = await db.query(`SELECT v.artifact_hash, v.lesson_id, v.concept_id, v.misconception_id, v.format, v.tone_level, v.editorial_prior, v.status,
-      v.course_id, v.course_version, v.spec, e.course_version AS enrolled_version,
+      v.course_id, v.course_version, v.spec, v.origin, e.course_version AS enrolled_version,
       count(t.id) FILTER (WHERE t.answered_at IS NOT NULL AND NOT t.delayed)::int AS trials,
       count(t.id) FILTER (WHERE t.correct AND NOT t.delayed)::int AS successes
     FROM capx_core.reel_variants v
@@ -116,10 +138,12 @@ async function variantsFor(db, learnerId, conceptId) {
     LEFT JOIN capx_core.reel_transfer_items t ON t.artifact_hash = v.artifact_hash
     WHERE v.concept_id = $2 AND v.status <> 'retired'
     GROUP BY v.artifact_hash, e.course_version`, [learnerId, conceptId])
-  return rows.map((row) => ({ artifactHash: row.artifact_hash, lessonId: row.lesson_id, conceptId: row.concept_id, misconceptionId: row.misconception_id,
+  return Promise.all(rows.map(async (row) => ({ artifactHash: row.artifact_hash, lessonId: row.lesson_id, conceptId: row.concept_id, misconceptionId: row.misconception_id,
     format: row.format, toneLevel: row.tone_level, editorialPrior: row.editorial_prior, approved: row.status === 'approved',
     editionCompatible: row.course_version === null || row.course_version === row.enrolled_version,
-    playable: validateLesson(row.spec).ok && contentHash(row.spec) === row.artifact_hash, successes: row.successes, trials: row.trials, spec: row.spec }))
+    playable: row.status === 'approved' && validateLesson(row.spec).ok && contentHash(row.spec) === row.artifact_hash &&
+      (row.origin !== 'model-draft' || Boolean(await reelRender(row.lesson_id, row.artifact_hash, { narrated: true }))),
+    successes: row.successes, trials: row.trials, spec: row.spec })))
 }
 
 async function buildFeed(tx, learnerId, sessionKey, includeExtras) {
@@ -130,8 +154,12 @@ async function buildFeed(tx, learnerId, sessionKey, includeExtras) {
   const remaining = Math.max(0, settings.dailyLimit - today.done)
   const topics = Object.values(CONCEPTS).map((concept) => concept.reviewTopic)
   const { rows: cards } = await tx.query('SELECT * FROM capx_core.review_cards WHERE learner_id = $1 AND concept_id = ANY($2)', [learnerId, topics])
-  const { rows: misses } = await tx.query(`SELECT DISTINCT ON (concept_id) concept_id, misconception_id, extract(epoch FROM now() - created_at) / 3600 AS age
-    FROM capx_core.reel_misconception_events WHERE learner_id = $1 AND created_at > now() - interval '30 days' ORDER BY concept_id, created_at DESC`, [learnerId])
+  const { rows: misses } = await tx.query(`SELECT DISTINCT ON (m.concept_id) m.concept_id, m.misconception_id, extract(epoch FROM now() - m.created_at) / 3600 AS age
+    FROM capx_core.reel_misconception_events m WHERE m.learner_id = $1 AND m.created_at > now() - interval '30 days'
+    AND NOT EXISTS (SELECT 1 FROM capx_core.reel_transfer_items t JOIN capx_core.reel_impressions i ON i.id=t.impression_id
+      WHERE t.learner_id=m.learner_id AND t.concept_id=m.concept_id AND t.correct AND NOT t.delayed AND t.answered_at >= m.created_at
+        AND i.shown_misconception_id IS NOT DISTINCT FROM m.misconception_id)
+    ORDER BY m.concept_id, m.created_at DESC, m.id DESC`, [learnerId])
   const { rows: exposures } = await tx.query(`SELECT concept_id, artifact_hash, extract(epoch FROM now() - created_at) / 3600 AS age FROM capx_core.reel_impressions
     WHERE learner_id = $1 AND item_kind = 'reel' AND created_at > now() - interval '7 days' ORDER BY created_at DESC LIMIT 60`, [learnerId])
   const { rows: enrolled } = await tx.query('SELECT course_id FROM capx_core.enrollments WHERE learner_id = $1', [learnerId])
@@ -172,20 +200,36 @@ async function buildFeed(tx, learnerId, sessionKey, includeExtras) {
   return { remaining }
 }
 
+// Recheck eligibility when a saved impression is replayed after a preference, edition, or review change.
+const impressionVariant = `LEFT JOIN capx_core.reel_variants v ON v.artifact_hash = i.artifact_hash AND v.status = 'approved'
+    AND v.tone_level <= coalesce((SELECT tone_max FROM capx_core.learner_media_prefs WHERE learner_id = i.learner_id), 0)
+    AND (v.course_version IS NULL OR EXISTS (SELECT 1 FROM capx_core.enrollments e
+      WHERE e.learner_id = i.learner_id AND e.course_id = v.course_id AND e.course_version = v.course_version))`
+
 async function feedView(db, learnerId, sessionKey) {
-  const { rows } = await db.query(`SELECT i.*, v.spec, v.format, v.tone_level, v.lesson_id, v.origin, rc.concept_id AS card_topic, rc.version AS card_version, rc.due_at AS card_due,
-      o.prediction_choice, o.prediction_correct, o.recall_event_id, o.completed_at, t.id AS transfer_id
+  const { rows } = await db.query(`SELECT i.*, v.artifact_hash AS eligible_hash, v.spec, v.format, v.tone_level, v.lesson_id, v.origin,
+      rc.concept_id AS card_topic, rc.version AS card_version, rc.due_at AS card_due,
+      o.prediction_choice, o.prediction_correct, o.recall_event_id, o.completed_at, t.id AS transfer_id,
+      (SELECT r.actor_kind FROM capx_core.reel_variant_reviews r WHERE r.artifact_hash = i.artifact_hash AND r.decision = 'approved' ORDER BY r.decided_at DESC LIMIT 1) AS approval_kind
     FROM capx_core.reel_impressions i
-    LEFT JOIN capx_core.reel_variants v ON v.artifact_hash = i.artifact_hash
+    ${impressionVariant}
     LEFT JOIN capx_core.review_cards rc ON rc.id = i.card_id
     LEFT JOIN capx_core.reel_outcomes o ON o.impression_id = i.id
     LEFT JOIN capx_core.reel_transfer_items t ON t.impression_id = i.id AND NOT t.delayed
     WHERE i.learner_id = $1 AND i.session_key = $2 ORDER BY i.position`, [learnerId, sessionKey])
-  return rows.map((row) => ({
-    impressionId: row.id, kind: row.item_kind, conceptId: row.concept_id, title: CONCEPTS[row.concept_id]?.title ?? row.concept_id, due: row.due, extra: row.extra,
+  await Promise.all(rows.map(async (row) => {
+    if (!row.eligible_hash) return
+    row.narrated = Boolean(await reelRender(row.lesson_id, row.eligible_hash, { narrated: true }))
+    if (row.origin === 'model-draft' && !row.narrated) row.eligible_hash = null
+  }))
+  const now = new Date()
+  return rows.filter((row) => row.eligible_hash || row.recall_event_id || row.card_due <= now && row.card_topic).map((row) => ({
+    impressionId: row.id, kind: row.eligible_hash ? 'reel' : 'text-card', conceptId: row.concept_id, title: CONCEPTS[row.concept_id]?.title ?? row.concept_id, due: row.due, extra: row.extra,
     reason: row.reason, conceptBreakdown: row.concept_breakdown, policyVersion: row.policy_version,
-    card: row.card_id && row.card_topic ? cardView({ id: row.card_id, concept_id: row.card_topic, version: row.card_version, due_at: row.card_due }) : null,
-    variant: row.artifact_hash ? { artifactHash: row.artifact_hash, lessonId: row.lesson_id, format: row.format, toneLevel: row.tone_level, origin: row.origin, spec: row.spec,
+    card: row.card_id && row.card_topic && (row.recall_event_id || row.card_due <= now)
+      ? cardView({ id: row.card_id, concept_id: row.card_topic, version: row.card_version, due_at: row.card_due }) : null,
+    variant: row.eligible_hash ? { artifactHash: row.eligible_hash, lessonId: row.lesson_id, format: row.format, toneLevel: row.tone_level, origin: row.origin,
+      narrated: row.narrated, approvalKind: row.approval_kind, spec: row.spec,
       reason: row.variant_reason, breakdown: row.variant_breakdown, propensity: row.propensity, arm: row.arm, filtered: row.filtered } : null,
     progress: { predicted: row.prediction_choice !== null, predictionCorrect: row.prediction_correct, recallLinked: Boolean(row.recall_event_id), completed: Boolean(row.completed_at),
       transferIssued: Boolean(row.transfer_id) },
@@ -194,13 +238,27 @@ async function feedView(db, learnerId, sessionKey) {
 
 async function ownImpression(db, learnerId, id) {
   if (!uuid(id)) throw notFound()
-  const { rows: [row] } = await db.query(`SELECT i.*, v.spec FROM capx_core.reel_impressions i LEFT JOIN capx_core.reel_variants v ON v.artifact_hash = i.artifact_hash
+  const { rows: [row] } = await db.query(`SELECT i.*, v.spec FROM capx_core.reel_impressions i ${impressionVariant}
     WHERE i.id = $1 AND i.learner_id = $2`, [id, learnerId])
   if (!row) throw notFound()
   return row
 }
 
+export async function lookupReelMedia(db, principal, { mode, id }) {
+  if (mode === 'review') {
+    requireRole(principal, ['mentor', 'admin'])
+    if (!/^[a-f0-9]{64}$/u.test(id)) return null
+    const { rows: [row] } = await db.query('SELECT spec FROM capx_core.reel_variants WHERE artifact_hash=$1', [id])
+    return row ? { spec: row.spec, artifactHash: id } : null
+  }
+  requireRole(principal, ['learner'])
+  const row = await ownImpression(db, principal.userId, id)
+  return row.spec ? { spec: row.spec, artifactHash: row.artifact_hash } : null
+}
+
 const ensureOutcome = (tx, impression) => tx.query(`INSERT INTO capx_core.reel_outcomes (impression_id, learner_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [impression.id, impression.learner_id])
+const transferResult = (row, choice) => ({ choice: row.choice, correct: row.correct, correctOption: row.item.options[row.answer_index].text,
+  explanation: row.item.explanation, replayed: row.choice !== choice, practiceOnly: true })
 
 // ---------------------------------------------------------------- routes
 export function registerReels({ route, db }) {
@@ -216,7 +274,8 @@ export function registerReels({ route, db }) {
       || !Number.isInteger(expectedVersion)) throw invalid('Choose a tone, a style and your experiment preference.')
     if (toneMax === 2 && !profanityOptIn) throw invalid('Mild swearing needs an explicit opt-in.')
     return db.transaction(async (tx) => {
-      const { rows: [current] } = await tx.query('SELECT version FROM capx_core.learner_media_prefs WHERE learner_id = $1 FOR UPDATE', [principal.userId])
+      await tx.query('SELECT id FROM capx_core.users WHERE id = $1 FOR UPDATE', [principal.userId])
+      const { rows: [current] } = await tx.query('SELECT version FROM capx_core.learner_media_prefs WHERE learner_id = $1', [principal.userId])
       if ((current?.version ?? 0) !== expectedVersion) throw new ApiError(409, 'STALE_PREFERENCES', 'Your preferences changed elsewhere. Reload and try again.')
       await tx.query(`INSERT INTO capx_core.learner_media_prefs (learner_id, tone_max, preferred_format, profanity_opt_in_at, experiment_consent, consent_changed_at)
         VALUES ($1,$2,$3,CASE WHEN $4 THEN now() END,$5,now())
@@ -244,14 +303,16 @@ export function registerReels({ route, db }) {
     const items = await feedView(db, principal.userId, sessionKey)
     const { rows: learned } = await db.query('SELECT count(*)::int AS n FROM capx_core.review_cards WHERE learner_id = $1', [principal.userId])
     return { data: { sessionKey, items, policyVersion: REEL_POLICY.version, remainingToday: remaining, studiedConcepts: learned[0].n,
-      empty: items.length ? null : learned[0].n ? 'Nothing is due and you have no recent mistakes. Choose extra practice to revise anyway.' : 'Reels appear after you practise a concept.' } }
+      empty: items.length ? null : learned[0].n ? 'No recommendations are available in this session. Refresh or choose extra practice.' : 'Reels appear after you practise a concept.' } }
   })
 
   // Telemetry only: start, completion and watch time. Never evidence, never scheduling.
   route('POST', '/learner/reels/impressions/:id/progress', async ({ principal, params, body }) => {
     requireRole(principal, ['learner'])
     const impression = await ownImpression(db, principal.userId, params.id)
-    const watchMs = Number.isInteger(body?.watchMs) ? Math.min(600_000, Math.max(0, body.watchMs)) : 0
+    if (!impression.spec) throw notFound()
+    const durationMs = Math.round(impression.spec.scenes.reduce((sum, scene) => sum + scene.durationInFrames, 0) * 1000 / impression.spec.fps)
+    const watchMs = Number.isInteger(body?.watchMs) ? Math.min(durationMs, Math.max(0, body.watchMs)) : 0
     await ensureOutcome(db, impression)
     await db.query(`UPDATE capx_core.reel_outcomes SET started_at = coalesce(started_at, now()),
         completed_at = CASE WHEN $2 THEN coalesce(completed_at, now()) ELSE completed_at END, watch_ms = GREATEST(coalesce(watch_ms, 0), $3), updated_at = now()
@@ -262,20 +323,26 @@ export function registerReels({ route, db }) {
   // The learner's prediction. The server binds the correct answer and the counterfactual branch from the stored spec.
   route('POST', '/learner/reels/impressions/:id/prediction', async ({ principal, params, body }) => {
     requireRole(principal, ['learner'])
-    const impression = await ownImpression(db, principal.userId, params.id)
-    if (!impression.spec) throw invalid('This item has no reel prediction.')
-    const scene = impression.spec.scenes.find((item) => item.component === 'prediction')
-    const choice = body?.choice
-    if (!scene || !Number.isInteger(choice) || choice < 0 || choice >= scene.props.choices.length) throw invalid('Choose one of the answers.')
-    const correct = choice === scene.props.answerIndex
-    const branch = correct ? null : (scene.props.branches ?? []).find((item) => item.choice === choice) ?? null
-    await ensureOutcome(db, impression)
-    await db.query(`UPDATE capx_core.reel_outcomes SET prediction_choice = $2, prediction_branch = $3, prediction_correct = $4, predicted_at = now(), updated_at = now()
-      WHERE impression_id = $1 AND prediction_choice IS NULL`, [impression.id, choice, branch?.scene ?? null, correct])
-    const { rows: [saved] } = await db.query('SELECT prediction_choice, prediction_branch, prediction_correct FROM capx_core.reel_outcomes WHERE impression_id = $1', [impression.id])
-    return { data: { choice: saved.prediction_choice, correct: saved.prediction_correct, branchScene: saved.prediction_branch,
-      misconceptionId: (scene.props.branches ?? []).find((item) => item.choice === saved.prediction_choice)?.misconceptionId ?? null,
-      replayed: saved.prediction_choice !== choice } }
+    return db.transaction(async (tx) => {
+      const impression = await ownImpression(tx, principal.userId, params.id)
+      if (!impression.spec) throw invalid('This item has no reel prediction.')
+      const scene = impression.spec.scenes.find((item) => item.component === 'prediction')
+      const choice = body?.choice
+      if (!scene || !Number.isInteger(choice) || choice < 0 || choice >= scene.props.choices.length) throw invalid('Choose one of the answers.')
+      const correct = choice === scene.props.answerIndex
+      const branch = correct ? null : scene.props.branches?.find((item) => item.choice === choice)
+      await ensureOutcome(tx, impression)
+      const updated = await tx.query(`UPDATE capx_core.reel_outcomes SET prediction_choice = $2, prediction_branch = $3, prediction_correct = $4, predicted_at = now(), updated_at = now()
+        WHERE impression_id = $1 AND prediction_choice IS NULL`, [impression.id, choice, branch?.scene ?? null, correct])
+      if (updated.rowCount && branch) {
+        await consumeMisconception(tx, { learnerId: principal.userId, conceptId: impression.concept_id, misconceptionId: branch.misconceptionId,
+          evidenceRef: `reel:${impression.id}`, sourceAttemptId: `prediction:${impression.id}` }, { producer: 'prediction' })
+      }
+      const { rows: [saved] } = await tx.query('SELECT prediction_choice, prediction_branch, prediction_correct FROM capx_core.reel_outcomes WHERE impression_id = $1', [impression.id])
+      return { data: { choice: saved.prediction_choice, correct: saved.prediction_correct, branchScene: saved.prediction_branch,
+        misconceptionId: scene.props.branches?.find((item) => item.choice === saved.prediction_choice)?.misconceptionId ?? null,
+        replayed: saved.prediction_choice !== choice } }
+    })
   })
 
   // Links an impression to the FSRS review event the learner made through /learner/reviews/:id/rate. Creates nothing.
@@ -286,28 +353,47 @@ export function registerReels({ route, db }) {
     const { rows: [event] } = await db.query(`SELECT event_id, rating FROM capx_core.review_events WHERE learner_id = $1 AND card_id = $2 AND event_id = $3`,
       [principal.userId, impression.card_id, `review:${body.eventId}`])
     if (!event) throw new ApiError(409, 'RECALL_NOT_FOUND', 'Rate the recall question first.')
-    await ensureOutcome(db, impression)
-    await db.query(`UPDATE capx_core.reel_outcomes SET recall_event_id = $2, recall_rating = $3, recall_linked_at = now(), updated_at = now()
-      WHERE impression_id = $1 AND recall_event_id IS NULL`, [impression.id, event.event_id, event.rating])
+    await linkReelRecall(db, { learnerId: principal.userId, cardId: impression.card_id, impressionId: impression.id, eventId: event.event_id, rating: event.rating })
     return { data: { linked: true } }
   })
 
-  // Issues the fresh-parameter transfer item for this impression (idempotent). Parameters and answer stay here.
-  route('POST', '/learner/reels/impressions/:id/transfer', async ({ principal, params }) => {
+  route('GET', '/learner/reels/follow-ups', async ({ principal }) => {
     requireRole(principal, ['learner'])
-    const impression = await ownImpression(db, principal.userId, params.id)
+    const { rows } = await db.query(`SELECT i.id, i.concept_id FROM capx_core.reel_impressions i ${impressionVariant}
+      JOIN capx_core.reel_transfer_items immediate ON immediate.impression_id=i.id AND NOT immediate.delayed
+      LEFT JOIN capx_core.reel_transfer_items delayed ON delayed.impression_id=i.id AND delayed.delayed
+      WHERE i.learner_id=$1 AND v.status='approved' AND immediate.answered_at <= now() - interval '24 hours' AND delayed.answered_at IS NULL
+      ORDER BY immediate.answered_at DESC LIMIT 6`, [principal.userId])
+    return { data: { items: rows.map(row => ({ impressionId: row.id, title: CONCEPTS[row.concept_id]?.title ?? row.concept_id })) } }
+  })
+
+  // Issues the fresh-parameter transfer item for this impression (idempotent). Parameters and answer stay here.
+  route('POST', '/learner/reels/impressions/:id/transfer', async ({ principal, params, body }) => {
+    requireRole(principal, ['learner'])
+    const delayed = body?.delayed === true
     return db.transaction(async (tx) => {
-      const { rows: [existing] } = await tx.query('SELECT * FROM capx_core.reel_transfer_items WHERE impression_id = $1 AND NOT delayed', [impression.id])
-      if (existing) return { data: { id: existing.id, ...publicTransfer(existing.item), answered: existing.answered_at !== null } }
-      const exclude = impression.spec ? Object.values(impression.spec.simulators).map((entry) => entry.params) : []
+      // Serialise concurrent requests for a learner so different impressions cannot reuse transfer parameters.
+      await tx.query('SELECT id FROM capx_core.users WHERE id = $1 FOR UPDATE', [principal.userId])
+      const impression = await ownImpression(tx, principal.userId, params.id)
+      if (!impression.spec) throw notFound()
+      const { rows: [progress] } = await tx.query('SELECT completed_at FROM capx_core.reel_outcomes WHERE impression_id = $1', [impression.id])
+      if (!progress?.completed_at) throw new ApiError(409, 'REEL_INCOMPLETE', 'Finish the reel to try the fresh problem.')
+      if (delayed) {
+        const { rows: [ready] } = await tx.query(`SELECT 1 FROM capx_core.reel_transfer_items
+          WHERE impression_id=$1 AND NOT delayed AND answered_at <= now() - interval '24 hours'`, [impression.id])
+        if (!ready) throw new ApiError(409, 'TRANSFER_NOT_DUE', 'The follow-up opens 24 hours after you answer the first fresh problem.')
+      }
+      const { rows: [existing] } = await tx.query('SELECT * FROM capx_core.reel_transfer_items WHERE impression_id = $1 AND delayed = $2', [impression.id, delayed])
+      if (existing) return { data: { id: existing.id, ...publicTransfer(existing.item), result: existing.answered_at ? transferResult(existing, existing.choice) : null } }
+      const exclude = Object.values(impression.spec.simulators).map((entry) => entry.params)
       const { rows: prior } = await tx.query('SELECT item FROM capx_core.reel_transfer_items WHERE learner_id = $1 AND concept_id = $2', [principal.userId, impression.concept_id])
-      const seed = `${principal.userId}:${impression.id}`
+      const seed = `${principal.userId}:${impression.id}:${delayed ? 'delayed' : 'immediate'}`
       const item = transferItem(impression.concept_id, seed, [...exclude, ...prior.map((row) => row.item.params)])
       const id = randomUUID()
-      await tx.query(`INSERT INTO capx_core.reel_transfer_items (id, impression_id, learner_id, concept_id, artifact_hash, seed, item, answer_index)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (impression_id, delayed) DO NOTHING`,
-      [id, impression.id, principal.userId, impression.concept_id, impression.artifact_hash, item.seed, JSON.stringify(item), item.answerIndex])
-      return { data: { id, ...publicTransfer(item), answered: false } }
+      await tx.query(`INSERT INTO capx_core.reel_transfer_items (id, impression_id, learner_id, concept_id, artifact_hash, seed, item, answer_index, delayed)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [id, impression.id, principal.userId, impression.concept_id, impression.artifact_hash, item.seed, JSON.stringify(item), item.answerIndex, delayed])
+      return { data: { id, ...publicTransfer(item), result: null } }
     })
   })
 
@@ -324,8 +410,7 @@ export function registerReels({ route, db }) {
           [row.id, choice, choice === row.answer_index, row.item.options[choice].misconceptionId])
       }
       const { rows: [saved] } = await tx.query('SELECT choice, correct FROM capx_core.reel_transfer_items WHERE id = $1', [row.id])
-      return { data: { choice: saved.choice, correct: saved.correct, correctOption: row.item.options[row.answer_index].text, explanation: row.item.explanation,
-        replayed: saved.choice !== choice, practiceOnly: true } }
+      return { data: transferResult({ ...row, ...saved }, choice) }
     })
   })
 
@@ -335,14 +420,18 @@ export function registerReels({ route, db }) {
     await ensureGoldenCatalog(db)
     const { rows } = await db.query(`SELECT v.*, (SELECT json_agg(r ORDER BY r.decided_at DESC) FROM (SELECT decision, reason, actor_kind, decided_at FROM capx_core.reel_variant_reviews
         WHERE artifact_hash = v.artifact_hash) r) AS reviews FROM capx_core.reel_variants v ORDER BY v.concept_id, v.created_at`)
-    return { data: { items: rows.map((row) => ({ artifactHash: row.artifact_hash, lessonId: row.lesson_id, familyId: row.family_id, conceptId: row.concept_id,
+    return { data: { items: await Promise.all(rows.map(async (row) => ({ artifactHash: row.artifact_hash, lessonId: row.lesson_id, familyId: row.family_id, conceptId: row.concept_id,
       misconceptionId: row.misconception_id, format: row.format, toneLevel: row.tone_level, origin: row.origin, model: row.model, promptVersion: row.prompt_version,
-      status: row.status, spec: row.spec, checks: checkVariant(row.spec, rowSidecar(row)), reviews: row.reviews ?? [] })) } }
+      previewReady: Boolean(await reelRender(row.lesson_id, row.artifact_hash, { requireQa: row.origin === 'model-draft' })),
+      editorialScore: row.origin === 'model-draft' ? Math.round(row.editorial_prior * 100) : null,
+      narrated: Boolean(await reelRender(row.lesson_id, row.artifact_hash, { narrated: true })),
+      status: row.status, spec: row.spec, checks: checkVariant(row.spec, rowSidecar(row)), reviews: row.reviews ?? [] }))) } }
   })
 
   route('POST', '/mentor/reels/variants/:hash/decision', async ({ principal, params, body }) => {
     requireRole(principal, ['mentor', 'admin'])
-    return { data: await decideVariant(db, { artifactHash: params.hash, reviewerId: principal.userId, decision: body?.decision, reason: body?.reason, actorKind: 'human' }) }
+    return { data: await decideVariant(db, { artifactHash: params.hash, reviewerId: principal.userId, decision: body?.decision, reason: body?.reason,
+      editorialOverride: body?.editorialOverride, actorKind: 'human' }) }
   })
 
   // ---- gate H2: blinded benchmark of model-drafted scripts. Writer, model and critic scores stay hidden until this
@@ -373,8 +462,9 @@ export function registerReels({ route, db }) {
     if (typeof runId !== 'string' || !Array.isArray(selected) || selected.length !== 3 || new Set(selected).size !== 3 || !selected.every(uuid)
       || typeof ratings !== 'object' || Array.isArray(ratings) || Object.entries(ratings).some(([id, value]) => !uuid(id) || ![1, 2, 3, 4, 5].includes(value))
       || typeof note !== 'string' || note.length > 2000) throw invalid('Select exactly three scripts; ratings are 1 to 5.')
-    const { rows } = await db.query("SELECT id FROM capx_core.reel_benchmark_candidates WHERE run_id = $1 AND status = 'valid' AND id = ANY($2)", [runId, selected])
-    if (rows.length !== 3) throw invalid('Select three scripts that passed the deterministic checks.')
+    const { rows } = await db.query(`SELECT c.id FROM capx_core.reel_benchmark_candidates c JOIN capx_core.reel_benchmark_runs r ON r.id = c.run_id
+      WHERE c.run_id = $1 AND r.finished_at IS NOT NULL AND c.status = 'valid' AND c.id = ANY($2)`, [runId, [...new Set([...selected, ...Object.keys(ratings)])]])
+    if (rows.length !== new Set([...selected, ...Object.keys(ratings)]).size) throw invalid('Use a finished benchmark and select or rate only scripts that passed the deterministic checks.')
     const inserted = await db.query(`INSERT INTO capx_core.reel_benchmark_votes (id, run_id, reviewer_id, actor_kind, selected, ratings, note) VALUES ($1,$2,$3,'human',$4,$5,$6)
       ON CONFLICT (run_id, reviewer_id) DO NOTHING`, [randomUUID(), runId, principal.userId, JSON.stringify(selected), JSON.stringify(ratings), note])
     if (!inserted.rowCount) throw new ApiError(409, 'ALREADY_VOTED', 'You already submitted a selection for this run.')
@@ -401,12 +491,14 @@ export async function outcomeStats(db) {
     tr AS (
       SELECT artifact_hash, count(*) FILTER (WHERE answered_at IS NOT NULL AND NOT delayed)::int AS transfer_n,
         count(*) FILTER (WHERE correct AND NOT delayed)::int AS transfer_correct,
-        count(*) FILTER (WHERE answered_at IS NOT NULL AND delayed)::int AS delayed_n
+        count(*) FILTER (WHERE answered_at IS NOT NULL AND delayed)::int AS delayed_n,
+        count(*) FILTER (WHERE correct AND delayed)::int AS delayed_correct
       FROM capx_core.reel_transfer_items WHERE artifact_hash IS NOT NULL GROUP BY artifact_hash)
     SELECT v.artifact_hash, v.lesson_id, v.family_id, v.format, v.tone_level, v.status,
       coalesce(imp.impressions, 0) AS impressions, coalesce(imp.completed, 0) AS completed, coalesce(imp.predicted, 0) AS predicted,
       coalesce(imp.predicted_correct, 0) AS predicted_correct, coalesce(imp.recalls, 0) AS recalls, coalesce(imp.watch_ms, 0) AS watch_ms,
-      coalesce(tr.transfer_n, 0) AS transfer_n, coalesce(tr.transfer_correct, 0) AS transfer_correct, coalesce(tr.delayed_n, 0) AS delayed_n
+      coalesce(tr.transfer_n, 0) AS transfer_n, coalesce(tr.transfer_correct, 0) AS transfer_correct,
+      coalesce(tr.delayed_n, 0) AS delayed_n, coalesce(tr.delayed_correct, 0) AS delayed_correct
     FROM capx_core.reel_variants v LEFT JOIN imp USING (artifact_hash) LEFT JOIN tr USING (artifact_hash)
     ORDER BY v.family_id, v.format`)
   const min = REEL_POLICY.minOutcomeN
@@ -416,7 +508,8 @@ export async function outcomeStats(db) {
     return { artifactHash: row.artifact_hash, lessonId: row.lesson_id, familyId: row.family_id, format: row.format, toneLevel: row.tone_level, status: row.status,
       impressions: row.impressions, completed: row.completed, predicted: row.predicted, predictedCorrect: row.predicted_correct, recalls: row.recalls,
       transfer: { n: row.transfer_n, correct: row.transfer_correct, interval, insufficient: row.transfer_n < min },
-      delayedTransfer: { n: row.delayed_n, note: row.delayed_n ? null : 'No delayed transfer data yet: it needs real elapsed time.' },
+      delayedTransfer: { n: row.delayed_n, correct: row.delayed_correct, interval: wilson(row.delayed_correct, row.delayed_n), insufficient: row.delayed_n < min,
+        note: row.delayed_n ? null : 'No delayed transfer data yet: it needs real elapsed time.' },
       correctPerMinute: minutes > 0 && row.transfer_n >= min ? Math.round((row.transfer_correct / minutes) * 100) / 100 : null }
   }) }
 }

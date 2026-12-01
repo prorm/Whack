@@ -2,10 +2,14 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { newId } from '../../api'
 import type { Api, CourseDTO, ReviewedMotionArtifact } from '../platform/contract'
 import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, stamp, useAction, useRemote } from './shared'
+import { CONCEPTS } from '../motion/concepts'
 
 const RevisionReels = lazy(() => import('./Motion').then((module) => ({ default: module.RevisionReels })))
+const ReelFeed = lazy(() => import('./ReelFeed').then((module) => ({ default: module.ReelFeed })))
+// Review topics the reel engine covers. Their due cards appear inside the recommended feed, not twice.
+const REEL_TOPICS = new Set(Object.values(CONCEPTS).map((concept) => concept.reviewTopic))
 
-interface Card { id: string; title: string; question: string; options: string[]; expectedVersion: number; dueAt: string }
+interface Card { id: string; conceptId?: string; title: string; question: string; options: string[]; expectedVersion: number; dueAt: string }
 interface Settings { desiredRetention: number; dailyLimit: number }
 interface Queue { items: Card[]; settings: Settings; reviewedToday: number; workload: { date: string; count: number }[]; algorithm: string; learnedConcepts?: string[] }
 interface Feedback { correct: boolean; dueAt: string; explanation: string }
@@ -75,6 +79,8 @@ function Preferences({ api, current, saved }: { api: Api; current: Settings; sav
 export function Revision({ api }: { api: Api }) {
   const queue = useRemote<Queue>(api, '/learner/reviews')
   const data = queue.data
+  const [feedCardIds, setFeedCardIds] = useState<string[]>()
+  const textCards = data?.items.filter((card) => feedCardIds ? !feedCardIds.includes(card.id) : !REEL_TOPICS.has(card.conceptId ?? '')) ?? []
   const reviewed = useEnrolledReels(api, Boolean(data?.learnedConcepts?.length))
   return <>
     <PageHeading title="Revise what you missed">Short questions revisit the concepts you missed in practice or assessment.</PageHeading>
@@ -87,10 +93,15 @@ export function Revision({ api }: { api: Api }) {
           {data.workload.length > 0 && <dl className="cx-data">{data.workload.map(({ date, count }) => <div key={date}><dt>{date}</dt><dd>{count} cards</dd></div>)}</dl>}
         </details>
       </Panel>
-      {data.items.length > 0 ? <div className="cx-revision-feed" tabIndex={0} aria-label="Scrollable revision cards">
-        {data.items.map((card) => <ReviewCard api={api} card={card} key={`${card.id}:${card.expectedVersion}`} next={queue.reload} />)}
-      </div> : <Panel title="No cards currently due"><ActionLink href="#/flux-reels" secondary>Open FLUX revision reels</ActionLink></Panel>}
-      <Panel title="Revision reels">
+      <Panel title="Recommended for you">
+        <p>Short reels picked for the exact mistakes you made and the concepts that are due. Each says why it was chosen. Watching never changes your schedule; your recall rating does.</p>
+        <Suspense fallback={<Message>Loading the reel feed…</Message>}><ReelFeed api={api} onReviewed={queue.reload} onCardsShown={setFeedCardIds}
+          settingsKey={JSON.stringify(data.settings)} /></Suspense>
+      </Panel>
+      {textCards.length > 0 ? <div className="cx-revision-feed" tabIndex={0} aria-label="Scrollable revision cards">
+        {textCards.map((card) => <ReviewCard api={api} card={card} key={`${card.id}:${card.expectedVersion}`} next={queue.reload} />)}
+      </div> : <Panel title="No other cards due"><ActionLink href="#/flux-reels" secondary>Open FLUX revision reels</ActionLink></Panel>}
+      <Panel title="Reel library">
         <p>Revisit a concept you have already practised. To update the schedule, answer a due recall question and rate your recall.</p>
         <Suspense fallback={<Message>Loading reels…</Message>}><RevisionReels learnedConcepts={data.learnedConcepts ?? []} reviewed={reviewed} /></Suspense>
       </Panel>

@@ -7,10 +7,10 @@ import { MotionLesson } from '@motion/MotionLesson'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildLesson, duplicateChargeExplainer, LESSON_IDS, refundInvariantExplainer, type LessonId } from '../motion/lessons'
 import { formatPaise } from '../motion/simulate'
-import { contentHash, dimensions, durationInFrames, predictionPauses, resolveText, transcript, validateLesson, type MotionLessonSpec } from '../motion/spec'
+import { contentHash, dimensions, durationInFrames, predictionPauses, resolveText, sceneStarts, transcript, validateLesson, type MotionLessonSpec } from '../motion/spec'
 import type { ReviewedMotionArtifact } from '../platform/contract'
 import { PublishedAiProvenance } from './AiReview'
-import { ActionLink, Badge, Message, PageHeading, Panel } from './shared'
+import { ActionLink, Badge, errorText, Message, PageHeading, Panel } from './shared'
 
 type Render = { rendered: boolean; durationSeconds: number | null; narration?: 'elevenlabs-aligned' | null }
 type Status = { items: (Render & { id: string; specHash: string })[] }
@@ -30,14 +30,27 @@ function useMediaStatus() {
 }
 
 type Pause = ReturnType<typeof predictionPauses>[number]
-export function LessonPlayer({ spec, compact, autoPlay, onPrediction }: { spec: MotionLessonSpec; compact?: boolean; autoPlay?: boolean; onPrediction?: (correct: boolean) => void }) {
+type ChoiceResult = { choice: number; correct: boolean; branchScene: string | null }
+export function LessonPlayer({ spec, compact, autoPlay, onPrediction, onChoice, onWatch }: {
+  spec: MotionLessonSpec; compact?: boolean; autoPlay?: boolean; onPrediction?: (correct: boolean) => void
+  /** Reel engine: report the chosen answer; the server binds correctness and the counterfactual branch. */
+  onChoice?: (choice: number) => Promise<ChoiceResult>
+  /** Reel engine telemetry only (frames watched, finished). Never scheduling or evidence. */
+  onWatch?: (event: { watchMs: number; ended: boolean }) => void
+}) {
   const player = useRef<PlayerRef>(null)
   const [pending, setPending] = useState<Pause | null>(null)
   const [choice, setChoice] = useState<number | null>(null)
+  const [bound, setBound] = useState<ChoiceResult | null>(null)
+  const [choiceError, setChoiceError] = useState('')
+  const pausedFor = useRef<string | null>(null)
   const answered = useRef(new Set<string>())
   const [reduced, setReduced] = useState(prefersReduced)
   const [captions, setCaptions] = useState(true)
   const pauses = useMemo(() => predictionPauses(spec), [spec])
+  const onWatchRef = useRef(onWatch)
+  const playback = useRef({ lastFrame: -1, lastTime: 0, watchMs: 0 })
+  useEffect(() => { onWatchRef.current = onWatch }, [onWatch])
   const panel = useRef<HTMLElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -50,24 +63,62 @@ export function LessonPlayer({ spec, compact, autoPlay, onPrediction }: { spec: 
     const ref = player.current
     if (!ref) return
     const onFrame = ({ detail }: { detail: { frame: number } }) => {
-      const due = pauses.find((pause) => !answered.current.has(pause.sceneId) && detail.frame >= pause.frame - 2 && detail.frame <= pause.frame + 6)
+      if (onWatchRef.current) {
+        const current = playback.current
+        const now = performance.now()
+        const delta = now - current.lastTime
+        if (ref.isPlaying() && current.lastFrame >= 0 && detail.frame > current.lastFrame && delta < 500) {
+          const elapsedFrames = (detail.frame - current.lastFrame) * 1000 / spec.fps
+          current.watchMs += Math.min(delta, elapsedFrames)
+        }
+        current.lastFrame = detail.frame
+        current.lastTime = now
+        if (ref.isPlaying()) onWatchRef.current({ watchMs: Math.round(current.watchMs), ended: false })
+      }
+      if (pausedFor.current) return
+      const due = pauses.find((pause) => !answered.current.has(pause.sceneId) && detail.frame >= pause.frame - 2 && (onChoice || detail.frame <= pause.frame + 6))
       if (due) {
+        pausedFor.current = due.sceneId
         ref.pause()
         ref.seekTo(due.frame)
         setChoice(null)
+        setBound(null)
+        setChoiceError('')
         setPending(due)
       }
     }
+    const onEnded = () => onWatchRef.current?.({ watchMs: Math.round(playback.current.watchMs), ended: true })
     ref.addEventListener('frameupdate', onFrame)
-    return () => ref.removeEventListener('frameupdate', onFrame)
-  }, [pauses])
+    ref.addEventListener('ended', onEnded)
+    return () => { ref.removeEventListener('frameupdate', onFrame); ref.removeEventListener('ended', onEnded) }
+  }, [onChoice, pauses, spec])
+  async function choose(index: number) {
+    if (!pending) return
+    setChoice(index)
+    setBound(null)
+    setChoiceError('')
+    onPrediction?.(index === pending.answerIndex)
+    if (onChoice) {
+      try {
+        const result = await onChoice(index)
+        setChoice(result.choice)
+        setBound(result)
+      } catch (failure) {
+        setChoiceError(errorText(failure))
+      }
+    }
+  }
   function resume() {
     if (!pending) return
     answered.current.add(pending.sceneId)
+    pausedFor.current = null
     setPending(null)
-    player.current?.seekTo(pending.frame + 1)
+    const branch = bound?.branchScene ?? (!onChoice && pending.branches?.find((entry) => entry.choice === choice)?.scene)
+    const branchIndex = branch ? spec.scenes.findIndex((scene) => scene.id === branch) : -1
+    player.current?.seekTo(branchIndex >= 0 ? sceneStarts(spec)[branchIndex] : pending.frame + 1)
     player.current?.play()
     stage.current?.focus({ preventScroll: true })
+    if (onChoice) stage.current?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' })
   }
   const facts = spec.facts
   return <div className={compact ? 'cx-motion cx-motion-compact' : 'cx-motion'}>
@@ -88,13 +139,26 @@ export function LessonPlayer({ spec, compact, autoPlay, onPrediction }: { spec: 
       <fieldset className="cx-fieldset" disabled={choice !== null}>
         <legend>Choose one answer</legend>
         {pending.choices.map((text, index) => <label className="cx-check" key={text}>
-          <input type="radio" name={`predict-${spec.id}-${pending.sceneId}`} onChange={() => { setChoice(index); onPrediction?.(index === pending.answerIndex) }} />
+          <input type="radio" name={`predict-${spec.id}-${pending.sceneId}`} checked={choice === index} onChange={() => void choose(index)} />
           <span>{resolveText(text, facts)}</span></label>)}
       </fieldset>
-      {choice !== null && <>
-        <Message error={choice !== pending.answerIndex}>{choice === pending.answerIndex ? 'Correct. ' : 'Not quite. '}{resolveText(pending.explanation, facts)}</Message>
-        <button className="cx-button cx-primary" onClick={resume} autoFocus>Resume the lesson</button>
-      </>}
+      {choice !== null && onChoice && !bound && (choiceError
+        ? <Message error>{choiceError} <button className="cx-button cx-secondary" onClick={() => void choose(choice)}>Retry prediction</button></Message>
+        : <Message>Saving your prediction…</Message>)}
+      {choice !== null && (!onChoice || bound) && (() => {
+        const correct = bound ? bound.correct : choice === pending.answerIndex
+        if (!pending.branches?.length) return <>
+          <Message error={!correct}>{correct ? 'Correct. ' : 'Not quite. '}{resolveText(pending.explanation, facts)}</Message>
+          <button className="cx-button cx-primary" onClick={resume} autoFocus>Resume the lesson</button>
+        </>
+        // Counterfactual payoff: no red cross. The next scene runs the chosen answer through the simulator.
+        return <>
+          <Message>{correct
+            ? `Correct. ${resolveText(pending.choices[pending.answerIndex], facts)}. Next, see what happens with the other answer.`
+            : `You chose “${resolveText(pending.choices[choice], facts)}”. Let’s run that answer through the simulator and see what breaks, then replay the correct one.`}</Message>
+          <button className="cx-button cx-primary" onClick={resume} autoFocus>{correct ? 'Play the what-if' : 'Run my answer'}</button>
+        </>
+      })()}
       <p className="cx-note">Predictions are practice. They never grade, award or change your revision schedule.</p>
     </section>}
   </div>
@@ -177,7 +241,7 @@ function useReviewedRender(path: string | null) {
   return render?.path === path ? render?.result : undefined
 }
 
-function MotionVideo({ path, title, poster, autoPlay, onError }: {
+export function MotionVideo({ path, title, poster, autoPlay, onError }: {
   path: string; title: string; poster?: string; autoPlay?: boolean; onError?: () => void
 }) {
   return <div className="cx-motion-media">

@@ -9,14 +9,17 @@ import { bundle } from "@remotion/bundler";
 import { renderStill, selectComposition } from "@remotion/renderer";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { alignmentGate, audioGates, layoutGates, staticGates } from "../../app/src/capx/motion/qa.ts";
 import { GOLDEN_CONCEPT, GOLDEN_MISCONCEPTION, GOLDEN_REELS, refundPovReel } from "../../app/src/capx/motion/reels.ts";
 import { captionCues, contentHash, durationInFrames, sceneStarts } from "../../app/src/capx/motion/spec.ts";
 import { sidecarFor } from "../../app/src/capx/motion/variants.ts";
+import { loadEnvironment } from "../../scripts/capx/platform/config.mjs";
 
+loadEnvironment();
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const media = resolve(process.env.CAPX_MEDIA_DIR ?? join(root, "..", "outputs", "capx-media"));
 const args = process.argv.slice(2);
@@ -40,9 +43,9 @@ function frameSample(spec) {
   return [...picks].sort((a, b) => a - b);
 }
 
-async function measureLayout(spec, dir, { reduced = false } = {}) {
+async function measureLayout(spec, dir, { reduced = false, wordTimings } = {}) {
   const url = await serve();
-  const inputProps = { spec, qa: true, reducedMotion: reduced };
+  const inputProps = { spec, qa: true, reducedMotion: reduced, wordTimings };
   const comp = await selectComposition({ serveUrl: url, id: "MotionLesson", inputProps, browserExecutable, chromiumOptions });
   const frames = [];
   for (const frame of frameSample(spec)) {
@@ -56,15 +59,13 @@ async function measureLayout(spec, dir, { reduced = false } = {}) {
   return frames;
 }
 
-function contactSheet(dir) {
-  return readdir(dir).then((names) => {
-    const files = names.filter((name) => name.startsWith("frame-")).sort().slice(0, 24);
+function contactSheet(dir, frames) {
+    const files = frames.slice(0, 24).map(({ frame }) => `frame-${String(frame).padStart(5, "0")}.png`);
     const columns = Math.min(6, files.length);
     execFileSync(process.env.FFMPEG_PATH || "ffmpeg", ["-loglevel", "error", "-y", ...files.flatMap((name) => ["-i", join(dir, name)]), "-filter_complex",
       `${files.map((_, i) => `[${i}:v]scale=270:-1[v${i}]`).join(";")};${files.map((_, i) => `[v${i}]`).join("")}xstack=inputs=${files.length}:layout=${files.map((_, i) => `${(i % columns) * 270}_${Math.floor(i / columns) * 480}`).join("|")}:fill=black`,
       join(dir, "contact.png")]);
     return join(dir, "contact.png");
-  });
 }
 
 function measureAudio(video) {
@@ -82,15 +83,21 @@ export async function qa(spec, meta, options = {}) {
   const sidecar = meta ? sidecarFor(spec, meta) : null;
   const gates = staticGates(spec, sidecar);
   const specHash = contentHash(spec);
-  const dir = join(media, "reels", "qa-reports", spec.id, specHash.slice(0, 16));
-  await rm(dir, { recursive: true, force: true });
-  await mkdir(dir, { recursive: true });
+  const id = /^[a-z0-9][a-z0-9-]{2,79}$/u.test(spec.id) ? spec.id : "invalid-spec";
+  const dir = join(media, "reels", "qa-reports", id, specHash.slice(0, 16));
+  // Keep the previously verified preview available while the narrated render is inspected.
+  const voiceDir = join(dir, "narrated");
+  const work = options.requireAudio ? voiceDir : dir;
+  await mkdir(work, { recursive: true });
+  const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+  const timing = options.narration ? await readFile(options.narration) : null;
+  const words = timing ? JSON.parse(timing).words : null;
   let frames = [];
   if (gates[0].ok) {
-    frames = await measureLayout(spec, dir);
+    frames = await measureLayout(spec, work, { wordTimings: words ?? undefined });
     gates.push(...layoutGates(frames));
     try {
-      await measureLayout(spec, dir, { reduced: true });
+      await measureLayout(spec, work, { reduced: true, wordTimings: words ?? undefined });
       gates.push({ id: "reduced-motion-render", ok: true, detail: `Rendered ${frameSample(spec).length} reduced-motion frames.`, applicable: true });
     } catch (error) {
       gates.push({ id: "reduced-motion-render", ok: false, detail: String(error.message).slice(0, 200), applicable: true });
@@ -98,20 +105,24 @@ export async function qa(spec, meta, options = {}) {
   }
   const required = options.requireAudio || spec.narration.mode !== "silent-captions";
   gates.push(...audioGates(measureAudio(options.video), required));
-  const words = options.narration ? JSON.parse(await readFile(options.narration, "utf8")).words : null;
-  gates.push(alignmentGate(captionCues(spec), words));
-  const contact = frames.length ? await contactSheet(dir) : null;
+  gates.push(required && !words?.length
+    ? { id: "caption-narration-alignment", ok: false, detail: "Narration requires aligned word timings.", applicable: true }
+    : alignmentGate(captionCues(spec, { narrateKinetic: Boolean(words) }), words));
+  const contact = frames.length ? contactSheet(work, frames) : null;
   const report = { schema: "capable.reel-qa/1", layer: "A", specId: spec.id, specHash, origin: spec.provenance.origin, model: spec.provenance.model,
     sidecar, ok: gates.every((item) => item.ok), gates, contactSheet: contact, frames: frames.map(({ frame, boxes }) => ({ frame, boxes: boxes.length })),
-    durationSeconds: durationInFrames(spec) / spec.fps, video: options.video ?? null, checkedAt: new Date().toISOString() };
-  await writeFile(join(dir, "report.json"), JSON.stringify({ ...report, layout: frames }, null, 2) + "\n");
-  return { ...report, dir };
+    durationSeconds: durationInFrames(spec) / spec.fps, video: options.video ?? null,
+    videoSha256: options.video ? hash(await readFile(options.video)) : null, timingSha256: timing ? hash(timing) : null, checkedAt: new Date().toISOString() };
+  const reportPath = join(dir, options.requireAudio ? "voice-report.json" : "report.json");
+  await writeFile(reportPath, JSON.stringify(report, null, 2) + "\n");
+  await writeFile(join(work, "layout.json"), JSON.stringify(frames, null, 2) + "\n");
+  return { ...report, reportPath };
 }
 
 function print(report) {
   console.log(`\n${report.ok ? "PASS" : "FAIL"} ${report.specId} (${report.specHash.slice(0, 12)})`);
   for (const item of report.gates) console.log(`  ${item.applicable === false ? "n/a " : item.ok ? "ok  " : "FAIL"} ${item.id}: ${item.detail}`);
-  console.log(`  report → ${join(report.dir, "report.json")}${report.contactSheet ? `\n  contact sheet → ${report.contactSheet}` : ""}`);
+  console.log(`  report → ${report.reportPath}${report.contactSheet ? `\n  contact sheet → ${report.contactSheet}` : ""}`);
 }
 
 if (flags.selftest) {

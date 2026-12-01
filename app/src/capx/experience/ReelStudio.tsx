@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react'
 import { contentHash, durationInFrames, type MotionLessonSpec } from '../motion/spec'
 import type { Api } from '../platform/contract'
-import { LessonPlayer } from './Motion'
+import { LessonPlayer, MotionVideo } from './Motion'
 import { Badge, LoadState, Message, PageHeading, Panel, useAction, useRemote } from './shared'
 
 interface Script { title: string; summary: string; seconds: number; scenes: { sceneId: string; component: string; seconds: number; shows: string; camera: string; onScreen: string[]; captions: string[] }[] }
@@ -14,9 +14,11 @@ interface Candidate { id: string; label: string; title: string; format: string; 
   revealed?: { writer: string; model: string; promptVersion: string; critic: { total: number; scores: Record<string, number>; verdict: string; issues: { sceneId: string; problem: string; fix: string; severity: string }[] } | null; criticModel: string; repairs: number; usage: { inputTokens?: number; outputTokens?: number; estimatedMicrodollars?: number }; fallback: string | null } }
 interface Benchmark { run: { id: string; mode: string; createdAt: string; finished: boolean } | null; voted: boolean; candidates: Candidate[]; vote: { selected: string[]; ratings: Record<string, number> } | null }
 interface VariantRow { artifactHash: string; lessonId: string; familyId: string; conceptId: string; misconceptionId: string; format: string; toneLevel: number; origin: string; model: string | null
-  status: string; spec: MotionLessonSpec; checks: string[]; reviews: { decision: string; reason: string; actor_kind: string; decided_at: string }[] }
+  status: string; spec: MotionLessonSpec; checks: string[]; previewReady: boolean; narrated: boolean; editorialScore: number | null
+  reviews: { decision: string; reason: string; actor_kind: string; decided_at: string }[] }
+interface TransferOutcome { n: number; correct: number; interval: { low: number; high: number } | null; insufficient: boolean }
 interface Outcome { artifactHash: string; lessonId: string; format: string; status: string; impressions: number; completed: number; predicted: number; predictedCorrect: number; recalls: number
-  transfer: { n: number; correct: number; interval: { low: number; high: number; mean: number } | null; insufficient: boolean }; delayedTransfer: { n: number; note: string | null }; correctPerMinute: number | null }
+  transfer: TransferOutcome; delayedTransfer: TransferOutcome; correctPerMinute: number | null }
 
 export function ReelStudio({ api }: { api: Api }) {
   const [tab, setTab] = useState<'h2' | 'variants' | 'outcomes'>('h2')
@@ -103,10 +105,12 @@ function Variants({ api }: { api: Api }) {
 function VariantCard({ api, row, reload }: { api: Api; row: VariantRow; reload: () => void }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
+  const [editorialOverride, setEditorialOverride] = useState(false)
+  const belowEditorialThreshold = row.editorialScore !== null && row.editorialScore < 80
   const action = useAction()
   const hashOk = useMemo(() => contentHash(row.spec) === row.artifactHash, [row])
   const decide = (decision: string) => action.run(async () => {
-    await api(`/mentor/reels/variants/${row.artifactHash}/decision`, { method: 'POST', body: { decision, reason } })
+    await api(`/mentor/reels/variants/${row.artifactHash}/decision`, { method: 'POST', body: { decision, reason, editorialOverride } })
     setReason('')
     reload()
   })
@@ -120,11 +124,20 @@ function VariantCard({ api, row, reload }: { api: Api; row: VariantRow; reload: 
     <p className="cx-note">{row.conceptId} · {row.misconceptionId}</p>
     {row.checks.length ? <Message error>Fails checks: {row.checks.slice(0, 4).join(' ')}</Message> : <Message>Passes the validator, fact pack, family and tone checks.</Message>}
     {open ? <LessonPlayer spec={row.spec} compact /> : <button className="cx-button cx-secondary" onClick={() => setOpen(true)}>Watch every scene and branch</button>}
+    {row.previewReady && <details><summary>{row.narrated ? 'Watch narrated render' : 'Watch rendered preview'}</summary>
+      <MotionVideo path={`/media/capx/reels/review/${row.artifactHash}`} title={row.spec.title} />
+    </details>}
+    {row.origin === 'model-draft' && !row.previewReady && <Message>Run Layer A on the rendered preview to enable H3 approval.</Message>}
+    {belowEditorialThreshold && row.status !== 'approved' && <label className="cx-check">
+      <input type="checkbox" checked={editorialOverride} onChange={(event) => setEditorialOverride(event.target.checked)} />
+      <span>I’m making an editorial exception for this {row.editorialScore}/100 score. I’ll explain why below.</span>
+    </label>}
     {row.reviews.length > 0 && <ul className="cx-note">{row.reviews.map((review, i) => <li key={i}>{review.decision} ({review.actor_kind === 'rehearsal' ? 'scripted rehearsal, not a human decision' : 'human'}) — {review.reason}</li>)}</ul>}
-    <label>Reason for your decision<textarea value={reason} maxLength={1000} onChange={(event) => setReason(event.target.value)} placeholder="What you watched and why (at least 10 characters)" /></label>
+    <label>Reason for your decision<textarea value={reason} maxLength={belowEditorialThreshold ? 965 : 1000} onChange={(event) => setReason(event.target.value)} placeholder="What you watched and why (at least 10 characters)" /></label>
     {action.error && <Message error>{action.error}</Message>}
     <div className="cx-actions">
-      <button className="cx-button cx-primary" disabled={action.busy || reason.trim().length < 10 || row.checks.length > 0 || row.status === 'approved'} onClick={() => void decide('approved')}>Approve this exact reel</button>
+      <button className="cx-button cx-primary" disabled={action.busy || reason.trim().length < 10 || row.checks.length > 0
+        || row.status === 'approved' || (row.origin === 'model-draft' && !row.previewReady) || (belowEditorialThreshold && !editorialOverride)} onClick={() => void decide('approved')}>Approve this exact reel</button>
       <button className="cx-button cx-secondary" disabled={action.busy || reason.trim().length < 10} onClick={() => void decide('changes_requested')}>Request changes</button>
       <button className="cx-button cx-secondary" disabled={action.busy || reason.trim().length < 10 || row.status === 'retired'} onClick={() => void decide('retired')}>Retire</button>
     </div>
@@ -135,15 +148,20 @@ function Outcomes({ api }: { api: Api }) {
   const remote = useRemote<{ policyVersion: string; minN: number; items: Outcome[] }>(api, '/admin/reels/outcomes')
   if (!remote.data) return <LoadState error={remote.error} retry={remote.reload} label="Loading outcomes…" />
   const pct = (value: number) => `${Math.round(value * 100)}%`
+  function transferSummary(result: TransferOutcome) {
+    const interval = result.interval ? ` · ${pct(result.interval.low)}–${pct(result.interval.high)}` : ''
+    return `${result.correct}/${result.n}${interval}${result.insufficient ? ' · insufficient data' : ''}`
+  }
   return <Panel title="Learner outcomes per variant">
     <p>Learning is measured by a fresh-number transfer problem answered after the reel, not by watch time. Below n = {remote.data.minN} the result is marked insufficient. Delayed retention needs real elapsed time and is never estimated.</p>
     <div className="cx-table-wrap"><table className="cx-table">
-      <thead><tr><th>Reel</th><th>Status</th><th>Shown</th><th>Finished</th><th>Predicted right</th><th>Recall linked</th><th>Transfer correct (95% Wilson)</th><th>Delayed</th></tr></thead>
+      <thead><tr><th>Reel</th><th>Status</th><th>Shown</th><th>Finished</th><th>Predicted right</th><th>Recall linked</th><th>Immediate (95% Wilson)</th><th>Next day (95% Wilson)</th><th>Correct per minute</th></tr></thead>
       <tbody>{remote.data.items.map((row) => <tr key={row.artifactHash}>
         <td>{row.lessonId} <span className="cx-note">({row.format})</span></td><td>{row.status}</td><td>{row.impressions}</td><td>{row.completed}</td>
         <td>{row.predictedCorrect}/{row.predicted}</td><td>{row.recalls}</td>
-        <td>{row.transfer.n ? `${row.transfer.correct}/${row.transfer.n}` : '0'}{row.transfer.interval ? ` · ${pct(row.transfer.interval.low)}–${pct(row.transfer.interval.high)}` : ''}{row.transfer.insufficient ? ' · insufficient data' : ''}</td>
-        <td>{row.delayedTransfer.n || 'none yet'}</td>
+        <td>{transferSummary(row.transfer)}</td>
+        <td>{transferSummary(row.delayedTransfer)}</td>
+        <td>{row.correctPerMinute ?? '—'}</td>
       </tr>)}</tbody>
     </table></div>
     <p className="cx-note">Policy {remote.data.policyVersion}. Aggregates only; no learner-level data is shown.</p>

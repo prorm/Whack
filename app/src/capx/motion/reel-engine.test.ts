@@ -176,7 +176,7 @@ test('stage 1 ranks a fresh misconception and low recall above a recently watche
   const watched = scoreConcept(candidate({ conceptId: 'c', due: true, retrievability: 0.7, exposureAgesHours: [1, 3] }), policy)
   assert.ok(missed.breakdown.priority > due.breakdown.priority && due.breakdown.priority > watched.breakdown.priority)
   assert.match(missed.reason, /You missed this 2 hours ago; it is due: estimated recall 40%/)
-  assert.match(watched.reason, /watched a reel on it recently/)
+  assert.match(watched.reason, /was shown recently/)
   assert.equal(missed.breakdown.priority, Math.round((missed.breakdown.due + missed.breakdown.misconception + missed.breakdown.role + missed.breakdown.seen) * 1000) / 1000)
 })
 
@@ -215,6 +215,8 @@ test('stage 2: hard filters first (approval, edition, tone, playability, recency
   assert.match(spicy.reason, /the style you chose/)
   const recent = chooseVariant(variants, { shownMisconception: GOLDEN_MISCONCEPTION, recentHashes: ['h-clean'], seed: 's1' }, prefs, policy)
   assert.equal(recent.chosen?.variant.artifactHash, 'h-other')
+  const repeated = chooseVariant([variant()], { shownMisconception: null, recentHashes: [variant().artifactHash], seed: 's' }, prefs, policy)
+  assert.equal(repeated.chosen, null)
   const none = chooseVariant([variant({ approved: false })], { shownMisconception: null, recentHashes: [], seed: 's' }, prefs, policy)
   assert.equal(none.chosen, null)
   assert.match(none.reason, /No approved reel/)
@@ -238,7 +240,7 @@ test('stage 2 cold start works from the editorial prior, exploration is capped a
   // Outcome evidence moves the posterior: a variant with strong transfer results overtakes the prior.
   const learned = chooseVariant([variants[0], { ...variants[1], successes: 40, trials: 42 }], { shownMisconception: GOLDEN_MISCONCEPTION, recentHashes: [], seed: 'x' }, prefs, policy)
   assert.equal(learned.chosen?.variant.artifactHash, 'b')
-  assert.match(learned.reason, /40 of 42 learners solved a fresh problem/)
+  assert.match(learned.reason, /40 of 42 fresh problems were solved/)
 })
 
 test('Wilson intervals report n honestly', () => {

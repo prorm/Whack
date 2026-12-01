@@ -20,7 +20,7 @@ import { registerCertificates } from '../experience/certificates.mjs'
 import { registerCommunity } from '../experience/community.mjs'
 import { registerOperations } from '../experience/operations.mjs'
 import { registerReviews } from '../experience/reviews.mjs'
-import { registerReels } from '../experience/reels.mjs'
+import { lookupReelMedia, recordRecallMistake, registerReels } from '../experience/reels.mjs'
 import { reviewedMotionSpec } from '../reviewed_motion_media.mjs'
 
 const absent = () => unavailable('MODULE_NOT_INSTALLED', 'The intelligence module is not installed in this build.')
@@ -129,7 +129,7 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
   registerBeaconAssignment({ ...context, placement })
   registerCertificates({ ...context, config })
   registerCommunity({ ...context, placement })
-  registerReviews(context)
+  registerReviews({ ...context, onWrongRecall: recordRecallMistake })
   registerReels(context)
   registerOperations({ ...context, config, optionalIntelligence: () => intelligence })
 
@@ -150,6 +150,11 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
       requireRole(current.principal, ['learner', 'employer', 'mentor', 'admin'])
       const course = await intelligenceFor().getPublishedCourse(locator.courseId, locator.version)
       return reviewedMotionSpec(course, locator)
+    },
+    async reelMedia(request, locator) {
+      const current = await auth.session(request.headers)
+      if (!current) throw unauthorized()
+      return lookupReelMedia(db, current.principal, locator)
     },
     async legacyDevice(request, pathname) {
       const current = await auth.session(request.headers)

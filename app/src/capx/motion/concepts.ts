@@ -153,6 +153,7 @@ export const CONCEPTS: Record<ConceptId, ConceptDef> = {
       { id: 'mc.visible-tests-are-proof', belief: 'A patch that passes the visible tests is correct.', correction: 'Write the regression case the visible tests miss: two partial refunds.' },
       { id: 'mc.over-rejects-partial-refund', belief: 'Any second refund must be rejected.', correction: 'A refund that fits inside the remaining balance is accepted.' },
       { id: 'mc.confuses-refunded-with-remaining', belief: 'The amount already refunded is what is left.', correction: 'What is left is the capture minus the refunds.' },
+      { id: 'mc.refund-ignores-earlier', belief: 'Only one successful refund reduces the balance.', correction: 'Subtract every successful refund.' },
     ],
     prediction: {
       question: 'Captured {{refund.capture}}. Refunded {{refund.firstRefund}}. Next request: {{refund.secondRefund}}. What should the API return?',
@@ -193,6 +194,9 @@ export const CONCEPTS: Record<ConceptId, ConceptDef> = {
     misconceptions: [
       { id: 'mc.backoff-uncapped', belief: 'The delay keeps doubling forever.', correction: 'The cap stops the doubling; every later delay equals the cap.' },
       { id: 'mc.backoff-linear', belief: 'Backoff adds the base delay each time.', correction: 'Exponential backoff doubles the delay, then the cap applies.' },
+      { id: 'mc.backoff-constant', belief: 'Every retry uses the base delay.', correction: 'Double the delay for each retry after the first, up to the cap.' },
+      { id: 'mc.backoff-early-cap', belief: 'A retry should jump straight to the cap.', correction: 'Use the cap only when the doubled delay reaches or exceeds it.' },
+      { id: 'mc.backoff-missed-step', belief: 'The delay after one doubling is already the third delay.', correction: 'The third delay is two doublings after the first.' },
     ],
     prediction: {
       question: 'Wait {{wait.base}} first, then double, capped at {{wait.cap}}. How long is the wait before attempt {{wait.attempts}}?',
@@ -207,6 +211,22 @@ export const CONCEPTS: Record<ConceptId, ConceptDef> = {
   },
 }
 export const CONCEPT_IDS = Object.keys(CONCEPTS) as ConceptId[]
+
+/** Misconception IDs for the two FSRS prompts for each supported topic, in prompt and option order. */
+export const RECALL_MISCONCEPTIONS: Readonly<Record<string, readonly (readonly (string | null)[])[]>> = {
+  refund: [
+    ['mc.refund-vs-capture-only', 'mc.confuses-refunded-with-remaining', null],
+    [null, 'mc.refund-ignores-earlier', 'mc.refund-vs-capture-only'],
+  ],
+  'quick.idempotency': [
+    ['mc.order-scoped-key', null, 'mc.dedupe-by-amount'],
+    ['mc.order-scoped-key', 'mc.dedupe-by-amount', null],
+  ],
+  'quick.backoff': [
+    [null, 'mc.backoff-uncapped', 'mc.backoff-constant'],
+    ['mc.backoff-early-cap', 'mc.backoff-missed-step', null],
+  ],
+}
 
 /** Wrong checkpoint options that reveal a specific misconception, keyed by `checkpointId/itemId`. Unlisted wrong options are concept-level. */
 export const CHECKPOINT_OPTION_MISCONCEPTIONS: Record<string, Record<string, string>> = {

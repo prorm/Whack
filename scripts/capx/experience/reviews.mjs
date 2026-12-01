@@ -115,7 +115,18 @@ export function retrievabilityOf(state, at = new Date(), retention = defaults.de
 
 export { settingsFor as reviewSettingsFor }
 
-export function registerReviews({ route, db }) {
+export async function linkReelRecall(tx, { learnerId, cardId, impressionId, eventId, rating }) {
+  const linked = await tx.query(`INSERT INTO capx_core.reel_outcomes (impression_id, learner_id, recall_event_id, recall_rating, recall_linked_at)
+    SELECT i.id, i.learner_id, $4, $5, now() FROM capx_core.reel_impressions i
+      WHERE i.id = $1 AND i.learner_id = $2 AND i.card_id = $3
+    ON CONFLICT (impression_id) DO UPDATE SET recall_event_id = EXCLUDED.recall_event_id, recall_rating = EXCLUDED.recall_rating,
+      recall_linked_at = coalesce(capx_core.reel_outcomes.recall_linked_at, now()), updated_at = now()
+    WHERE capx_core.reel_outcomes.recall_event_id IS NULL OR capx_core.reel_outcomes.recall_event_id = EXCLUDED.recall_event_id`,
+  [impressionId, learnerId, cardId, eventId, rating])
+  if (!linked.rowCount) throw notFound()
+}
+
+export function registerReviews({ route, db, onWrongRecall }) {
   route('GET', '/learner/reviews', async ({ principal }) => {
     requireRole(principal, ['learner'])
     const config = await settingsFor(db, principal.userId)
@@ -152,17 +163,22 @@ export function registerReviews({ route, db }) {
   route('POST', '/learner/reviews/:id/rate', async ({ principal, params, body }) => {
     requireRole(principal, ['learner'])
     const id = params.id
-    if (!uuid(id) || !uuid(body.eventId) || !['Again', 'Hard', 'Good', 'Easy'].includes(body.rating)
+    const impressionId = body.reelImpressionId
+    if (!uuid(id) || !uuid(body.eventId) || (impressionId !== undefined && !uuid(impressionId)) || !['Again', 'Hard', 'Good', 'Easy'].includes(body.rating)
       || !Number.isInteger(body.option)) throw invalid('Answer the question and choose a rating.')
     return db.transaction(async (tx) => {
       await tx.query('SELECT id FROM capx_core.users WHERE id = $1 FOR UPDATE', [principal.userId])
       const { rows: [row] } = await tx.query('SELECT * FROM capx_core.review_cards WHERE id = $1 AND learner_id = $2 FOR UPDATE', [id, principal.userId])
       if (!row) throw notFound()
       const eventId = `review:${body.eventId}`
-      const { rows: [saved] } = await tx.query('SELECT state, answer_correct FROM capx_core.review_events WHERE learner_id = $1 AND card_id = $2 AND event_id = $3',
+      const { rows: [saved] } = await tx.query('SELECT state, answer_correct, rating FROM capx_core.review_events WHERE learner_id = $1 AND card_id = $2 AND event_id = $3',
         [principal.userId, id, eventId])
+      const link = (rating) => impressionId && linkReelRecall(tx, { learnerId: principal.userId, cardId: id, impressionId, eventId, rating })
       const explanation = topics[row.concept_id]?.explanation
-      if (saved) return { data: { correct: saved.answer_correct, dueAt: saved.state.due, explanation } }
+      if (saved) {
+        await link(saved.rating)
+        return { data: { correct: saved.answer_correct, dueAt: saved.state.due, explanation } }
+      }
       const quiz = question(row)
       if (!quiz || row.version !== body.expectedVersion || row.due_at > new Date()) throw new ApiError(409, 'STALE_REVIEW', 'This card is no longer due. Refresh the queue.')
       if (body.option < 0 || body.option >= quiz[1].length) throw invalid('Choose an available answer.')
@@ -171,8 +187,11 @@ export function registerReviews({ route, db }) {
         WHERE learner_id = $1 AND event_id LIKE 'review:%' AND at >= date_trunc('day', now())`, [principal.userId])
       if (today.done >= config.dailyLimit) throw new ApiError(429, 'DAILY_LIMIT', 'You finished today’s review limit.')
       const correct = body.option === quiz[2]
-      const card = await saveRating(tx, row, principal.userId, correct ? Rating[body.rating] : Rating.Again, correct, eventId, new Date(), config.desiredRetention)
+      const rating = correct ? Rating[body.rating] : Rating.Again
+      const card = await saveRating(tx, row, principal.userId, rating, correct, eventId, new Date(), config.desiredRetention)
       if (!card) throw new ApiError(409, 'REVIEW_CONFLICT', 'This review event has already been used.')
+      await link(rating)
+      if (!correct) await onWrongRecall?.(tx, { learnerId: principal.userId, topic: row.concept_id, version: row.version, option: body.option, eventId })
       return { data: { correct, dueAt: card.due.toISOString(), explanation, stability: card.stability, difficulty: card.difficulty } }
     })
   })

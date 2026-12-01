@@ -1,6 +1,6 @@
 # Reel benchmark live-bench-1
 
-Mode: **live**. 1 concepts × 1 formats × 2 writers on identical fact packs.
+Mode: **live**. 18 scripts across 3 concepts, 3 formats and 2 writers on identical fact packs.
 
 | Label | Concept | Format | Writer | Status | Critic | Repairs | Tokens in/out | Est. USD |
 |---|---|---|---|---|---|---|---|---|

@@ -13,6 +13,7 @@ import { openDatabase } from './platform/db.mjs'
 import { reviewedMotionSpec } from './reviewed_motion_media.mjs'
 import { probePrivateVideo } from './platform/private-video.mjs'
 import { validateTutorialChapters } from './intelligence/topic-clips.mjs'
+import { reelRender } from './reel_media.mjs'
 
 loadEnvironment()
 const args = process.argv.slice(2)
@@ -22,16 +23,25 @@ const courseId = flag('course')
 const version = Number(flag('version'))
 const editionEnv = flag('edition-env')
 const tutorialDir = flag('tutorial')
+const reelHashes = [...new Set((flag('reels') ?? '').split(',').filter(Boolean))]
+const reelCheck = reelHashes.length && args.includes('--check')
+const voiceEnvFile = flag('voice-env')
 const maximum = Number(flag('max-characters') ?? 20_000)
 const prepare = args.includes('--prepare')
-if (!args.includes('--yes-spend') || !(ids.length || tutorialDir) || !Number.isSafeInteger(maximum) || maximum < 1 ||
+if ((!reelCheck && !args.includes('--yes-spend')) || !(ids.length || tutorialDir || reelHashes.length) || !Number.isSafeInteger(maximum) || maximum < 1 ||
     (courseId ? !/^[a-zA-Z0-9._-]{1,120}$/.test(courseId) || !Number.isSafeInteger(version) || version < 1 || version > 2147483647
       : editionEnv || ids.some(id => !LESSON_IDS.includes(id))) || ids.some(id => !/^[a-z0-9-]{3,80}$/.test(id))) {
-  throw new Error('Use --yes-spend with authored lesson IDs. For published course motion, add --course=ID --version=N and optional --edition-env=FILE. Use --tutorial=DIR for the original Beacon tutorial.')
+  throw new Error('Use --yes-spend with lesson IDs, --tutorial=DIR, or --reels=HASH[,HASH]. For published course motion add --course=ID --version=N.')
 }
+if (reelHashes.length && (ids.length || tutorialDir || courseId || prepare || reelHashes.length > 3 || !flag('max-characters') || maximum > 4200 ||
+    reelHashes.some(value => !/^[a-f0-9]{64}$/u.test(value)))) {
+  throw new Error('Use up to three exact reel hashes and an explicit --max-characters value of 4200 or less. Use --check for a count without synthesis.')
+}
+if (voiceEnvFile && !reelHashes.length) throw new Error('Use --voice-env only for a reviewed reel batch.')
 const dir = motionMediaDir()
 const db = openDatabase(process.env.DATABASE_URL)
-const voice = createTimedNarration({ db })
+let voiceDb = db
+let voiceEnv = process.env
 const ff = (args, input) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { input, maxBuffer: 64 * 1024 * 1024 })
 const probe = (path) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', path], { encoding: 'utf8' }))
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -60,12 +70,13 @@ function alignCues(cues, words) {
     const window = cue.end / FPS - at - 0.05
     const tempo = Math.max(1, (to - from) / window)
     if (!Number.isFinite(tempo) || tempo > 2.5 || window < 0.25) throw new Error(`Caption at frame ${cue.start} needs more speaking time.`)
-    return { ...cue, from, to, at, tempo, speechEnd: at + (to - from) / tempo }
+    const words = spoken.map((word) => ({ text: word.text, start: at + (word.start - from) / tempo, end: at + (word.end - from) / tempo }))
+    return { ...cue, from, to, at, tempo, speechEnd: at + (to - from) / tempo, words }
   })
 }
 
-function cuesFor(spec) {
-  return captionCues(spec).map(cue => ({ ...cue, text: cue.text.replace(/\s+/gu, ' ').trim() })).filter(cue => cue.text)
+function cuesFor(spec, narrateKinetic = false) {
+  return captionCues(spec, { narrateKinetic }).map(cue => ({ ...cue, text: cue.text.replace(/\s+/gu, ' ').trim() })).filter(cue => cue.text)
 }
 
 async function loadPublished() {
@@ -83,7 +94,7 @@ async function loadPublished() {
   }
 }
 
-async function renderNarration({ baseVideo, output, cues, duration, recording, audioPath }) {
+async function renderNarration({ baseVideo, output, cues, duration, recording, audioPath, kind, spec }) {
   const timing = alignCues(cues, recording.words)
   const pending = output + '.' + randomUUID() + '.partial.mp4'
   const source = ff(['-i', 'pipe:0', ...pcmFormat, 'pipe:1'], recording.audio)
@@ -98,8 +109,21 @@ async function renderNarration({ baseVideo, output, cues, duration, recording, a
     speech.copy(track, start, 0, end - start)
     cue.speechEnd = end / (sampleRate * 2)
   }
-  const audio = ff([...pcmFormat, '-i', 'pipe:0', '-c:a', 'aac', '-b:a', '128k', '-f', 'adts', 'pipe:1'], track)
+  const normalize = kind === 'reel' ? ['-af', 'loudnorm=I=-16:TP=-1.5:LRA=7', '-ar', String(sampleRate)] : []
+  const audio = ff([...pcmFormat, '-i', 'pipe:0', ...normalize, '-c:a', 'aac', '-b:a', '128k', '-f', 'adts', 'pipe:1'], track)
+  const scratch = []
+  const words = JSON.stringify({ words: timing.flatMap(cue => cue.words) })
   try {
+    if (kind === 'reel') {
+      const specPath = pending + '.spec.json'
+      const timingPath = pending + '.words.json'
+      baseVideo = pending + '.timed.mp4'
+      scratch.push(specPath, timingPath, baseVideo)
+      await writeFile(specPath, JSON.stringify(spec))
+      await writeFile(timingPath, words)
+      const cli = resolve(import.meta.dirname, '../../remotion/scripts/reel.mjs')
+      execFileSync(process.execPath, [cli, 'timed', specPath, `--timings=${timingPath}`, `--output=${baseVideo}`], { stdio: 'inherit' })
+    }
     ff(['-i', baseVideo, '-f', 'aac', '-i', 'pipe:0', '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-movflags', '+faststart', pending], audio)
     const rendered = probe(pending)
     const stream = rendered.streams.find(item => item.codec_type === 'audio')
@@ -111,9 +135,9 @@ async function renderNarration({ baseVideo, output, cues, duration, recording, a
     const target = output.endsWith('.mp4') ? output : output + '.' + sha256 + '.mp4'
     await rename(pending, target)
     const vtt = 'WEBVTT\n\n' + timing.map((cue, i) => `${i + 1}\n${stamp(cue.at)} --> ${stamp(cue.speechEnd)}\n${cue.text}`).join('\n\n') + '\n'
-    return { sha256, sizeBytes: bytes.length, vtt, timing }
+    return { sha256, sizeBytes: bytes.length, vtt, timing, words, path: target }
   } finally {
-    await rm(pending, { force: true })
+    await Promise.all([pending, ...scratch].map(path => rm(path, { force: true })))
   }
 }
 
@@ -121,6 +145,16 @@ async function queueFiles() {
   const published = await loadPublished()
   const manifestPath = join(dir, 'manifest.json')
   const targets = []
+  for (const specHash of reelHashes) {
+    const { rows: [row] } = await db.query(`SELECT v.* FROM capx_core.reel_variants v WHERE v.artifact_hash=$1 AND v.status='approved'
+      AND (SELECT r.actor_kind FROM capx_core.reel_variant_reviews r WHERE r.artifact_hash=v.artifact_hash
+        ORDER BY r.decided_at DESC, r.id DESC LIMIT 1)='human'`, [specHash])
+    if (!row || !validateLesson(row.spec).ok || contentHash(row.spec) !== specHash) throw new Error(`${specHash} has no exact human approval for narration.`)
+    const render = await reelRender(row.lesson_id, specHash, { requireQa: true })
+    if (!render) throw new Error(`${row.lesson_id} needs its matching Layer A preview report before narration.`)
+    targets.push({ id: row.lesson_id, spec: row.spec, specHash, base: render.base, baseVideo: render.video.path, entry: render.manifest,
+      kind: 'reel', cues: cuesFor(row.spec, true), duration: durationInFrames(row.spec) / FPS })
+  }
   for (const id of new Set(ids)) {
     const artifact = published?.modules.flatMap(module => module.units).flatMap(unit => unit.reviewedAi?.motion ?? [])
       .find(item => item.spec?.id === id)
@@ -158,7 +192,18 @@ try {
   const targets = await queueFiles()
   const approvedSize = targets.reduce((total, target) => total + target.cues.map(cue => cue.text).join('\n').length, 0)
   if (approvedSize > maximum) throw new Error(`The requested scripts contain ${approvedSize} characters, above the approved ${maximum}.`)
-  for (const target of targets.filter(item => item.kind !== 'library')) {
+  if (reelCheck) console.log(`${targets.length} approved scripts, ${approvedSize}/${maximum} characters. No synthesis requested.`)
+  if (!reelCheck && voiceEnvFile) {
+    voiceEnv = parseEnv(await readFile(voiceEnvFile, 'utf8'))
+    if (!voiceEnv.DATABASE_URL) throw new Error('The narration configuration must point to the reconciled budget ledger.')
+    if (voiceEnv.DATABASE_URL !== process.env.DATABASE_URL) voiceDb = openDatabase(voiceEnv.DATABASE_URL)
+  }
+  const voice = createTimedNarration({ db: voiceDb, env: voiceEnv })
+  for (const target of targets.filter(item => !reelCheck && item.kind !== 'library')) {
+    if (target.kind === 'reel' && await reelRender(target.id, target.specHash, { narrated: true })) {
+      console.log(`${target.id}: verified existing narrated release`)
+      continue
+    }
     const recording = await voice.narrate({ text: target.cues.map(cue => cue.text).join('\n'), reviewed: true })
     console.log(`${target.id}: ${recording.characters} characters, ${recording.cached ? 'cached' : 'synthesized'} (${recording.model}), ${recording.reportedCredits ?? 'unreported'} credits reported`)
     if (prepare) continue
@@ -172,8 +217,17 @@ try {
       }) }))
       await writeFile(target.sidecar, JSON.stringify({ ...target.metadata, chapters, narration: 'elevenlabs-aligned' }, null, 2))
     } else {
+      const reel = target.kind === 'reel'
       const metadata = { schema: 'capable.motion-narration/1', baseSha256: target.entry.sha256, specHash: target.specHash,
         sha256: rendered.sha256, sizeBytes: rendered.sizeBytes, captionSha256: hash(rendered.vtt), model: recording.model }
+      if (reel) {
+        const timings = rendered.words
+        metadata.schema = 'capable.reel-narration/1'
+        metadata.timingSha256 = hash(timings)
+        const timingPath = target.base + '.' + metadata.timingSha256 + '.words.json'
+        await writeFile(timingPath, timings)
+        console.log(`Layer A narration inputs — video: ${rendered.path} | timings: ${timingPath}`)
+      }
       const manifest = target.base + '.narration.json'
       const pending = manifest + '.' + randomUUID()
       await writeFile(target.base + '.' + metadata.captionSha256 + '.narrated.vtt', rendered.vtt)
@@ -212,5 +266,6 @@ try {
   }
   console.log(await voice.summary())
 } finally {
+  if (voiceDb !== db) await voiceDb.close()
   await db.close()
 }

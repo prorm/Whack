@@ -52,7 +52,7 @@ export function scoreConcept(candidate: ConceptCandidate, policy: RecommenderPol
   if (candidate.misconception) parts.push(`you missed this ${ageText(candidate.misconception.ageHours)}`)
   if (candidate.due) parts.push(candidate.retrievability === null ? 'it is due for review' : `it is due: estimated recall ${Math.round((candidate.retrievability) * 100)}%`)
   if (!candidate.due && !candidate.misconception) parts.push('extra practice you asked for')
-  if (seen >= 0.5) parts.push('you watched a reel on it recently, so it ranks lower')
+  if (seen >= 0.5) parts.push('a reel on this concept was shown recently, so it ranks lower')
   return { candidate, breakdown, reason: capitalise(parts.join('; ')) + '.' }
 }
 
@@ -112,15 +112,6 @@ export function hardFilter(variants: VariantCandidate[], prefs: LearnerMediaPref
     if (reason) filtered.push({ artifactHash: variant.artifactHash, reason })
     else eligible.push(variant)
   }
-  // When every eligible variant was shown recently, allow the least recent rather than showing nothing.
-  if (!eligible.length) {
-    const recentOnly = variants.filter((variant) => variant.approved && variant.editionCompatible && variant.toneLevel <= prefs.toneMax && variant.playable)
-    if (recentOnly.length) {
-      const order = recentHashes.slice(0, policy.stage2.recentK)
-      const oldest = [...recentOnly].sort((a, b) => order.indexOf(b.artifactHash) - order.indexOf(a.artifactHash))[0]
-      return { eligible: [oldest], filtered: filtered.filter((item) => item.artifactHash !== oldest.artifactHash) }
-    }
-  }
   return { eligible, filtered }
 }
 
@@ -169,16 +160,16 @@ export function chooseVariant(variants: VariantCandidate[], context: { shownMisc
   // The realised draw counts as one sample, so the estimate is never zero for the variant that was actually shown.
   const propensity = round((hits + 1) / (policy.propensitySamples + 1))
   const chosen = draw.scored.find((item) => item.variant.artifactHash === draw.pick.variant.artifactHash) ?? draw.pick
-  return { chosen, scored: draw.scored, filtered, arm: draw.arm, propensity, reason: variantReason(chosen, context.shownMisconception, prefs, draw.arm) }
+  return { chosen, scored: draw.scored, filtered, arm: draw.arm, propensity, reason: variantReason(chosen, context.shownMisconception, prefs, draw.arm, policy.minOutcomeN) }
 }
 
-function variantReason(choice: ScoredVariant, shown: string | null, prefs: LearnerMediaPrefs, arm: VariantChoice['arm']) {
+function variantReason(choice: ScoredVariant, shown: string | null, prefs: LearnerMediaPrefs, arm: VariantChoice['arm'], minOutcomeN: number) {
   const parts: string[] = []
   if (shown && choice.variant.misconceptionId === shown) parts.push('it targets the exact mistake you made')
   else parts.push('it revises the same concept')
   const style = { roast: 'a roast-style comedy reel', pov: 'a point-of-view story reel', clean: 'a calm, clean reel' }[choice.variant.format]
   parts.push(prefs.preferredFormat === choice.variant.format ? `${style}, the style you chose` : style)
-  if (choice.variant.trials >= 1) parts.push(`${choice.variant.successes} of ${choice.variant.trials} learners solved a fresh problem after it`)
+  if (choice.variant.trials >= minOutcomeN) parts.push(`${choice.variant.successes} of ${choice.variant.trials} fresh problems were solved after this reel`)
   if (arm === 'explore') parts.push('picked from the top reels at random to compare styles (you agreed to this)')
   return capitalise(parts.join('; ')) + '.'
 }
@@ -187,22 +178,24 @@ function variantReason(choice: ScoredVariant, shown: string | null, prefs: Learn
 export interface SessionItem { ranked: RankedConcept; extra: boolean }
 
 /**
- * Due and recently-missed concepts first, capped by the learner's remaining daily limit, interleaved so no more than
- * `maxSameModuleRun` consecutive items share a module. Non-due extras only when the learner asked for them.
+ * Due concepts first, within the learner's remaining daily limit. Defer cards when adding them would exceed the
+ * consecutive-module limit. Non-due concepts appear only when the learner asks for extra practice.
  */
 export function buildSession(candidates: ConceptCandidate[], options: { remaining: number; includeExtras: boolean }, policy: RecommenderPolicy): SessionItem[] {
   const ranked = candidates.filter((candidate) => candidate.studied).map((candidate) => scoreConcept(candidate, policy))
     .sort((a, b) => b.breakdown.priority - a.breakdown.priority || a.candidate.conceptId.localeCompare(b.candidate.conceptId))
-  const urgent = ranked.filter((item) => item.candidate.due || item.candidate.misconception)
-  const extras = options.includeExtras ? ranked.filter((item) => !item.candidate.due && !item.candidate.misconception) : []
-  const pool = [...urgent.map((ranked) => ({ ranked, extra: false })), ...extras.map((ranked) => ({ ranked, extra: true }))]
+  const due = ranked.filter((item) => item.candidate.due).map((ranked) => ({ ranked, extra: false }))
+  const extras = options.includeExtras ? ranked.filter((item) => !item.candidate.due).map((ranked) => ({ ranked, extra: true })) : []
   const session: SessionItem[] = []
   const limit = Math.max(0, options.remaining)
-  while (pool.length && session.length < limit) {
-    const run = session.slice(-policy.session.maxSameModuleRun).map((item) => item.ranked.candidate.module)
-    const blocked = run.length === policy.session.maxSameModuleRun && run.every((module) => module === run[0]) ? run[0] : null
-    const index = Math.max(0, pool.findIndex((item) => item.ranked.candidate.module !== blocked))
-    session.push(pool.splice(index, 1)[0])
+  for (const pool of [due, extras]) {
+    while (pool.length && session.length < limit) {
+      const run = session.slice(-policy.session.maxSameModuleRun).map((item) => item.ranked.candidate.module)
+      const blocked = run.length === policy.session.maxSameModuleRun && run.every((module) => module === run[0]) ? run[0] : null
+      const index = pool.findIndex((item) => item.ranked.candidate.module !== blocked)
+      if (index < 0) break
+      session.push(pool.splice(index, 1)[0])
+    }
   }
   return session
 }

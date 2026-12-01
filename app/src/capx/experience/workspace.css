@@ -251,7 +251,10 @@
 .cx-recall-card, .cx-transfer { border-top: 1px solid var(--cx-border); padding-top: .75rem; }
 .cx-recall-card h4, .cx-transfer h4 { margin: 0 0 .5rem; }
 .cx-reel-prefs summary { cursor: pointer; font-weight: 600; }
-.cx-reel-engine .cx-reel-feed { max-height: none; }
+.cx-reel-engine .cx-reel-feed { max-height: none; overflow: visible; scroll-snap-type: none; padding: 0; margin-block: .8rem; }
+.cx-reel-engine .cx-reel-item { min-width: 0; }
+.cx-reel-transcript summary { cursor: pointer; width: fit-content; padding-block: .4rem; }
+.cx-reel-transcript pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 68ch; }
 .cx-script { margin: .5rem 0 0; padding-left: 1.25rem; display: grid; gap: .5rem; }
 .cx-script ul { margin: .25rem 0; padding-left: 1rem; }
 .cx-bench .cx-panel { align-content: start; }

@@ -33,3 +33,7 @@ See the phase reports and the known limitations for scope that is partial, condi
 - Spec: [10_REEL_ENGINE.md](10_REEL_ENGINE.md). Report: `reports/astra-v2/REEL_ENGINE_REPORT.md`.
 - M0 baseline done (read-only, no paid calls). H0 decided by owner: 2 writers ≤ $4.50, Node narration, gates prepared and left pending.
 - M1 contracts committed (registry, fact packs, transfer, variants, tone lint, recommender, migration 011, feed API, misconception consumer).
+- M2 and M3–M4 committed. The local owner review shows three authored refund previews and the completed `live-bench-1` shortlist. The benchmark has 18 scripts across two writers, with 16 passing deterministic checks.
+- M5 and M6 wired into Revise. The desktop and mobile rehearsals use the actual workplace mistake producer, the recommended reel, the server-selected counterfactual, one explicit FSRS rating, and a fresh transfer problem. The rehearsal catalogue is isolated from the owner’s review database.
+- Migration 013 adds prediction and recall misconceptions to the recommender without creating additional scheduler events. Next-day practice waits 24 hours after the immediate transfer answer.
+- Owner actions are pending at [Reel review](http://127.0.0.1:4193/#/reel-review). Review the authored previews under **H1 / H3 · Reel variants**, then choose three from **H2 · Blinded scripts**. H3 opens for each selected candidate after its matching preview passes Layer A. Human approval is required before aligned narration.
