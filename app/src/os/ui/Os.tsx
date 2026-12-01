@@ -11,7 +11,7 @@ import { routeParam } from '../../router'
 import { blueprint, compileRequirement, diffBlueprint, fullText, simulationMatch, type Requirement } from '../compiler'
 import { evidenceFrom, stateOf, type EvidenceMap } from '../evidence'
 import { awardsFor } from '../awards'
-import { CHANGE_PRESET, CLUSTERS, COMMITMENT, GOAL_CLUSTER, GOAL_OPPORTUNITY, addedByChange, coverage, opportunitiesFrom, type CoverState, type Opportunity } from '../market'
+import { CHANGE_PRESET, CLUSTERS, SEED_REQUIREMENTS, COMMITMENT, GOAL_CLUSTER, GOAL_OPPORTUNITY, addedByChange, coverage, opportunitiesFrom, type CoverState, type Opportunity } from '../market'
 import { INTENTS, planPath, stallRadar, unlocks, type Intent, type StepState } from '../path'
 import { CAP, DOMAIN_LABEL, LABS, closure } from '../taxonomy'
 import { useEvidence, useOs, useReceipts } from '../store'
@@ -258,12 +258,22 @@ export function Demand() {
     os.publish({ id, orgId: existing?.orgId ?? id, org: `${label} (DEMO)`, role: roleName, text, cluster, at: Date.now() })
   }
   const detMatched = new Set(compiled.matched.map((m) => m.id))
+  // #/demand?req=paylane opens the Work Compiler on Paylane's own words (the demo role), with Paylane as the organization.
+  const paylane = routeParam('req') === 'paylane'
+  useEffect(() => {
+    const r = paylane ? SEED_REQUIREMENTS.find((x) => x.id === 'r-paylane') : undefined
+    if (!r) return
+    setOrg(r.org.replace(' (DEMO)', '')); setRole(r.role); setCluster(r.cluster)
+    draftVersion.current++
+    setText(r.text); setBaseline(r.text); setAi(null); setAiNote('')
+  }, [paylane]) // eslint-disable-line react-hooks/exhaustive-deps -- run once per arrival; setters are stable for this view
 
   return <div className="os">
     <header className="os-intro"><div>
       <h1>{demo ? 'Maya’s hiring console' : 'Describe the work. CAPABLE builds the pathway.'}</h1>
       <p>Paste a job description, an SOP or a problem your new hires must solve. The Work Compiler maps it to a shared capability graph, finds the prerequisites nobody wrote down, and shows which simulations can test it. Everything here runs on this device and is labelled DEMO.</p>
     </div></header>
+    {paylane && <p className="os-delta-banner" role="note"><b>Paylane · {SEED_REQUIREMENTS.find((x) => x.id === 'r-paylane')?.role}.</b> Compiled from the employer’s own words. <a href="#/paylane?s=G1">Next: the employer confirms the requirements (G1) →</a></p>}
     {demo && <nav className="os-chips" aria-label="Demo views">
       <a className="c2-secondary" href="#/ailab?demo=pitch">Aarav’s incident workspace</a>
       <button className="c2-secondary" onClick={() => document.getElementById('maya-proof')?.scrollIntoView()}>Jump to proof matrix</button>

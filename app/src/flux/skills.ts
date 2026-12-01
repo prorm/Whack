@@ -112,9 +112,9 @@ export const SEED_JOBS: Job[] = [
   { id: 'job-ev-helper', title: 'EV charger installation helper', employer: 'ChargeGrid Services (DEMO)', employerId: 'emp-chargegrid', city: 'Mysuru',
     pay: '₹15,000–19,000 / month (illustrative)', requires: ['ev.load', 'site.safety'],
     supervised: true, summary: 'Survey flats for home chargers and set safe charger currents with a licensed electrician.', demo: true, createdBy: 'seed' },
-  { id: 'job-payments-support', title: 'Junior payments support engineer', employer: 'Paylane Fintech (DEMO)', employerId: 'emp-paylane', city: 'Bengaluru',
-    pay: '₹28,000–35,000 / month (illustrative)', requires: ['pay.idempotency', 'pay.backoff'],
-    supervised: false, summary: 'Investigate double charges and retry storms, and patch webhook consumers.', demo: true, createdBy: 'seed' },
+  { id: 'job-payments-support', title: 'Junior Backend Engineer', employer: 'Paylane Fintech (DEMO)', employerId: 'emp-paylane', city: 'Bengaluru',
+    pay: '₹6–8 LPA (illustrative)', requires: ['pay.idempotency', 'pay.backoff'],
+    supervised: false, summary: 'Investigate failed payments and double charges, fix bugs without regressions and write the incident report.', demo: true, createdBy: 'seed' },
 ]
 
 /** Anything hazardous in the requirement list forces a supervised outcome, whatever the employer ticked. */

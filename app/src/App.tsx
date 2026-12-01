@@ -6,6 +6,14 @@ import { workspaceRoute } from './capx/platform/routes'
 const Flux = lazy(() => import('./flux/Flux').then((m) => ({ default: m.Flux })))
 const Capable = lazy(() => import('./capable/Capable'))
 const OsPage = lazy(() => import('./os/ui/Pages'))
+const Paylane = {
+  run: lazy(() => import('./paylane/Paylane').then((m) => ({ default: m.PaylaneRun }))),
+  course: lazy(() => import('./paylane/Paylane').then((m) => ({ default: m.PaylaneCourse }))),
+  module: lazy(() => import('./paylane/Paylane').then((m) => ({ default: m.PaylaneModule }))),
+  exam: lazy(() => import('./paylane/Paylane').then((m) => ({ default: m.PaylaneExam }))),
+  certificate: lazy(() => import('./paylane/Paylane').then((m) => ({ default: m.PaylaneCertificate }))),
+}
+const P = ({ v }: { v: keyof typeof Paylane }) => { const C = Paylane[v]; return <C /> }
 const Workspace = lazy(() => import('./capx/experience/Workspace'))
 const Sp = {
   home: lazy(() => import('./sp/Sp').then((m) => ({ default: m.SpHome }))),
@@ -24,6 +32,7 @@ const Sp = {
 const S = ({ v }: { v: keyof typeof Sp }) => { const C = Sp[v]; return <C /> }
 const F = ({ v }: { v: 'solar' | 'pay' | 'reels' | 'ev' | 'studio' | 'queue' }) => <Flux view={v} />
 const PITCH_SHORTCUTS: Record<string, string> = {
+  Digit0: '#/paylane?demo=pitch',
   Digit1: '#/demand?demo=pitch', Digit2: '#/ailab?demo=pitch',
   Digit3: '#/incident-reel?v=refund&demo=pitch', Digit4: '#/capable-proof?demo=pitch',
 }
@@ -38,6 +47,7 @@ const TITLES: Partial<Record<Route, string>> = {
   'infralab': 'InfraLab', 'capable': 'Practical Arena', 'capable-forge': 'Solar Forge',
   'flux-solar': 'The Cold Morning Killer', 'flux-pay': 'Charged Twice', 'flux-ev': 'The 9 PM Blackout',
   'flux-studio': 'Capture studio', 'flux-queue': 'Master review queue',
+  paylane: 'Paylane · the whole run', 'paylane-course': 'Backend & Payments course', 'paylane-module': 'Module', 'paylane-exam': 'Proctored unseen test', 'paylane-certificate': 'Certificate',
 }
 
 class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -97,6 +107,11 @@ function Routes({ route }: { route: Route }) {
     case 'flux-ev': return <F v="ev" />
     case 'flux-studio': return <F v="studio" />
     case 'flux-queue': return <F v="queue" />
+    case 'paylane': return <P v="run" />
+    case 'paylane-course': return <P v="course" />
+    case 'paylane-module': return <P v="module" />
+    case 'paylane-exam': return <P v="exam" />
+    case 'paylane-certificate': return <P v="certificate" />
     case 'not-found': return <main className="route-state"><h1>Page not found</h1><a href="#/home">Back to Learn</a></main>
     default: return <S v="home" />
   }

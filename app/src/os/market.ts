@@ -9,9 +9,9 @@ import { CAP, closure } from './taxonomy.ts'
 export const GOAL_CLUSTER: Record<string, string> = { 'job-solar-apprentice': 'energy', 'job-ev-helper': 'energy', 'job-payments-support': 'backend' }
 /**
  * The Exchange listing that is the SAME role at the SAME employer as a FLUX goal. Only genuine equivalences are
- * listed (Suryodaya's solar apprentice); other goals have no Exchange twin and are never mapped by guesswork.
+ * listed (Suryodaya's solar apprentice; Paylane's Junior Backend Engineer); others are never mapped by guesswork.
  */
-export const GOAL_OPPORTUNITY: Record<string, string> = { 'job-solar-apprentice': 'o-suryodaya' }
+export const GOAL_OPPORTUNITY: Record<string, string> = { 'job-solar-apprentice': 'o-suryodaya', 'job-payments-support': 'o-paylane' }
 
 /** Capabilities an organization's latest change ADDED to its requirement (prerequisites included); [] if unchanged. */
 export function addedByChange(r: Requirement): string[] {

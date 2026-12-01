@@ -182,7 +182,7 @@ function JobCard({ job, m, onAim }: { job: Job; m: Match; onAim?: () => void }) 
 /** Where each career goal's learning starts: the course or story that teaches its skills. */
 const GOAL_LEARN: Record<string, { href: string; label: string }> = {
   'job-solar-apprentice': { href: '#/fl-course?course=solar-101', label: 'Continue the Solar course' },
-  'job-payments-support': { href: '#/fl-course?course=pay-101', label: 'Continue the Payments course' },
+  'job-payments-support': { href: '#/paylane-course', label: 'Continue Backend & Payments Engineering' },
   'job-ev-helper': { href: '#/flux-ev', label: 'Play the EV story' },
 }
 

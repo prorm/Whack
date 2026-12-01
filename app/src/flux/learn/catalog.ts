@@ -25,9 +25,9 @@ export interface Track {
 // Software leads the Learn home; the same learning engine then works in the trades (solar, EV).
 export const TRACKS: Track[] = [
   { id: 'pay', title: 'Backend & Payments Engineer', field: 'Tech', from: 'For freshers and self-taught developers', mood: '#5ce1ff', img: '/media/flux/pay.webp',
-    depth: 'Full course · 3 lessons + unseen proof', level: 'course', minutes: 17, start: '#/fl-course?course=pay-101',
+    depth: 'Full course · 12 modules + 3 motion lessons + unseen proof', level: 'course', minutes: 600, start: '#/paylane-course',
     learn: ['Why a customer got charged twice', 'Idempotency keys, retries and backoff', 'Webhooks lie about event types', 'Whole-paise money and refund balances'],
-    proofs: ['pay.idempotency', 'pay.backoff'], job: 'job-payments-support', pay: '₹28–35k/month (illustrative)' },
+    proofs: ['pay.idempotency', 'pay.backoff'], job: 'job-payments-support', pay: '₹6–8 LPA · Paylane (illustrative)' },
   { id: 'solar', title: 'Rooftop Solar Technician', field: 'Trades', from: 'The same engine, now in the trades — electricians, ITI students', mood: '#FFD43B', img: '/media/flux/dawn.webp',
     depth: 'Full course · 5 lessons + project', level: 'course', minutes: 35, start: '#/fl-course?course=solar-101',
     learn: ['Volts, amps and watts from zero', 'Series and parallel strings', 'Why cold mornings kill inverters', 'Sizing a real string, round down / round up', 'Designing a customer’s roof'],
