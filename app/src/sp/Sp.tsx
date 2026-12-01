@@ -17,7 +17,9 @@ import { resetCourse } from '../flux/learn/courseStore'
 import { DEMO_CANDIDATES } from './demoCandidates'
 import { Passport2 } from '../capable/Passport'
 import type { Receipt } from '../capable/proof'
-import { evidenceFrom } from '../os/evidence'
+import { evidenceFrom, stateOf } from '../os/evidence'
+import { CLUSTERS, GOAL_CLUSTER, addedByChange } from '../os/market'
+import { useEvidence, useOs } from '../os/store'
 import { CAPABILITIES, DOMAIN_LABEL } from '../os/taxonomy'
 import { confirmRevoke, confirmShare, demoTrainerReviewLabel, PASSPORT_IDENTITY, passportAttemptDetails, passportEvidence, passportFluxStatus } from './passportPresentation'
 import '../os/ui/os.css'
@@ -109,8 +111,15 @@ export function SpHome() {
 /** Returning-user "where you stand": goal readiness + the single next action, from real learner state. */
 function GoalStrip() {
   const pp = usePassport()
+  const os = useOs()
+  const ev = useEvidence()
   const goal = allJobs(pp.s).find((j) => j.id === pp.s.goal)
   if (!goal) return null
+  // Requirement changes on the goal's pathway that the learner has not yet proven: the "relearn only the delta".
+  const cluster = GOAL_CLUSTER[goal.id]
+  const changed = os.reqs.filter((r) => r.cluster === cluster && r.change)
+  const fresh = [...new Set(changed.flatMap((r) => addedByChange(r)))].filter((id) => stateOf(ev, id) !== 'evidenced')
+  const capTitle = (id: string) => CAPABILITIES.find((c) => c.id === id)?.title ?? id
   const st = (c: CompetencyId) => statusOf(pp.s.records, c)
   const m = matchJob(goal, st)
   const nextC = m.next ? byId(m.next) : null
@@ -118,10 +127,11 @@ function GoalStrip() {
   return <section className="sp-goalstrip sp-panel" aria-label="Your goal and next step">
     <div className="sp-goalstrip-head">
       <div><p className="fx-kicker">Your goal</p><h2 className="sp-h2">{goal.title}</h2><p className="fx-fine">{goal.employer} · {goal.city}</p></div>
-      <a className="sp-link" href={href('sp-job', { id: goal.id })}>See full match / change →</a>
+      <a className="sp-link" href={href('exchange')}>Jobs: match &amp; change goal →</a>
     </div>
     <Meter m={m} />
     <p className="fx-fine sp-goalstrip-status">{m.have} of {m.need} skills proven · {m.outcome}</p>
+    {fresh.length > 0 && <p className="sp-goalstrip-delta" role="status"><b>Requirements changed.</b> {changed.map((r) => r.org.replace(' (DEMO)', '')).join(', ')} on your {CLUSTERS.find((c) => c.id === cluster)?.title} pathway now also {fresh.length === 1 ? 'needs' : 'need'} {fresh.map(capTitle).join(', ')}. Your proven skills still count. <a href={`#/gps?intent=role&target=${cluster}`}>See only what’s new →</a></p>}
     <div className="fx-row">
       {nextC ? <a className="fx-cta in" href={proveHref}>{nextC.assessment ? `Prove next: ${nextC.title} →` : `Learn next: ${nextC.title} →`}</a>
         : <a className="fx-cta in" href={href('sp-job', { id: goal.id })}>See my match →</a>}
@@ -169,26 +179,45 @@ function JobCard({ job, m, onAim }: { job: Job; m: Match; onAim?: () => void }) 
 }
 
 // ---------------------------------------------------------------- Jobs
-export function SpJobs() {
+/** Where each career goal's learning starts: the course or story that teaches its skills. */
+const GOAL_LEARN: Record<string, { href: string; label: string }> = {
+  'job-solar-apprentice': { href: '#/fl-course?course=solar-101', label: 'Continue the Solar course' },
+  'job-payments-support': { href: '#/fl-course?course=pay-101', label: 'Continue the Payments course' },
+  'job-ev-helper': { href: '#/flux-ev', label: 'Play the EV story' },
+}
+
+/**
+ * The learner's career goal inside the canonical Jobs surface (#/exchange). The goal is FLUX's job model
+ * (skills.ts + passportStore) and its match is matchJob — the single source of truth for goal readiness.
+ */
+export function GoalPanel() {
   const pp = usePassport()
   const st = (c: CompetencyId) => statusOf(pp.s.records, c)
   const jobs = allJobs(pp.s)
   const goal = jobs.find((j) => j.id === pp.s.goal)
-  const m = goal ? matchJob(goal, st) : null
-  return <Shell tab="jobs">
-    <h1 className="sp-h1">Opportunities that match what you can prove</h1>
-    <p className="fx-sub">No hidden score. Each role lists the exact skills it needs and which ones your evidence covers. All listings are DEMO.</p>
-    {goal && m && <section className="sp-goal" aria-labelledby="goal-h">
-      <div className="sp-goal-head"><p className="fx-kicker">Your goal</p><button className="sp-link" onClick={() => pp.setGoal(undefined)}>change</button></div>
-      <h2 id="goal-h">{goal.title}</h2>
-      <p className="sp-muted">{goal.employer} · {goal.city} · {goal.pay}</p>
-      <Meter m={m} />
-      <p className={`sp-outcome ${m.eligible ? 'ok' : ''}`}>{m.outcome}</p>
-      <MatchRows job={goal} m={m} />
-    </section>}
-    <ul className="sp-jobs">{jobs.filter((j) => j.id !== goal?.id).map((j) => <li key={j.id}><JobCard job={j} m={matchJob(j, st)} onAim={() => pp.setGoal(j.id)} /></li>)}</ul>
-    <a className="sp-employer-link" href={href('sp-employer')}><b>Hiring? Open the employer seat (DEMO)</b><span>Post a skill mission, see consenting candidates, inspect their evidence, invite.</span></a>
-  </Shell>
+  if (!goal) return <section className="sp-goal sp-goal-pick" aria-labelledby="goal-pick-h">
+    <p className="fx-kicker">Start here</p>
+    <h2 id="goal-pick-h">Pick a career goal</h2>
+    <p className="sp-muted">Your goal decides what Plan, Learn, Revise and Proof put first. Change it any time.</p>
+    <ul className="sp-jobs">{jobs.map((j) => <li key={j.id}><JobCard job={j} m={matchJob(j, st)} onAim={() => pp.setGoal(j.id)} /></li>)}</ul>
+  </section>
+  const m = matchJob(goal, st)
+  const learn = GOAL_LEARN[goal.id]
+  return <section className="sp-goal" aria-labelledby="goal-h">
+    <div className="sp-goal-head"><p className="fx-kicker">Your goal</p><button className="sp-link" onClick={() => pp.setGoal(undefined)}>Change goal</button></div>
+    <h2 id="goal-h"><a href={href('sp-job', { id: goal.id })}>{goal.title}</a></h2>
+    <p className="sp-muted">{goal.employer} · {goal.city} · {goal.pay}</p>
+    <Meter m={m} />
+    <p className={`sp-outcome ${m.eligible ? 'ok' : ''}`}>{m.outcome}</p>
+    <MatchRows job={goal} m={m} />
+    <div className="fx-row">{learn && <a className="fx-cta in" href={learn.href}>{learn.label} →</a>}<a className="fx-btn ghost" href={href('flux-reels', { goal: goal.id })}>Revise for this job</a></div>
+  </section>
+}
+
+/** The former FLUX job board now lives inside the canonical Jobs surface; keep the old route working. */
+export function SpJobs() {
+  useEffect(() => { location.replace('#/exchange') }, [])
+  return null
 }
 
 export function SpJob() {
@@ -204,7 +233,7 @@ export function SpJob() {
   const [agree, setAgree] = useState(false)
   const invite = pp.s.invites.find((i) => i.jobId === job.id && i.candidateId === 'me')
   return <Shell tab="jobs">
-    <a className="sp-back" href={href('sp-jobs')}>← Back to jobs</a>
+    <a className="sp-back" href={href('exchange')}>← Back to Jobs</a>
     <p className="fx-kicker">{job.employer} · {job.city} <DemoTag /></p>
     <h1 className="sp-h1">{job.title}</h1>
     <p className="fx-sub">{job.summary}</p>
@@ -336,6 +365,7 @@ export function SpPassport() {
       <p><strong>{PASSPORT_IDENTITY}.</strong> Grades, signatures and trainer reviews describe the work. They do not establish who performed it.</p>
     </header>
     {open ? <RecordView r={open} job={job} /> : <>
+      <GoalStrip />
       {sel && <p className="cap-state">This attempt is unavailable on this device.</p>}
       <Passport2 evidence={(receipts) => <PassportMap records={recs} receipts={receipts} />} />
       <section className="sp-panel" aria-labelledby="passport-attempts"><h2 id="passport-attempts">FLUX attempts</h2>

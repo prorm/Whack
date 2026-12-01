@@ -3,7 +3,22 @@
 // organization changes what it needs, every opportunity and every learner path changes with it.
 import { compileRequirement, fullText, type Requirement } from './compiler.ts'
 import { stateOf, type EvidenceMap } from './evidence.ts'
-import { CAP } from './taxonomy.ts'
+import { CAP, closure } from './taxonomy.ts'
+
+/** The pathway each FLUX career goal (flux/skills.ts SEED_JOBS) belongs to — used to orient GPS and deltas. */
+export const GOAL_CLUSTER: Record<string, string> = { 'job-solar-apprentice': 'energy', 'job-ev-helper': 'energy', 'job-payments-support': 'backend' }
+/**
+ * The Exchange listing that is the SAME role at the SAME employer as a FLUX goal. Only genuine equivalences are
+ * listed (Suryodaya's solar apprentice); other goals have no Exchange twin and are never mapped by guesswork.
+ */
+export const GOAL_OPPORTUNITY: Record<string, string> = { 'job-solar-apprentice': 'o-suryodaya' }
+
+/** Capabilities an organization's latest change ADDED to its requirement (prerequisites included); [] if unchanged. */
+export function addedByChange(r: Requirement): string[] {
+  if (!r.change) return []
+  const before = new Set(closure(compileRequirement(r.text).matched.map((m) => m.id)))
+  return closure(compileRequirement(fullText(r)).matched.map((m) => m.id)).filter((id) => !before.has(id))
+}
 
 export const CLUSTERS: { id: string; title: string; detail: string }[] = [
   { id: 'backend', title: 'Backend & payments engineering', detail: 'Three employers, one shared foundation, live in CodeLab' },

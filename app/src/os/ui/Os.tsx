@@ -11,17 +11,15 @@ import { routeParam } from '../../router'
 import { blueprint, compileRequirement, diffBlueprint, fullText, simulationMatch, type Requirement } from '../compiler'
 import { evidenceFrom, stateOf, type EvidenceMap } from '../evidence'
 import { awardsFor } from '../awards'
-import { CHANGE_PRESET, CLUSTERS, COMMITMENT, coverage, opportunitiesFrom, type CoverState, type Opportunity } from '../market'
+import { CHANGE_PRESET, CLUSTERS, COMMITMENT, GOAL_CLUSTER, GOAL_OPPORTUNITY, addedByChange, coverage, opportunitiesFrom, type CoverState, type Opportunity } from '../market'
 import { INTENTS, planPath, stallRadar, unlocks, type Intent, type StepState } from '../path'
 import { CAP, DOMAIN_LABEL, LABS, closure } from '../taxonomy'
 import { useEvidence, useOs, useReceipts } from '../store'
 import { usePassport } from '../../flux/passportStore'
 import { CapabilityGraph } from './CapabilityGraph'
+import { GoalPanel } from '../../sp/Sp'
 
 const DOMAIN_CLUSTER: Record<string, string> = { software: 'backend', cloud: 'cloud', data: 'ops', energy: 'energy', electrical: 'energy', operations: 'ops' }
-const GOAL_CLUSTER: Record<string, string> = { 'job-solar-apprentice': 'energy', 'job-ev-helper': 'energy', 'job-payments-support': 'backend' }
-/** The Exchange opportunity that corresponds to a FLUX career goal, so the goal pins its listing to the top. */
-const GOAL_OPP: Record<string, string> = { 'job-solar-apprentice': 'o-suryodaya', 'job-ev-helper': 'o-voltfix', 'job-payments-support': 'o-metro' }
 /** Inferred default pathway from the learner's goal, then their evidenced domain; falls back to backend (the lead track). */
 function defaultCluster(goal: string | undefined, ev: EvidenceMap): string | undefined {
   if (goal && GOAL_CLUSTER[goal]) return GOAL_CLUSTER[goal]
@@ -90,10 +88,20 @@ export function Gps() {
     {(intent === 'role' || intent === 'switch') && <section className="os-panel">
       <h2>{intent === 'role' ? 'Choose the role' : 'Choose where you are heading'}</h2>
       {intent === 'switch' && <p className="os-muted">You already have evidence for {mine.length} capabilit{mine.length === 1 ? 'y' : 'ies'}{mine.length ? `: ${mine.map(name).join(', ')}` : ''}. It carries into any path that needs it.</p>}
+      <h3 className="os-group">Pathways <small>shared foundation across employers</small></h3>
       <div className="os-chips">
-        {CLUSTERS.map((c) => <button key={c.id} className="os-pick" aria-pressed={target === c.id} onClick={() => setTarget(c.id)}>{c.title} · pathway</button>)}
-        {opps.map((o) => <button key={o.id} className="os-pick" aria-pressed={target === o.id} onClick={() => setTarget(o.id)}>{o.title} · {o.org.replace(' (DEMO)', '')}</button>)}
+        {CLUSTERS.map((c) => <button key={c.id} className="os-pick" aria-pressed={target === c.id} onClick={() => setTarget(c.id)}>{c.title}</button>)}
       </div>
+      <h3 className="os-group">Specific roles</h3>
+      <div className="os-chips">
+        {opps.filter((o) => ['Job', 'Internship', 'Apprenticeship'].includes(o.kind)).map((o) => <button key={o.id} className="os-pick" aria-pressed={target === o.id} onClick={() => setTarget(o.id)}>{o.title} · {o.org.replace(' (DEMO)', '')}</button>)}
+      </div>
+      <details className="os-more" open={opps.some((o) => target === o.id && !['Job', 'Internship', 'Apprenticeship'].includes(o.kind))}>
+        <summary>Cohorts, paid projects and challenges</summary>
+        <div className="os-chips">
+          {opps.filter((o) => !['Job', 'Internship', 'Apprenticeship'].includes(o.kind)).map((o) => <button key={o.id} className="os-pick" aria-pressed={target === o.id} onClick={() => setTarget(o.id)}>{o.title} · {o.kind}</button>)}
+        </div>
+      </details>
     </section>}
 
     {intent === 'skills' && <section className="os-panel">
@@ -423,30 +431,32 @@ export function Exchange() {
   const goal = usePassport().s.goal
   const opps = opportunitiesFrom(os.reqs).filter((o) => kind === 'All' || o.kind === kind)
   const focused = routeParam('target')
-  const pinned = focused ?? GOAL_OPP[goal ?? '']
+  const pinned = focused ?? GOAL_OPPORTUNITY[goal ?? '']
   const ratio = (o: Opportunity) => { const c = coverage(o, ev); return c.total ? c.covered / c.total : 0 }
   // Pin the focused/goal opportunity, then order by how close the learner is to meeting it — not an arbitrary order.
   const listings = [...opps].sort((a, b) => Number(b.id === pinned) - Number(a.id === pinned) || ratio(b) - ratio(a))
-  const hasEvidence = Object.values(ev).some((e) => e.state === 'evidenced')
   return <div className="os">
     <header className="os-intro"><div>
       <h1>Opportunities, matched on what you have shown.</h1>
       <p>Each listing comes from the organization’s own description of the work. You see exactly which requirements your evidence covers and what is missing. There is no hidden score.</p>
     </div></header>
-    {goal && pinned && <p className="os-lead" role="status">🎯 Your goal is pinned first below. <a href={`#/sp-job?id=${goal}`}>See the full skill match →</a></p>}
-    {!hasEvidence && !goal && <p className="os-lead" role="status">New here? <a href="#/gps">Plan a path</a> to see the role you're closest to — or browse the listings below and prove the first skill.</p>}
+    <GoalPanel />
+    <h2 className="os-listings-h">All opportunities{pinned && GOAL_OPPORTUNITY[goal ?? ''] === pinned ? ' · your goal’s listing first' : ' · closest to ready first'}</h2>
     <div className="os-chips os-filter">{KINDS.map((k) => <button key={k} className="os-pick" aria-pressed={kind === k} onClick={() => setKind(k)}>{k}</button>)}</div>
     <div className="os-opps">{listings.map((o) => {
       const c = coverage(o, ev)
       const next = closure(o.requires).find((id) => stateOf(ev, id) !== 'evidenced' && CAP[id].proof.kind !== 'pending' && CAP[id].proof.kind !== 'in_person')
       const shared = Boolean(os.s.shared[o.id])
+      const req = os.reqs.find((x) => x.id === o.reqId)
+      const added = new Set(req ? addedByChange(req) : [])
       return <article key={o.id} className="os-opp">
         <header><span className="os-muted">{o.org} · {o.place}</span><span className={`os-commit c-${o.commitment}`} title={COMMITMENT[o.commitment].detail}>{COMMITMENT[o.commitment].label}</span></header>
         <h2>{o.title}</h2>
         <p className="os-muted">{o.kind} · {o.pay}{o.supervised ? ' · supervised practical required' : ''}</p>
         <div className="os-meter" role="img" aria-label={`${c.covered} of ${c.total} requirements covered by evidence`}>
           {c.rows.filter((r) => r.state !== 'in_person').map((r) => <i key={r.id} className={r.state} />)}<span>{c.covered} of {c.total}</span></div>
-        <ul className="os-rows">{c.rows.map((r) => <li key={r.id}><span>{name(r.id)}</span><span className={`os-state ${COVER[r.state].cls}`}>{COVER[r.state].label}</span><progress max={1} value={Number(r.state === 'evidenced')} aria-label={name(r.id) + ' evidence coverage'} /></li>)}</ul>
+        {added.size > 0 && <p className="os-delta-banner">{o.org.replace(' (DEMO)', '')} recently changed this role. New: {[...added].map(name).join(', ')}.</p>}
+        <ul className="os-rows">{c.rows.map((r) => <li key={r.id}><span>{name(r.id)}{added.has(r.id) && <span className="os-newtag">NEW</span>}</span><span className={`os-state ${COVER[r.state].cls}`}>{COVER[r.state].label}</span><progress max={1} value={Number(r.state === 'evidenced')} aria-label={name(r.id) + ' evidence coverage'} /></li>)}</ul>
         <p className="os-fine">{COMMITMENT[o.commitment].detail}</p>
         <div className="c2-actions">
           {next && <a className="c2-primary" href={`#/gps?intent=role&target=${o.id}`}>Plan the gap · next: {name(next)}</a>}

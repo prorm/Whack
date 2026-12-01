@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { statusOf } from '../passport'
 import { usePassport } from '../passportStore'
 import { vocAt } from '../physics'
+import { process as payProcess, rupees, toPaise, type Event as PayEvent } from '../payments'
 import { useFlux } from '../store'
-import { INVERTER, LESSONS, PANEL } from './course'
+import { INVERTER, PANEL } from './course'
 import { useCourse } from './courseStore'
 import { fluxAliases } from '../../capx/platform/capabilityAliases'
 import { useCanonicalEvidence } from '../../capx/platform/useCanonicalEvidence'
@@ -58,13 +59,49 @@ function SolarLab() {
   </section>
 }
 
-const journey = [
-  { title: 'Discover', detail: 'See what employers actually ask for.', href: '#/gps?intent=start' },
-  { title: 'Learn', detail: 'Only the gap between you and the role.', href: '#/gps?intent=role' },
-  { title: 'Practice', detail: 'Real work in CodeLab, DataLab and TradeLab.', href: '#/codelab' },
-  { title: 'Prove', detail: 'Unseen tasks, graded by code, signed.', href: '#/sp-passport' },
-  { title: 'Earn', detail: 'Jobs, internships and paid projects.', href: '#/exchange' },
-]
+/**
+ * The lead-track hero: the real payments engine behind the Backend & Payments course. One tap, a lost reply,
+ * retries — predict the charge, then add an idempotency key and watch it collapse to one.
+ */
+function PaymentsLab() {
+  const [retries, setRetries] = useState(0)
+  const [keyed, setKeyed] = useState(false)
+  const once = toPaise('499.00')
+  const deliveries: PayEvent[] = Array.from({ length: retries + 1 }, () => ({ id: 'evt_7788', type: 'payment.captured', orderId: 'ORD-7788', amount: '499.00' }))
+  const charged = payProcess(deliveries, { idempotent: keyed }).creditedPaise
+  const times = Math.round(charged / once)
+  return <section className={`hm-lab${times > 1 ? ' is-tripped' : ''}`} aria-labelledby="hm-lab-title">
+    <div className="hm-lab-scene">
+      <img className="hm-lab-image" src="/media/flux/pay.webp" alt="" fetchPriority="high" />
+      <h2 id="hm-lab-title">The double charge</h2>
+      <div className="hm-lab-reading">
+        <div className="hm-lab-metrics">
+          <p><span>Customer charged</span><strong>{rupees(charged)}</strong></p>
+          <span className="hm-lab-status" role="status">{times > 1 ? `Charged ${times}× for one tap` : 'Charged once'}</span>
+        </div>
+        <div className="hm-lab-meter" aria-hidden="true"><span className="hm-lab-fill" style={{ width: `${Math.min(100, (times / 6) * 100)}%` }} /></div>
+        <p className="hm-lab-spec"><span>One tap · reply lost · {retries} {retries === 1 ? 'retry' : 'retries'}</span><span>{keyed ? 'Idempotency key on' : 'No idempotency key'}</span></p>
+      </div>
+    </div>
+    <div className="hm-lab-controls">
+      <label className="hm-lab-slider">
+        <span>Retries after a lost reply</span>
+        <span className="hm-lab-temperature" aria-hidden="true">{retries}</span>
+        <input type="range" min={0} max={5} value={retries} aria-describedby="hm-lab-hint"
+          aria-valuetext={`${retries} retries, customer charged ${rupees(charged)}`} onChange={(e) => setRetries(e.target.valueAsNumber)} />
+      </label>
+      <label className="hm-lab-toggle"><input type="checkbox" checked={keyed} onChange={(e) => setKeyed(e.target.checked)} /> Send an idempotency key</label>
+      <div className="hm-lab-footer">
+        <p id="hm-lab-hint">Predict first: how many times is the customer charged? Then fix it.</p>
+        <a href="#/fl-lesson?id=p1">Open the lesson <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </section>
+}
+
+/** Which course a career goal is learned through (FLUX goals; EV is taught by its story, not a course). */
+const GOAL_COURSE: Record<string, string> = { 'job-solar-apprentice': 'solar-101', 'job-payments-support': 'pay-101' }
+const ENERGY_GOALS = new Set(['job-solar-apprentice', 'job-ev-helper'])
 
 const INTENTS = [
   { title: 'I don’t know where to start', href: '#/gps?intent=start' },
@@ -79,8 +116,13 @@ export function Home() {
   const pp = usePassport()
   const { s: fx, now } = useFlux()
   const [field, setField] = useState<Field | 'All'>('All')
-  const done = LESSONS.filter((l) => course.s.done[l.id]).length
-  const nextL = LESSONS.find((l) => !course.s.done[l.id])
+  const goal = pp.s.goal
+  // Resume the goal's course first, then any course already started — never assume the solar course.
+  const unfinished = (c: (typeof COURSES)[number]) => c.lessons.some((l) => !course.s.done[l.id])
+  const started = (c: (typeof COURSES)[number]) => c.lessons.some((l) => course.s.done[l.id] || (course.s.at[l.id] ?? 0) > 0)
+  const active = COURSES.find((c) => c.id === GOAL_COURSE[goal ?? ''] && unfinished(c)) ?? COURSES.find((c) => started(c) && unfinished(c))
+  const nextL = active?.lessons.find((l) => !course.s.done[l.id])
+  const returning = Boolean(active && started(active)) || Boolean(goal)
   const due = Object.values(fx.memory.cards).filter((c) => now() >= c.dueAt).length
   const canonical = useCanonicalEvidence()
   const proven = (ids: Parameters<typeof statusOf>[1][]) => ids.filter((c) => canonical.mode === 'legacy'
@@ -93,25 +135,18 @@ export function Home() {
         <h1>Learn the work.<br /><em>Prove the work.</em><br />Find opportunity.</h1>
         <p className="ln-lead">CAPABLE turns what employers actually need into a learning path, a workplace simulation and evidence you control, across software, data, energy and the trades.</p>
         <div className="ln-row">
-          {done > 0 && nextL ? <a className="ln-btn primary big" href={`#/fl-lesson?id=${nextL.id}`}>Continue · Lesson {nextL.n}: {nextL.title} →</a>
+          {active && started(active) && nextL ? <a className="ln-btn primary big" href={`#/fl-lesson?id=${nextL.id}`}>Continue · {active.course.title} · Lesson {nextL.n}: {nextL.title} →</a>
             : <a className="ln-btn primary big" href="#/gps">Plan my path →</a>}
-          {done > 0 && due > 0 ? <a className="hm-text-link" href="#/flux-reels">Revise · {due} due</a>
-            : <a className="hm-text-link" href="#/demand">For organizations: describe the work</a>}
+          {returning && due > 0 && <a className="hm-text-link" href="#/flux-reels">Revise · {due} due</a>}
         </div>
       </div>
-      <SolarLab />
+      {ENERGY_GOALS.has(goal ?? '') ? <SolarLab /> : <PaymentsLab />}
     </section>
 
-    <ol className="hm-steps" aria-label="The CAPABLE journey">
-      {journey.map(({ title, detail, href }) => <li key={title}>
-        <a href={href}><strong>{title}</strong><span>{detail}</span></a>
-      </li>)}
-    </ol>
-
-    <section className="hm-gps" aria-labelledby="gps-h">
+    {!returning && <section className="hm-gps" aria-labelledby="gps-h">
       <h2 id="gps-h">What do you want to achieve?</h2>
       <div className="hm-intents">{INTENTS.map((i) => <a key={i.href} href={i.href}>{i.title} <span aria-hidden="true">→</span></a>)}</div>
-    </section>
+    </section>}
 
     <section className="hm-labs" aria-labelledby="labs-h">
       <div className="hm-labs-head">

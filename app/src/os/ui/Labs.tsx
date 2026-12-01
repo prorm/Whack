@@ -177,6 +177,7 @@ export function CodeLab() {
           {record.overtime && <span>Submitted after the {formatDuration(record.time!.limitMs)} limit, so the trial is recorded as not passed.</span>}
           {record.rootCause && <span>{record.rootCause.found ? 'You pinned the log line where it went wrong.' : 'The pinned log line was not where it went wrong.'} Recorded on the receipt; it does not change the grade.</span>}
           {record.viva && <VivaSummary viva={record.viva} />}
+          {!record.passed && <a className="os-link ai-revise" href="#/flux-reels">↻ This comes back in Revise — practise the idea, then retry →</a>}
           <div className="c2-actions"><a className="c2-primary" href="#/capable-proof">Open signed receipts</a><a className="c2-secondary" href="#/exchange">See what it unlocks</a>
             <button className="c2-secondary" disabled={busy} onClick={() => void start()}>Take another unseen incident</button></div>
         </div>}

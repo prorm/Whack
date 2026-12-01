@@ -330,3 +330,8 @@ audio { min-height: 44px; width: 100%; }
   .ln-player .ln-top { flex-wrap: wrap; }
   .ln-player .ln-tools { flex-wrap: wrap; }
   .checks { grid-template-columns: minmax(0, 1fr); }}
+
+/* Persistent, clearly secondary employer entry (kept out of the learner nav). */
+.sp-employer-entry { margin-left: auto; margin-right: .8rem; font-size: .8rem; font-weight: 600; color: rgba(255, 255, 255, .72); text-decoration: none; white-space: nowrap; }
+.sp-employer-entry:hover, .sp-employer-entry[aria-current] { color: var(--cap-gold); text-decoration: underline; }
+.sp-employer-entry + .sp-off + .sp-tabs, .sp-employer-entry + .sp-tabs { margin-left: 0; }

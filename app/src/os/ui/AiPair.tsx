@@ -42,10 +42,11 @@ function Brief({ cards, chosen, onToggle, locked }: { cards: Ctx[]; chosen: stri
       <b>{c.label}</b><small>{c.detail}</small></button>)}</div>
 }
 
-function Verdict({ checks, passed, practice, children }: { checks: Check[]; passed: boolean; practice: boolean; children?: ReactNode }) {
+function Verdict({ checks, passed, practice, reviseHref, children }: { checks: Check[]; passed: boolean; practice: boolean; reviseHref?: string; children?: ReactNode }) {
   return <div className={`os-verdict ${passed ? 'pass' : 'fail'}`} role="status">
     <b>{passed ? (practice ? 'Good judgement. Every check passed.' : 'Passed. Signed receipt recorded.') : (practice ? 'Not yet. Here is what the assistant got past you.' : 'Not passed. The receipt records this attempt honestly.')}</b>
     <ul className="ai-checks">{checks.map((c) => <li key={c.label} className={c.ok ? 'pass' : 'fail'}><span className="os-badge">{c.ok ? 'Pass' : 'Miss'}</span><div><b>{c.label}</b><small>{c.detail}</small></div></li>)}</ul>
+    {!passed && reviseHref && <a className="os-link ai-revise" href={reviseHref}>↻ This comes back first in Revise — practise it, then retry →</a>}
     {children}
   </div>
 }
@@ -276,7 +277,7 @@ function TradeTrack() {
       }}>Check my judgement</button>}
       {ready && verified && !trial.receipt && <button className="c2-primary" disabled={busy || !online} onClick={() => void submit()}>{busy ? 'Grading…' : 'Submit for server grading'}</button>}
     </section>}
-    {checks && <Verdict checks={checks} passed={r!.passed} practice={!verified}>
+    {checks && <Verdict checks={checks} passed={r!.passed} practice={!verified} reviseHref="#/flux-reels">
       <p className="os-fine">Simulation only. Real electrical work still needs a supervised, in-person check.</p>
       <div className="c2-actions">
         {!verified ? <button className="c2-secondary" onClick={() => { setPractice(freshTrade); setChecked(false) }}>Try again</button>

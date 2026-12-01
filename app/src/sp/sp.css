@@ -198,3 +198,6 @@
 .sp-goalstrip-head h2, .sp-goalstrip .sp-h2 { margin: .1rem 0; font-size: clamp(1.2rem, 2.6vw, 1.6rem); }
 .sp-goalstrip-status { margin: 0; }
 @media (max-width: 720px) { .sp-goalstrip { margin: .6rem 1rem 0; } }
+.sp-goalstrip-delta { margin: 0; padding: .55rem .8rem; border-radius: 10px; font-size: .9rem; background: color-mix(in srgb, #5ce1ff 12%, transparent); border: 1px solid color-mix(in srgb, #5ce1ff 45%, transparent); }
+.sp-goalstrip-delta a { font-weight: 700; }
+.sp-goal-pick .sp-jobs { margin-top: .6rem; }
