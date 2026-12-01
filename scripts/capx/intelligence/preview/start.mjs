@@ -8,6 +8,7 @@ const port = Number(process.env.CAPX_INTEL_PREVIEW_PORT ?? 4178);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Choose an unprivileged preview port.');
 const origin = 'http://127.0.0.1:' + port;
 const app = new URL('../../../../app/', import.meta.url);
+const motion = fileURLToPath(new URL('../../../../remotion/src/motion/', import.meta.url));
 const appRequire = createRequire(new URL('package.json', app));
 const loadAppDependency = name => import(pathToFileURL(appRequire.resolve(name)).href);
 const [{ createServer }, { default: react }] = await Promise.all([loadAppDependency('vite'), loadAppDependency('@vitejs/plugin-react')]);
@@ -18,7 +19,9 @@ try {
   const handler = await previewTransport(db, origin);
   vite = await createServer({
     root: fileURLToPath(app), configFile: false, publicDir: false,
-    server: { host: '127.0.0.1', port, strictPort: true, fs: { allow: [fileURLToPath(app), fileURLToPath(new URL('../redaction.mjs', import.meta.url))] } },
+    resolve: { alias: { '@motion': motion }, dedupe: ['react', 'react-dom', 'remotion'] },
+    server: { host: '127.0.0.1', port, strictPort: true,
+      fs: { allow: [fileURLToPath(app), motion, fileURLToPath(new URL('../redaction.mjs', import.meta.url))] } },
     plugins: [react(), {
       name: 'capx-standalone-preview',
       configureServer(server) {

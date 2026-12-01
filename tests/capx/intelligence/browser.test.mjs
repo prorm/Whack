@@ -61,7 +61,7 @@ test('standalone Employer and Admin support the browser workflow and small viewp
 
   const nav = page.getByRole('navigation', { name: 'Intelligence operations' });
   await nav.getByRole('button', { name: /review/i }).click();
-  for (const title of ['Curriculum outline', 'Practice checkpoints and resources', 'Assessment specification']) {
+  for (const title of ['Curriculum outline', 'Practice checkpoints and resources', 'Explainer media', 'Assessment specification']) {
     await page.getByRole('button', { name: title, exact: false }).click();
     await page.getByRole('textbox', { name: 'Review note' }).fill('Reviewed the fictional role, public practice and validation references.');
     const mutation = page.waitForResponse(response => response.url().endsWith('/decision') && response.request().method() === 'POST');

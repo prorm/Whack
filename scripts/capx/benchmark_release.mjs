@@ -34,12 +34,12 @@ const modelConfigs = names.map((model) => {
   const stage = config.stages.A1
   if (stage.mode !== 'live' || stage.model !== model) throw new Error(`${model}: ${stage.reason ?? 'requested model unavailable'}`)
   // The comparison only invokes A1. Its input and generated output, including Gemini 4 thinking, are bounded.
-  stage.price = { ...stage.price, maxInputTokens: 16_384, maxOutputTokens: 4096, maxReasoningTokens: 4096 }
+  stage.price = { ...stage.price, maxInputTokens: 12_288, maxOutputTokens: 4096, maxReasoningTokens: 4096 }
   stage.reservationMicrodollars = reservationFor(stage.price)
   return [model, config]
 })
-const worst = modelConfigs.reduce((sum, [, config]) => sum + config.stages.A1.reservationMicrodollars * selected.length * 2, 0)
-if (worst > 2_500_000) throw new Error(`Benchmark worst case ${worst} microdollars exceeds its $2.50 ceiling.`)
+const worst = modelConfigs.reduce((sum, [, config]) => sum + config.stages.A1.reservationMicrodollars * selected.length, 0)
+if (worst > 3_000_000) throw new Error(`Benchmark worst case ${worst} microdollars exceeds its $3.00 ceiling.`)
 const db = openDatabase(env.DATABASE_URL)
 const ledger = createBudgetLedger(db, budgetConfig(env))
 const adc = createAdcTokenProvider({ env })
@@ -51,7 +51,7 @@ const report = { started, scope: args.includes('--pilot') ? 'pilot' : 'A1 compar
 const path = resolve(out, `benchmark-${started.replace(/[:.]/g, '-')}.json`)
 try {
   for (const [model, config] of modelConfigs) {
-    const client = createAiClient({ db, env, config, ledger, getAccessToken: (options) => adc.getAccessToken(options), maxRepairs: 0 })
+    const client = createAiClient({ db, env, config, ledger, getAccessToken: (options) => adc.getAccessToken(options), maxRepairs: 0, maxTransportAttempts: 1 })
     for (const profile of selected) {
       const compiled = compileWorkProfile({ title: `Synthetic comparison ${profile.id}`, jobDescription: profile.source }, capabilities)
       const row = { model, profile: profile.id }

@@ -120,7 +120,7 @@ function parseOutput(text, stage, context) {
 
 export function createAiClient({ db, store = db ? createPgAiStore(db) : createMemoryAiStore(), env = process.env, config: fixedConfig, getAccessToken,
   vertexTransport = createVertexTransport(), fixtureTransport = createFixtureTransport(), ledger = db ? createBudgetLedger(db, budgetConfig(env)) : null,
-  sleep = delay, maxRepairs = 1, log } = {}) {
+  sleep = delay, maxRepairs = 1, maxTransportAttempts = 2, log } = {}) {
   const configuration = () => fixedConfig ?? loadAiConfig(env)
 
   async function invoke({ stage, context, courseId = 'unscoped', jobId = null, signal }) {
@@ -222,7 +222,8 @@ export function createAiClient({ db, store = db ? createPgAiStore(db) : createMe
       outputUsdPerMillion: price.outputUsdPerMillion, maxInputTokens: price.maxInputTokens,
       maxOutputTokens: price.combinedOutputCap ? prompt.maxOutputTokens : price.maxOutputTokens, maxReasoningTokens: price.maxReasoningTokens,
       combinedOutputCap: price.combinedOutputCap, requestAllowanceMicrodollars: price.requestAllowanceMicrodollars })
-    for (let transportAttempt = 0; transportAttempt < 2; transportAttempt++) {
+    const transportLimit = maxTransportAttempts === 1 ? 1 : 2
+    for (let transportAttempt = 0; transportAttempt < transportLimit; transportAttempt++) {
       let token
       try { token = await getAccessToken({ signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000) }) }
       catch { throw new ProviderError('VERTEX_IDENTITY', 'The configured service identity is unavailable.') }
@@ -240,7 +241,7 @@ export function createAiClient({ db, store = db ? createPgAiStore(db) : createMe
         return result
       } catch (error) {
         if (error.code !== 'PROVIDER_HALTED') await ledger.settle(reservation.id, { durationMs: Math.round(performance.now() - requestStarted) }).catch(() => {})
-        if (!error.retryable || transportAttempt === 1 || signal?.aborted) throw error
+        if (!error.retryable || transportAttempt + 1 === transportLimit || signal?.aborted) throw error
         await sleep(500 * (transportAttempt + 1), undefined, { signal })
       }
     }

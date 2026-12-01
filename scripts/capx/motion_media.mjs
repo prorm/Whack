@@ -29,7 +29,8 @@ export function createMotionMedia({ dir = motionMediaDir() } = {}) {
     const files = {}
     for (const kind of ['video', 'poster']) {
       const name = entry.files?.[kind]
-      if (typeof name !== 'string' || name !== `${id}.${kind === 'video' ? 'mp4' : 'jpg'}`) return null
+      const expected = kind === 'poster' ? `${id}.jpg` : `${id}${entry.narration === 'elevenlabs-aligned' ? '.narrated' : ''}.mp4`
+      if (name !== expected) return null
       const info = await stat(join(dir, name)).catch(() => null)
       if (!info?.isFile()) return null
       if (kind === 'video' && info.size !== entry.sizeBytes) return null
@@ -53,7 +54,12 @@ export function createMotionMedia({ dir = motionMediaDir() } = {}) {
       }
       const [, id, ext] = ROUTE.exec(pathname)
       if (!LESSON_IDS.includes(id)) return { status: 404, json: { error: 'Unknown lesson.' } }
-      if (ext === 'vtt') return { status: 200, text: toVtt(buildLesson(id)), type: 'text/vtt; charset=utf-8' }
+      if (ext === 'vtt') {
+        const entry = (await rendered(id))?.entry
+        const timed = entry?.narration === 'elevenlabs-aligned' && entry.files?.captions === `${id}.narrated.vtt`
+          ? await readFile(join(dir, entry.files.captions), 'utf8').catch(() => null) : null
+        return { status: 200, text: timed ?? toVtt(buildLesson(id)), type: 'text/vtt; charset=utf-8' }
+      }
       if (ext === 'txt') return { status: 200, text: transcript(buildLesson(id)) + '\n', type: 'text/plain; charset=utf-8' }
       const render = await rendered(id)
       if (!render) return { status: 404, json: { error: 'The rendered video for this lesson is not available on this server. The interactive version plays the same lesson.' } }

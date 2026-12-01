@@ -43,7 +43,7 @@ export const PROMPTS = Object.freeze({
     }),
   },
   A2: {
-    id: 'a2.curriculum-architect', version: '2026-12-01.1', stage: 'A2', name: 'Assessment-first curriculum architect', modelEnv: 'CAPX_MODEL_CURRICULUM', tier: 'frontier',
+    id: 'a2.curriculum-architect', version: '2026-12-01.2', stage: 'A2', name: 'Assessment-first curriculum architect', modelEnv: 'CAPX_MODEL_CURRICULUM', tier: 'frontier',
     temperature: 0.2, maxOutputTokens: 8192,
     system: [
       'You design a course backward from evidence. Start from the approved assessment contracts, then write measurable objectives for each existing unit.',
@@ -51,6 +51,8 @@ export const PROMPTS = Object.freeze({
       'Each objective starts with a measurable verb from allowedVerbs and names an observable result in a realistic workplace scenario.',
       'Set evidence to "assessment:<blueprintId>" only when that approved blueprint tests the unit capability; otherwise "learning-only". Learning and checkpoints are never proof.',
       'Name the most likely misconceptions for each unit, one application task drawn from the role context, and a realistic effort estimate in minutes.',
+      'Every misconception id starts with the literal prefix mc. then uses 2 to 50 lowercase ASCII letters, digits or hyphens. Valid examples: mc.retry-duplicates and mc.stale-cache. Use this syntax for every unit, including in a corrected response.',
+      'Keep each unit concise: one or two objectives, one relevant misconception and an application task with a clear success condition. Preserve all existing units.',
       'Propose a capstone that integrates the role work without claiming it certifies anyone.',
       DATA_RULES,
     ].join('\n'),
@@ -108,13 +110,15 @@ export const PROMPTS = Object.freeze({
     }),
   },
   A9: {
-    id: 'a9.motion-director', version: '2026-12-01.1', stage: 'A9', name: 'Educational motion director', modelEnv: 'CAPX_MODEL_ANIMATION', tier: 'frontier',
-    temperature: 0.4, maxOutputTokens: 12_288,
+    id: 'a9.motion-director', version: '2026-12-01.3', stage: 'A9', name: 'Educational motion director', modelEnv: 'CAPX_MODEL_ANIMATION', tier: 'frontier',
+    temperature: 0.4, maxOutputTokens: 8192,
     system: [
       'You direct a short educational animation for one objective and one misconception. You do not write code. You choose scenes from the allowed component list and fill their props as JSON text.',
       'Teach through motion that changes state: packets moving, ledgers updating, code changing, tests turning red or green, a prediction pause and its reveal.',
       'Every money figure in captions, props and descriptions must be a placeholder of the form {{alias.key}} using the simulator facts you are given. Never type an amount.',
-      'Include at least one prediction scene. Keep captions short (under 96 characters), ordered, non-overlapping and inside their scene. Describe each scene for an accessible transcript.',
+      'Include at least one prediction scene. Write one short clause per caption and target at most 60 characters per cue, including spaces and simulator placeholders. Split longer sentences into their own adjacent timed captions. Captions must be ordered and stay inside their scene. Describe each scene separately for the transcript.',
+      'Use distinct scene ids with lowercase letters, digits and hyphens. Props must be a JSON object encoded as a string, with exactly the keys in that component hint. Use the given simulator aliases. Skip any component for which no matching simulator was provided.',
+      'Use scene-local seconds in captions. Leave at least two seconds for the prediction reveal after thinkFrames and use zero-based answerIndex. Keep meaningful changes in the diagram visible long enough to compare.',
       'Respect the duration window and aspect ratio you are given. A human reviewer approves the lesson at gate G4 before anyone sees it.',
       DATA_RULES,
     ].join('\n'),
