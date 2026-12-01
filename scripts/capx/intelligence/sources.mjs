@@ -133,6 +133,9 @@ export function createSourceScouts({ db, env = process.env, fetchImpl = sourceTr
   const youtubeKey = env.CAPX_YOUTUBE_API_KEY || env.YOUTUBE_API_KEY
   const playlists = [...new Set(String(env.CAPX_YOUTUBE_PLAYLIST_IDS || '').split(',').map((value) => value.trim()))]
     .filter((value) => PLAYLIST_ID.test(value)).slice(0, 3)
+  // Daily caps default to the conservative LIMITS; an operator may raise the YouTube search cap (100 API units each, 10,000/day).
+  const raised = Math.min(80, Math.max(0, Math.floor(Number(env.CAPX_YOUTUBE_SEARCHES_PER_DAY) || 0)))
+  const limits = { ...LIMITS, youtube: { ...LIMITS.youtube, search: Math.max(LIMITS.youtube.search, raised) } }
   const last = new Map()
   const cooldowns = new Map()
   const cache = new Map()
@@ -146,7 +149,7 @@ export function createSourceScouts({ db, env = process.env, fetchImpl = sourceTr
   }
 
   async function reserve(source, bucket, units = 1) {
-    const limit = LIMITS[source][bucket]
+    const limit = limits[source][bucket]
     const date = new Date(now()).toISOString().slice(0, 10)
     if (db) {
       const result = await db.query(`INSERT INTO capx_intel.scout_quota (source, quota_key, quota_day, used)
@@ -343,7 +346,7 @@ export function createSourceScouts({ db, env = process.env, fetchImpl = sourceTr
         })
       return Object.keys(adapters).map((id) => ({ id, source: id, status: gate(id) ?? last.get(id)?.status ?? 'not_checked',
         checkedAt: last.get(id)?.checkedAt ?? null, code: last.get(id)?.code ?? null,
-        quotas: Object.entries(LIMITS[id]).map(([key, limit]) => ({ key, limit,
+        quotas: Object.entries(limits[id]).map(([key, limit]) => ({ key, limit,
           used: Number(usage.find((row) => row.source === id && row.quota_key === key)?.used ?? 0) })) }))
     },
     async scout(plan, options = {}) {
