@@ -71,7 +71,7 @@ export function LessonPlayer({ spec, compact, autoPlay, onPrediction }: { spec: 
   return <div className={compact ? 'cx-motion cx-motion-compact' : 'cx-motion'}>
     <div className="cx-motion-stage" ref={stage} tabIndex={-1} role="region" aria-label="Lesson player" style={{ aspectRatio: `${width} / ${height}` }}>
       <Player ref={player} component={MotionLesson} inputProps={{ spec, interactive: true, reducedMotion: reduced, showCaptions: captions }}
-        durationInFrames={durationInFrames(spec)} fps={spec.fps} compositionWidth={width} compositionHeight={height}
+        durationInFrames={durationInFrames(spec)} fps={spec.fps} compositionWidth={width} compositionHeight={height} initialFrame={autoPlay ? 0 : 20}
         style={{ width: '100%', height: '100%' }} controls={!pending} clickToPlay={!pending} acknowledgeRemotionLicense
         renderPoster={() => null} initiallyMuted autoPlay={autoPlay} />
     </div>

@@ -201,6 +201,10 @@
 .cx-ai-fields > div { display: grid; grid-template-columns: minmax(86px, 1fr) minmax(0, 3fr); gap: 8px; }
 .cx-ai-fields dt, .cx-ai-provenance { color: var(--cx-muted); font-size: .85rem; }
 .cx-ai-fields dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.cx-voice-note { padding: 10px 12px; border: 1px solid var(--cx-border); border-radius: 8px; }
+.cx-voice-note > p { margin-block: 8px; }
+.cx-voice-note .cx-actions { margin-block-start: 8px; }
+.cx-voice-result { margin-block-start: 10px; overflow-wrap: anywhere; }
 
 @media (max-width: 800px) {
   .cx-learner-next { grid-template-columns: minmax(0, 1fr); }

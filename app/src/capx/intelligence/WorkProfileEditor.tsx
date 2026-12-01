@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { redactKnownPatterns } from '../../../../scripts/capx/intelligence/redaction.mjs';
-import type { Role, WorkProfile } from './types';
+import { VoiceTranscript } from '../experience/VoiceTranscript';
+import type { Api, Role, WorkProfile } from './types';
 import { Feedback, SectionHeading } from './ui';
 
 export interface WorkProfileInput {
@@ -26,7 +27,8 @@ const fields: { id: ProfileKey; title: string; help: string }[] = [
 const maxManifestBytes = 24_000;
 function splitLines(value: string) { return value.split(/\r?\n/).map(line => line.trim()).filter(Boolean); }
 
-export function WorkProfileEditor({ role, organizations, onSave, onClose, saving, cloning = false }: {
+export function WorkProfileEditor({ api, role, organizations, onSave, onClose, saving, cloning = false }: {
+  api: Api;
   role?: Role;
   organizations: string[];
   saving: boolean;
@@ -93,6 +95,9 @@ export function WorkProfileEditor({ role, organizations, onSave, onClose, saving
         <label className="ci-field-wide">Job description<textarea rows={7} maxLength={24_000} required value={source} onChange={event => setSource(event.target.value)} />
           <small>Paste role text. For a posting URL, copy the relevant text yourself. The compiler does not fetch websites.</small>
         </label>
+        <VoiceTranscript className="ci-field-wide" api={api} key={orgId} orgId={orgId} path="/employer/work-profile/transcribe"
+          useLabel="Add to the job description" disabled={saving || !orgId} onUse={result => setSource(old =>
+            [old.trimEnd(), redactKnownPatterns(result.text).sourceText].filter(Boolean).join('\n\n').slice(0, 24_000))} />
         {fields.map(field => <div className="ci-profile-field" key={field.id}>
           <label>{field.title}<textarea rows={3} maxLength={maxManifestBytes} value={profile[field.id]} onChange={event => setProfile(old => ({ ...old, [field.id]: event.target.value }))} /><small>{field.help}</small></label>
           {field.id === 'stack' && <label className="ci-file">Read manifest locally <input type="file" accept=".json,.yaml,.yml,.txt,.toml" onChange={readManifest} /></label>}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { newId } from '../../api'
 import type { Api, ReceiptDTO } from '../platform/contract'
 import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, paylane, useAction, useRemote } from './shared'
+import { VoiceTranscript } from './VoiceTranscript'
 
 interface Blueprint {
   id: string
@@ -41,6 +42,8 @@ function Exam({ api, trial, onResult }: { api: Api; trial: Trial; onResult: (res
   const storage = `capx:exam:${trial.id}`
   const [draft, setDraft] = useState(() => restore(storage))
   const [viva, setViva] = useState('')
+  const [spoken, setSpoken] = useState<{ text: string; transcriptionId: string }>()
+  const [transcriptNote, setTranscriptNote] = useState('')
   const [savedViva, setSavedViva] = useState(false)
   const [now, setNow] = useState(Date.now)
   const action = useAction()
@@ -73,9 +76,25 @@ function Exam({ api, trial, onResult }: { api: Api; trial: Trial; onResult: (res
     </Panel>)}
     <Panel title="Optional viva">
       <p>In your own words, explain the rule you applied and why it protects the result.</p>
-      <label className="cx-field">Typed explanation<textarea value={viva} maxLength={600} onChange={(e) => { setViva(e.target.value); setSavedViva(false) }} /></label>
+      <VoiceTranscript api={api} path={`/trials/${encodeURIComponent(trial.id)}/viva/transcribe`} useLabel="Use this explanation" disabled={!seconds || action.busy}
+        onUse={result => {
+          setViva(result.text.slice(0, 600))
+          setSpoken(result.text.length <= 600 ? result : undefined)
+          setTranscriptNote(result.text.length <= 600 ? 'Review the transcript before saving.' : 'Review the shortened transcript below. It will be saved as typed text.')
+          setSavedViva(false)
+        }} />
+      {transcriptNote && <Message>{transcriptNote}</Message>}
+      <label className="cx-field">Viva explanation<textarea aria-label="Viva explanation" value={viva} maxLength={600} onChange={(e) => {
+        setViva(e.target.value)
+        setSpoken(undefined)
+        setTranscriptNote('')
+        setSavedViva(false)
+      }} /></label>
       <button type="button" className="cx-button cx-secondary" disabled={action.busy || !viva.trim() || !seconds}
-        onClick={() => void action.run(async () => { await api(`/trials/${trial.id}/viva`, { method: 'POST', body: { text: viva } }); setSavedViva(true) })}>
+        onClick={() => void action.run(async () => {
+          await api(`/trials/${trial.id}/viva`, { method: 'POST', body: { text: viva, ...(spoken?.text === viva ? { transcriptionId: spoken.transcriptionId } : {}) } })
+          setSavedViva(true)
+        })}>
         Save viva
       </button>
       {savedViva && <Message>Explanation saved for review.</Message>}

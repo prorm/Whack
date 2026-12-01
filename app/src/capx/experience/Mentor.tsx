@@ -38,7 +38,7 @@ function ReviewForm({ api, record, onSaved }: { api: Api; record: Report; onSave
     <h3>Unseen assessment</h3>
     <ul className="cx-list">{record.outcomes.map((item) => <li key={item.id}>{item.id}
       <Badge tone={item.passed ? 'good' : 'warn'}>{item.passed ? 'Passed' : 'Review needed'}</Badge></li>)}</ul>
-    {record.viva && <details><summary>Typed viva</summary><blockquote className="cx-quote">{record.viva.transcript}</blockquote></details>}
+    {record.viva && <details><summary>Viva explanation</summary><blockquote className="cx-quote">{record.viva.transcript}</blockquote></details>}
     <details><summary>Attempt digest</summary><pre>{record.digest}</pre></details>
     <fieldset className="cx-fieldset"><legend>Review rubric</legend>
       {record.criteria.map(({ id, label }) => <label className="cx-check" key={id}><input type="checkbox" checked={!!checklist[id]}
@@ -150,7 +150,7 @@ export function Mentor({ api }: { api: Api }) {
     </div>
     {tab === 'gates' ? <Gates api={api} /> : tab === 'community' ? <CommunityModeration api={api} /> : <>
       {message && <Message>{message}</Message>}
-      {!queue.data ? <LoadState error={queue.error} retry={queue.reload} label="Loading assigned reports…" /> : <div className="cx-grid cx-workspace">
+      {!queue.data ? <LoadState error={queue.error} retry={queue.reload} label="Loading assigned reports…" /> : <div className={`cx-grid${active ? ' cx-workspace' : ''}`}>
         <Panel title="Assigned reports">
           {!reports.length ? <p>No passing reports are awaiting your review.</p> : <ul className="cx-nav-list">
             {reports.map((record) => <li key={record.id}><button className="cx-button cx-secondary" aria-pressed={active?.id === record.id}

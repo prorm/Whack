@@ -69,7 +69,11 @@ const tone = (status: string) => ['approved', 'complete', 'completed', 'publishe
 
 function titleOf(row: RecordData, view: View) {
   if (view === 'gates') return [stringValue(row, 'kind'), stringValue(row, 'title')].filter(Boolean).join(' · ');
-  if (view === 'pipelines') return stringValue(row, 'roleId', 'courseId', 'id');
+  if (view === 'pipelines') {
+    const role = stringValue(row, 'roleTitle', 'courseTitle');
+    const id = stringValue(row, 'roleId', 'courseId', 'id').replace(/^role-/, '');
+    return role || (/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id) ? `Role ${id.slice(-8)}` : readable(id));
+  }
   return stringValue(row, 'title', 'courseTitle', 'name', 'displayName', 'agent', 'actor', 'stage', 'action', 'metric', 'courseId', 'id');
 }
 
@@ -175,7 +179,8 @@ function AiStageRuns({ api, jobId, status, refresh, onChanged }: Pick<Intelligen
   const runs = useRequest<Page<RecordData>>(api, `/admin/pipelines/${encodeURIComponent(jobId)}/stages`, refresh);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>();
-  const items = itemsOf(runs.data);
+  const items = [...itemsOf(runs.data)].sort((left, right) =>
+    stringValue(left, 'stage').localeCompare(stringValue(right, 'stage'), undefined, { numeric: true }));
   async function run() {
     setBusy(true);
     setNotice(undefined);
@@ -201,10 +206,11 @@ function AiStageRuns({ api, jobId, status, refresh, onChanged }: Pick<Intelligen
     {items.length > 0 && <ul className="ci-stage-list">{items.map(item => {
       const outputs = records(item.output);
       const previews = outputs.flatMap(output => shape(output.spec) ? [output.spec] : []);
+      const attempts = numberValue(item, 'attempts');
       return <li key={stringValue(item, 'stage')}>
         <strong>{stringValue(item, 'stage')}</strong> <Badge tone={tone(stringValue(item, 'status'))}>{readable(stringValue(item, 'status'))}</Badge>
         {stringValue(item, 'mode') && <Badge tone={modeTone(stringValue(item, 'mode'))}>{readable(stringValue(item, 'mode'))}</Badge>}
-        {numberValue(item, 'attempts') !== undefined && <small> {numberValue(item, 'attempts')} stage attempts · {formatDate(stringValue(item, 'updatedAt'))}</small>}
+        {attempts !== undefined && <small>{attempts} {attempts === 1 ? 'attempt' : 'attempts'} · {formatDate(stringValue(item, 'updatedAt'))}</small>}
         {stringValue(item, 'detail') && <small> {stringValue(item, 'detail')}</small>}
         {previews.map((spec, index) => <button key={index} type="button" className="ci-secondary" onClick={() => preview(spec)}>
           {index === 0 ? 'Preview motion draft' : 'Preview ' + (stringValue(shape(spec) ?? {}, 'title') || 'another motion draft')}
@@ -568,6 +574,7 @@ export function AdminDashboard({ session, api }: IntelligenceProps) {
       ['Minutes', ['minutes']], ['Licence', ['licence']], ['Role', ['role']], ['Metric value', ['value', 'count']],
     ]);
     const createdAt = stringValue(record, 'createdAt', 'startedAt');
+    const updatedAt = stringValue(record, 'updatedAt');
     const summary = stringValue(record, 'summary', 'provenance', 'reason', 'detail');
     const failure = stringValue(record, 'failureReason', 'lastError', 'errorMessage');
     const rawSourceUrl = stringValue(record, 'canonicalUrl');
@@ -577,8 +584,9 @@ export function AdminDashboard({ session, api }: IntelligenceProps) {
       <h3>{titleOf(record, view) || 'Record details'}</h3>
       {summary && <p>{summary}</p>}
       {failure && <Feedback error>{failure}</Feedback>}
-      {details.length > 0 || createdAt ? <dl>{details.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-        {createdAt && <div><dt>Recorded</dt><dd>{formatDate(createdAt)}</dd></div>}</dl> : null}
+      {details.length > 0 || createdAt || updatedAt ? <dl>{details.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+        {createdAt && <div><dt>Recorded</dt><dd>{formatDate(createdAt)}</dd></div>}
+        {updatedAt && updatedAt !== createdAt && <div><dt>Updated</dt><dd>{formatDate(updatedAt)}</dd></div>}</dl> : null}
       {sourceUrl && <a href={sourceUrl} rel="noopener noreferrer">Open original resource <Icon name="arrow" size={14} /></a>}
       {view === 'gates' && <GateArtifacts payload={record.reviewPayload} />}
       {view === 'gates' && ['approved', 'rejected'].includes(status) && <AiGateReview payload={record.reviewPayload} />}

@@ -148,7 +148,7 @@ export function EmployerDashboard({ session, api, navigate, routeParams }: Intel
       onClick={() => { setView(item.id); setEditor(undefined); setNotice(undefined); }}><Icon name={item.icon} size={17} />{item.title}</button>)}</nav>
     {notice && <Feedback error={notice.error}>{notice.message}</Feedback>}
     {Boolean(results.error) && <Feedback error>{errorText(results.error)} <button className="ci-plain" type="button" onClick={() => setRefresh(old => old + 1)}>Retry</button></Feedback>}
-    {editor ? <WorkProfileEditor key={`${editor}-${role?.id ?? 'new'}`} role={editor === 'new' ? undefined : role} cloning={editor === 'clone'}
+    {editor ? <WorkProfileEditor api={api} key={`${editor}-${role?.id ?? 'new'}`} role={editor === 'new' ? undefined : role} cloning={editor === 'clone'}
       organizations={session.orgIds} onSave={save} onClose={() => { setEditor(undefined); setNotice(undefined); }} saving={busy} />
       : !role ? (detail.loading || results.loading ? <Skeleton /> : detail.error ? <Feedback error>{errorText(detail.error)}</Feedback>
         : <Empty title="No work profile selected">Create a work profile to map the requirements of a role.</Empty>)
