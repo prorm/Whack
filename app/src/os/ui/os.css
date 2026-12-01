@@ -332,3 +332,12 @@
 @media (prefers-reduced-motion: reduce) { .os-arrival { animation: none; } .os-time i { transition: none; } }
 .os-voice-lang { min-width: 10rem; flex: 0 1 12rem; }
 .os-voice > button { min-height: 44px; }
+
+/* First-use lead on the Exchange, instead of a wall of zero-coverage listings */
+.os-lead { margin: 0 0 1rem; padding: .7rem .9rem; border-radius: 10px; background: color-mix(in srgb, var(--cap-gold, #f9cc5d) 12%, transparent); border: 1px solid color-mix(in srgb, var(--cap-gold, #f9cc5d) 40%, transparent); font-size: .92rem; }
+.os-lead a { font-weight: 700; text-decoration: underline; }
+
+/* "Relearn only the delta": highlight newly-required steps in the GPS path */
+.os-delta-banner { margin: 0 0 .6rem; padding: .6rem .85rem; border-radius: 10px; background: color-mix(in srgb, #5ce1ff 12%, transparent); border: 1px solid color-mix(in srgb, #5ce1ff 45%, transparent); font-size: .92rem; }
+.os-newtag { display: inline-block; margin-left: .5rem; font-size: .6rem; font-weight: 800; letter-spacing: .08em; padding: .1rem .4rem; border-radius: .35rem; background: #5ce1ff; color: #06121a; vertical-align: middle; }
+.os-step-new { outline: 1px solid color-mix(in srgb, #5ce1ff 40%, transparent); outline-offset: -1px; border-radius: 8px; }

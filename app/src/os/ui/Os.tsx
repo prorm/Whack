@@ -15,7 +15,20 @@ import { CHANGE_PRESET, CLUSTERS, COMMITMENT, coverage, opportunitiesFrom, type 
 import { INTENTS, planPath, stallRadar, unlocks, type Intent, type StepState } from '../path'
 import { CAP, DOMAIN_LABEL, LABS, closure } from '../taxonomy'
 import { useEvidence, useOs, useReceipts } from '../store'
+import { usePassport } from '../../flux/passportStore'
 import { CapabilityGraph } from './CapabilityGraph'
+
+const DOMAIN_CLUSTER: Record<string, string> = { software: 'backend', cloud: 'cloud', data: 'ops', energy: 'energy', electrical: 'energy', operations: 'ops' }
+const GOAL_CLUSTER: Record<string, string> = { 'job-solar-apprentice': 'energy', 'job-ev-helper': 'energy', 'job-payments-support': 'backend' }
+/** The Exchange opportunity that corresponds to a FLUX career goal, so the goal pins its listing to the top. */
+const GOAL_OPP: Record<string, string> = { 'job-solar-apprentice': 'o-suryodaya', 'job-ev-helper': 'o-voltfix', 'job-payments-support': 'o-metro' }
+/** Inferred default pathway from the learner's goal, then their evidenced domain; falls back to backend (the lead track). */
+function defaultCluster(goal: string | undefined, ev: EvidenceMap): string | undefined {
+  if (goal && GOAL_CLUSTER[goal]) return GOAL_CLUSTER[goal]
+  const counts: Record<string, number> = {}
+  for (const [id, e] of Object.entries(ev)) if (e.state === 'evidenced') { const c = DOMAIN_CLUSTER[CAP[id]?.domain]; if (c) counts[c] = (counts[c] ?? 0) + 1 }
+  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0]
+}
 
 const STEP: Record<StepState, { label: string; cls: string }> = {
   proven: { label: 'Proven · skip', cls: 'ok' }, prove: { label: 'Prove directly', cls: 'go' }, learn: { label: 'Learn, then prove', cls: 'todo' },
@@ -39,7 +52,8 @@ export function Gps() {
   const ev = useEvidence()
   const opps = useMemo(() => opportunitiesFrom(os.reqs), [os.reqs])
   const intent = (routeParam('intent') as Intent | null) ?? null
-  const [target, setTarget] = useState<string>(routeParam('target') ?? routeParam('cluster') ?? 'backend')
+  const goal = usePassport().s.goal
+  const [target, setTarget] = useState<string>(() => routeParam('target') ?? routeParam('cluster') ?? defaultCluster(goal, ev) ?? 'backend')
   const cluster = CLUSTERS.find((c) => c.id === target)
   const opp = opps.find((o) => o.id === target)
   const targets = cluster ? blueprint(os.reqs.filter((r) => r.cluster === cluster.id)).ordered : opp ? opp.requires : []
@@ -48,6 +62,14 @@ export function Gps() {
   const payments = opps.find(o => o.id === 'o-metro')
   const top = unlocks(opps, ev).slice(0, 5)
   const mine = Object.entries(ev).filter(([, e]) => e.state === 'evidenced').map(([id]) => id)
+  // Capabilities an employer requirement change recently ADDED to this pathway — the "relearn only the delta".
+  const deltaAdded = useMemo(() => {
+    if (!cluster) return new Set<string>()
+    const creqs = os.reqs.filter((r) => r.cluster === cluster.id)
+    if (!creqs.some((r) => r.change)) return new Set<string>()
+    return new Set(diffBlueprint(blueprint(creqs.map((r) => ({ ...r, change: undefined }))), blueprint(creqs)).added)
+  }, [cluster, os.reqs])
+  const deltaUnmet = [...deltaAdded].filter((id) => stateOf(ev, id) !== 'evidenced')
 
   return <div className="os">
     <header className="os-intro"><div>
@@ -100,6 +122,7 @@ export function Gps() {
           <p className="os-muted">{cluster ? `Shared foundation of ${os.reqs.filter((r) => r.cluster === cluster.id).length} employers, plus each one’s branch.` : `${opp!.org} · ${COMMITMENT[opp!.commitment].label}`}</p></div>
         <dl className="os-kpis"><div><dt>Already proven</dt><dd>{plan.proven} / {plan.total}</dd></div><div><dt>Time left</dt><dd>~{Math.round(plan.remainingHours)} h</dd></div></dl>
       </div>
+      {deltaUnmet.length > 0 && <p className="os-delta-banner" role="status"><b>This role recently changed.</b> Newly required: {deltaUnmet.map(name).join(', ')}. Your proven skills still count — learn and prove only {deltaUnmet.length === 1 ? 'this' : 'these'}.</p>}
       {payments && <p><b>Stall Radar</b> · {stallRadar(payments, ev)}</p>}
       <p aria-live="polite">{plan.steps.filter(s => s.state === 'learn').length} lessons left · {plan.remainingHours} hours</p>
       <div className="os-time"><i style={{ width: (100 * plan.remainingHours / Math.max(1, baseline.remainingHours)) + '%' }} /></div>
@@ -107,10 +130,10 @@ export function Gps() {
         const c = CAP[s.id]
         const prove = proveHref(s.id)
         const lab = LABS.find(l => l.id === c.lab)
-        return <li key={s.id} className={`st-${STEP[s.state].cls}`}>
+        return <li key={s.id} className={`st-${STEP[s.state].cls}${deltaAdded.has(s.id) ? ' os-step-new' : ''}`}>
           <span className="os-n">{i + 1}</span>
           <div className="os-step-body">
-            <b>{c.title}</b>
+            <b>{c.title}{deltaAdded.has(s.id) && <span className="os-newtag">NEW</span>}</b>
             <small>{DOMAIN_LABEL[c.domain]}{c.lab ? ` · ${c.lab}` : ''} · proof: {c.proof.label}</small>
             {(s.state === 'learn' || s.state === 'prove') && <label className="os-declare"><input type="checkbox" checked={s.state === 'prove'} onChange={e => os.declare(s.id, e.target.checked)} /> I already know this · {s.state === 'prove' ? 'going straight to proof' : 'skip the lesson'}</label>}
           </div>
@@ -397,14 +420,21 @@ export function Exchange() {
   const ev = useEvidence()
   const [displayName, setDisplayName] = useState(demoActive() ? 'Aarav' : '')
   const [kind, setKind] = useState('All')
+  const goal = usePassport().s.goal
   const opps = opportunitiesFrom(os.reqs).filter((o) => kind === 'All' || o.kind === kind)
   const focused = routeParam('target')
-  const listings = focused ? [...opps].sort((a, b) => Number(b.id === focused) - Number(a.id === focused)) : opps
+  const pinned = focused ?? GOAL_OPP[goal ?? '']
+  const ratio = (o: Opportunity) => { const c = coverage(o, ev); return c.total ? c.covered / c.total : 0 }
+  // Pin the focused/goal opportunity, then order by how close the learner is to meeting it — not an arbitrary order.
+  const listings = [...opps].sort((a, b) => Number(b.id === pinned) - Number(a.id === pinned) || ratio(b) - ratio(a))
+  const hasEvidence = Object.values(ev).some((e) => e.state === 'evidenced')
   return <div className="os">
     <header className="os-intro"><div>
       <h1>Opportunities, matched on what you have shown.</h1>
       <p>Each listing comes from the organization’s own description of the work. You see exactly which requirements your evidence covers and what is missing. There is no hidden score.</p>
     </div></header>
+    {goal && pinned && <p className="os-lead" role="status">🎯 Your goal is pinned first below. <a href={`#/sp-job?id=${goal}`}>See the full skill match →</a></p>}
+    {!hasEvidence && !goal && <p className="os-lead" role="status">New here? <a href="#/gps">Plan a path</a> to see the role you're closest to — or browse the listings below and prove the first skill.</p>}
     <div className="os-chips os-filter">{KINDS.map((k) => <button key={k} className="os-pick" aria-pressed={kind === k} onClick={() => setKind(k)}>{k}</button>)}</div>
     <div className="os-opps">{listings.map((o) => {
       const c = coverage(o, ev)
