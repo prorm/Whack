@@ -100,9 +100,34 @@ export function SpHome() {
   return <Shell tab="learn">
     {invites.map((i) => { const j = jobs.find((x) => x.id === i.jobId); return j && <a key={i.id} className="sp-invite" href={href('sp-job', { id: j.id })}>
       <b>Interview invite · {j.employer}</b><span>{j.title} · {i.slot}</span><DemoTag>DEMO · not a job offer</DemoTag></a> })}
+    <GoalStrip />
     <Home />
     {demoEnabled() && <DemoControls />}
   </Shell>
+}
+
+/** Returning-user "where you stand": goal readiness + the single next action, from real learner state. */
+function GoalStrip() {
+  const pp = usePassport()
+  const goal = allJobs(pp.s).find((j) => j.id === pp.s.goal)
+  if (!goal) return null
+  const st = (c: CompetencyId) => statusOf(pp.s.records, c)
+  const m = matchJob(goal, st)
+  const nextC = m.next ? byId(m.next) : null
+  const proveHref = nextC?.assessment ? href('sp-assess', { c: m.next!, back: goal.id }) : href('fl-course', {})
+  return <section className="sp-goalstrip sp-panel" aria-label="Your goal and next step">
+    <div className="sp-goalstrip-head">
+      <div><p className="fx-kicker">Your goal</p><h2 className="sp-h2">{goal.title}</h2><p className="fx-fine">{goal.employer} · {goal.city}</p></div>
+      <a className="sp-link" href={href('sp-job', { id: goal.id })}>See full match / change →</a>
+    </div>
+    <Meter m={m} />
+    <p className="fx-fine sp-goalstrip-status">{m.have} of {m.need} skills proven · {m.outcome}</p>
+    <div className="fx-row">
+      {nextC ? <a className="fx-cta in" href={proveHref}>{nextC.assessment ? `Prove next: ${nextC.title} →` : `Learn next: ${nextC.title} →`}</a>
+        : <a className="fx-cta in" href={href('sp-job', { id: goal.id })}>See my match →</a>}
+      <a className="fx-btn ghost" href={href('flux-reels', { goal: goal.id })}>Revise for this goal</a>
+    </div>
+  </section>
 }
 
 /** Demo scaffolding is shown only in an explicit demo/dev context, never to an ordinary visitor. */
