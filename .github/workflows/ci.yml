@@ -20,6 +20,7 @@ jobs:
     name: Verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -52,15 +53,19 @@ jobs:
     if: github.event_name == 'push' && !github.event.deleted && !startsWith(github.ref_name, 'brownie/readme/')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+
     outputs:
       changed: ${{ steps.generate.outputs.changed }}
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
         with:
           node-version: 24
 
@@ -70,31 +75,82 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
+          set -euo pipefail
+
+          echo "relevant=false" >> "$GITHUB_OUTPUT"
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+
           relevant_paths=(
-            README.md PRODUCT.md SRS.md docs/ reports/astra-v2/FINAL_REPORT.md
-            ':(glob)**/[Pp][Rr][Oo][Bb][Ll][Ee][Mm]*.md'
-            ':(glob)**/[Hh][Aa][Cc][Kk][Aa][Tt][Hh][Oo][Nn]*.md'
-            ':(glob)**/[Cc][Hh][Aa][Ll][Ll][Ee][Nn][Gg][Ee]*.md'
-            ':(glob)**/package.json' ':(glob)**/requirements*.txt' ':(glob)**/pyproject.toml'
-            compose.yaml docker-compose.yml src/ cli/ bin/ api/ backend/ frontend/ server/
-            app/src/ scripts/brownie/ scripts/capable_server.mjs scripts/capx/ remotion/src/ .github/workflows/ci.yml
+            "README.md"
+            "PRODUCT.md"
+            "SRS.md"
+            "docs/"
+            "reports/astra-v2/FINAL_REPORT.md"
+            ":(glob)**/[Pp][Rr][Oo][Bb][Ll][Ee][Mm]*.md"
+            ":(glob)**/[Hh][Aa][Cc][Kk][Aa][Tt][Hh][Oo][Nn]*.md"
+            ":(glob)**/[Cc][Hh][Aa][Ll][Ll][Ee][Nn][Gg][Ee]*.md"
+            ":(glob)**/package.json"
+            ":(glob)**/requirements*.txt"
+            ":(glob)**/pyproject.toml"
+            "compose.yaml"
+            "docker-compose.yml"
+            "src/"
+            "cli/"
+            "bin/"
+            "api/"
+            "backend/"
+            "frontend/"
+            "server/"
+            "app/src/"
+            "scripts/brownie/"
+            "scripts/capable_server.mjs"
+            "scripts/capx/"
+            "remotion/src/"
+            ".github/workflows/ci.yml"
           )
-          if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+
+          echo "Checking changed files for README relevance..."
+
+          if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] &&
+             git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+
             if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- "${relevant_paths[@]}"; then
-              echo 'No README inputs changed in this push.'
+              echo "No README inputs changed in this push."
               exit 0
             fi
+          else
+            echo "Previous commit unavailable. Running README generation."
           fi
+
+          echo "Relevant README inputs detected."
+
           output="$RUNNER_TEMP/brownie-readme"
           mkdir -p "$output"
+
           node scripts/brownie/readme.mjs --output "$output/README.md"
-          echo 'relevant=true' >> "$GITHUB_OUTPUT"
-          if cmp -s README.md "$output/README.md"; then
-            echo 'README is already current.' > "$output/README.patch"
-          else
-            diff -u --label a/README.md --label b/README.md README.md "$output/README.md" > "$output/README.patch" || test "$?" -eq 1
-            echo 'changed=true' >> "$GITHUB_OUTPUT"
+
+          if [[ ! -s "$output/README.md" ]]; then
+            echo "ERROR: README generator did not produce a valid output file."
+            exit 1
           fi
+
+          if cmp -s README.md "$output/README.md"; then
+            echo "README is already current."
+            echo "No README content changes detected." > "$output/README.patch"
+          else
+            diff -u \
+              --label a/README.md \
+              --label b/README.md \
+              README.md \
+              "$output/README.md" > "$output/README.patch" || test "$?" -eq 1
+
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "relevant=true" >> "$GITHUB_OUTPUT"
+
+          echo "Generated README:"
+          ls -lh "$output"
 
       - name: Upload generated README and diff
         if: steps.generate.outputs.relevant == 'true'
@@ -102,29 +158,39 @@ jobs:
         with:
           name: brownie-readme
           path: ${{ runner.temp }}/brownie-readme/
+          if-no-files-found: error
+          retention-days: 7
 
   readme-pr:
     name: Open README review PR
     needs: [verify, readme]
     if: >-
-      github.event_name == 'push' && !github.event.repository.fork &&
+      github.event_name == 'push' &&
+      !github.event.repository.fork &&
       needs.readme.outputs.changed == 'true' &&
-      (github.ref_name == github.event.repository.default_branch || github.ref_name == 'codex/astra-v2')
+      (github.ref_name == github.event.repository.default_branch ||
+       github.ref_name == 'codex/astra-v2')
+
     permissions:
       contents: write
       pull-requests: write
+
     runs-on: ubuntu-latest
     timeout-minutes: 5
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
 
-      - uses: actions/setup-node@v4
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
         with:
           node-version: 24
 
-      - uses: actions/download-artifact@v4
+      - name: Download generated README
+        uses: actions/download-artifact@v4
         with:
           name: brownie-readme
           path: ${{ runner.temp }}/brownie-readme
@@ -134,51 +200,90 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+
           fallback() {
             echo "::warning::$1 Download the brownie-readme artifact for the README and diff."
             exit 0
           }
+
           base="$GITHUB_REF_NAME"
           review="brownie/readme/$base/$GITHUB_SHA"
-          latest=$(git ls-remote --heads origin "refs/heads/$base") || fallback "Could not check the current branch tip."
-          [[ "${latest%%$'\t'*}" == "$GITHUB_SHA" ]] || fallback "The push was superseded."
+
+          latest=$(git ls-remote --heads origin "refs/heads/$base") ||
+            fallback "Could not check the current branch tip."
+
+          [[ "${latest%%$'\t'*}" == "$GITHUB_SHA" ]] ||
+            fallback "The push was superseded."
+
           candidate="$RUNNER_TEMP/brownie-readme/README.md"
+
           node --input-type=module - "$candidate" <<'NODE'
           import { readFileSync } from 'node:fs'
           import { START, END, replaceGeneratedSection } from './scripts/brownie/readme.mjs'
+
           const original = readFileSync('README.md', 'utf8')
           const incoming = readFileSync(process.argv[2], 'utf8')
+
           const begin = incoming.indexOf(START)
           const finish = incoming.indexOf(END)
-          const section = incoming.slice(begin + START.length, finish).replace(/^\r?\n/, '')
-          if (begin === -1 || finish <= begin || replaceGeneratedSection(original, section) !== incoming) {
+
+          if (begin === -1 || finish <= begin) {
+            throw new Error('Generated README markers are missing.')
+          }
+
+          const section = incoming
+            .slice(begin + START.length, finish)
+            .replace(/^\r?\n/, '')
+
+          if (replaceGeneratedSection(original, section) !== incoming) {
             throw new Error('The artifact changed content outside the generated README section.')
           }
           NODE
+
           cp "$candidate" README.md
           git add -- README.md
-          [[ "$(git diff --cached --name-only)" == 'README.md' ]]
+
+          [[ "$(git diff --cached --name-only)" == 'README.md' ]] ||
+            fallback "The generated README did not produce a README-only change."
+
           git -c user.name='github-actions[bot]' \
               -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
               commit -m 'scribble: refresh the generated project README'
 
-          existing=$(git ls-remote --heads origin "refs/heads/$review") || fallback "Could not check the review branch."
+          existing=$(git ls-remote --heads origin "refs/heads/$review") ||
+            fallback "Could not check the review branch."
+
           if [[ -n "$existing" ]]; then
-            git fetch --depth=2 origin "refs/heads/$review" || fallback "Could not verify the existing review branch."
+            git fetch --depth=2 origin "refs/heads/$review" ||
+              fallback "Could not verify the existing review branch."
+
             if [[ "$(git rev-parse FETCH_HEAD^)" != "$GITHUB_SHA" ||
                   "$(git diff --name-only "$GITHUB_SHA" FETCH_HEAD)" != 'README.md' ]] ||
                ! git show FETCH_HEAD:README.md | cmp -s "$candidate" -; then
               fallback "The review branch contains a different change."
             fi
           else
-            git push origin "HEAD:refs/heads/$review" || fallback "GitHub refused the review branch push."
+            git push origin "HEAD:refs/heads/$review" ||
+              fallback "GitHub refused the review branch push."
           fi
-          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$review" --base "$base" --state all --json url --jq '.[0].url // empty') ||
+
+          pr=$(gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --head "$review" \
+            --base "$base" \
+            --state all \
+            --json url \
+            --jq '.[0].url // empty') ||
             fallback "Could not look up an existing review PR."
+
           if [[ -n "$pr" ]]; then
-            echo "README review PR already exists for this push: $pr"
+            echo "README review PR already exists: $pr"
           else
-            gh pr create --repo "$GITHUB_REPOSITORY" --head "$review" --base "$base" \
+            gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
+              --head "$review" \
+              --base "$base" \
               --title 'scribble: refresh the generated project README' \
               --body 'Generated by Brownie Challenge 1 from tracked repository inputs. The update replaces only the marked generated section.' ||
               fallback "GitHub did not allow the workflow to create a PR."
