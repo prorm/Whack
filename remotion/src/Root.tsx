@@ -36,6 +36,9 @@ export const RemotionRoot: React.FC = () => {
         <Composition key={id} id={id} component={ViralReel} durationInFrames={900} fps={30} width={1080} height={1920}
           defaultProps={{ reelId: id }} calculateMetadata={calculateViralMetadata} />
       ))}
+      {/* Model-drafted reels from the reel studio render here with --props { reelId, spec, data }. */}
+      <Composition id="ViralDraft" component={ViralReel} durationInFrames={900} fps={30} width={1080} height={1920}
+        defaultProps={{ reelId: VIRAL_REEL_IDS[0] }} calculateMetadata={calculateViralMetadata} />
     </>
   );
 };

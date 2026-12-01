@@ -7,6 +7,7 @@ const Flux = lazy(() => import('./flux/Flux').then((m) => ({ default: m.Flux }))
 const Capable = lazy(() => import('./capable/Capable'))
 const OsPage = lazy(() => import('./os/ui/Pages'))
 const Workspace = lazy(() => import('./capx/experience/Workspace'))
+const ReelStudioPage = lazy(() => import('./capx/experience/ViralStudio'))
 const Sp = {
   home: lazy(() => import('./sp/Sp').then((m) => ({ default: m.SpHome }))),
   jobs: lazy(() => import('./sp/Sp').then((m) => ({ default: m.SpJobs }))),
@@ -37,7 +38,7 @@ const TITLES: Partial<Record<Route, string>> = {
   'sp-teach': 'Field Scar cards', 'capable-scars': 'Lab fault notes', 'codelab': 'CodeLab', 'datalab': 'DataLab', 'ailab': 'AI Pair',
   'infralab': 'InfraLab', 'capable': 'Practical Arena', 'capable-forge': 'Solar Forge',
   'flux-solar': 'The Cold Morning Killer', 'flux-pay': 'Charged Twice', 'flux-ev': 'The 9 PM Blackout',
-  'flux-studio': 'Capture studio', 'flux-queue': 'Master review queue',
+  'reel-studio': 'Reel studio', 'flux-studio': 'Capture studio', 'flux-queue': 'Master review queue',
 }
 
 class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -97,6 +98,7 @@ function Routes({ route }: { route: Route }) {
     case 'flux-ev': return <F v="ev" />
     case 'flux-studio': return <F v="studio" />
     case 'flux-queue': return <F v="queue" />
+    case 'reel-studio': return <ReelStudioPage />
     case 'not-found': return <main className="route-state"><h1>Page not found</h1><a href="#/home">Back to Learn</a></main>
     default: return <S v="home" />
   }

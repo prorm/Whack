@@ -26,7 +26,7 @@ export function checkSpec(spec, words, speechEnd) {
   return tl;
 }
 
-if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, "/")}` || process.argv[1].endsWith("viral_check.mjs")) {
+if (process.argv[1]?.endsWith("viral_check.mjs")) {
   let failed = 0;
   for (const spec of VIRAL_REELS) {
     try {

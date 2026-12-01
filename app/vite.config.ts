@@ -64,8 +64,9 @@ export default defineConfig({
   resolve: {
     // The interactive lesson player renders the same trusted Remotion scene components as the MP4 renderer.
     // One copy of React and Remotion is shared between the app and those components.
-    alias: { '@motion': join(import.meta.dirname, '../remotion/src/motion') },
-    dedupe: ['react', 'react-dom', 'remotion'],
+    alias: { '@motion': join(import.meta.dirname, '../remotion/src/motion'), '@viral': join(import.meta.dirname, '../remotion/src/viral-reels') },
+    // The viral reel engine (remotion/src/viral-reels) shares the app's three.js and react-three-fiber at runtime.
+    dedupe: ['react', 'react-dom', 'remotion', 'three', '@react-three/fiber'],
   },
   server: { fs: { allow: [join(import.meta.dirname, '..')] } },
 })

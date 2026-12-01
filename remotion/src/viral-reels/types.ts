@@ -72,6 +72,8 @@ export interface ViralReelSpec {
   id: string;
   /** Which course the cut belongs to (default payments). Shown in the HUD and the manifest. */
   course?: Course;
+  /** Present on a model-drafted reel from the studio: what was asked, of which reel, and which model wrote it. */
+  draft?: { baseId: string; mode: "explain" | "change"; part: number | null; request: string; model: string; checks: string[]; notes: string };
   title: string;
   /** Topic id from the brief. */
   conceptId: string;

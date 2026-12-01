@@ -33,6 +33,7 @@ export function ViralCutPlayer({ cut, autoPlay, showAnswerKey }: { cut: ViralCut
       <Badge>PAYLANE DEMO</Badge>
     </div>
     <PracticeQuestion cut={cut} prompt={ended ? 'The reel ended on this question.' : undefined} showAnswerKey={showAnswerKey} />
+    <a className="cx-button cx-secondary" href={`#/reel-studio?reel=${cut.id}`}>Didn't get a part? Ask the reel studio</a>
   </div>
 }
 

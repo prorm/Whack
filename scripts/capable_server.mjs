@@ -16,6 +16,8 @@ import { createPlatform, legacyAuthError, platformDisabled, platformPath } from 
 import { createMotionMedia } from './capx/motion_media.mjs'
 import { createReviewedMotionMedia } from './capx/reviewed_motion_media.mjs'
 import { createReelMedia } from './capx/reel_media.mjs'
+// Reel studio (model-drafted explain/change reels, local only). Optional: the app runs without it.
+const viralStudio = await import('../remotion/scripts/viral_studio.mjs').catch((error) => { console.warn(`Reel studio unavailable: ${error.message}`); return null })
 
 const root = resolve(import.meta.dirname, '../app/dist')
 loadEnvironment()
@@ -230,6 +232,7 @@ createServer(async (request, response) => {
       const [status, payload] = quick.public(shared[1])
       return json(response, status, payload)
     }
+    if (viralStudio && await viralStudio.handleViralStudio(request, response, pathname)) return
     if (motionMedia.matches(pathname) || reviewedMotion.matches(pathname) || reelMedia.matches(pathname)) return await motion(request, response, pathname)
     if (pathname.startsWith('/api/')) await api(request, response, pathname)
     else await file(request, response, pathname === '/verify' ? '/' : pathname)

@@ -30,3 +30,17 @@ Rules this follows: everything is fictional and labelled DEMO (no real companies
 level 1 (sarcastic; beeped words are never audible or shown), the AI pair is labelled a scripted simulation, and the
 end-card question is practice: watching or answering awards nothing. Reels 04 and 05 have no registry concept yet, so
 the learner feed never shows them; reviewers see all seven under Reel review → Viral cuts.
+
+## Reel studio (explain or change a part, in the browser)
+
+`#/reel-studio` in the app (served by `scripts/capable_server.mjs`, local clients only): pick a reel, pick a part,
+ask to **explain** it or **change** it. `remotion/scripts/viral_studio.mjs` asks Claude (`claude-opus-5-5`, effort
+`low`, cached system prompt with `types.ts` and two finished reels as examples) for a new spec, then code checks it:
+known actors/overlays, frame bounds, every cue spoken in order, tone lint and real-name lint, ≤ 2 beeps, word budget,
+answer index, and every `a ± b = c` / `a > b` in the model's own "checks" is recomputed. Failures go back to the model
+(≤ 2 repairs). The voice is generated (ElevenLabs within `MAX_TEST_BUDGET_USD`, else the $0 dry run) and the draft plays
+immediately in a Remotion `<Player>` with the same 3D engine; an MP4 render is optional. Drafts carry
+"AI DRAFT · NOT REVIEWED", are stored in `outputs/viral-studio/` and `remotion/public/viral/draft-*` (both gitignored),
+and every model call is written to the cost ledger. Measured here: draft ready in 38–64 s (model 30–55 s, voice 7–15 s),
+$0.13–0.22 per draft; MP4 render 95 s + 25 s one-time bundle. `node --test scripts/viral_studio.test.mjs` covers the
+checks. Env: `ANTHROPIC_API_KEY`, `VIRAL_DRAFT_MODEL`, `VIRAL_DRAFT_EFFORT`, `VIRAL_STUDIO=0|1`.
