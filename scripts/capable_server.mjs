@@ -11,7 +11,7 @@ import { createVoice } from './capable_voice.mjs'
 import { capableUpgrade } from './capable_upgrade.mjs'
 import { quickChecks } from './capable_quickcheck.mjs'
 import { loadVault, provable } from './codelab_exams.mjs'
-import { loadEnvironment } from './capx/platform/config.mjs'
+import { loadEnvironment, localDemoPageRedirect } from './capx/platform/config.mjs'
 import { createPlatform, legacyAuthError, platformDisabled, platformPath } from './capx/platform/index.mjs'
 
 const root = resolve(import.meta.dirname, '../app/dist')
@@ -177,6 +177,11 @@ async function file(request, response, pathname) {
 createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://localhost')
+    const redirect = localDemoPageRedirect(platform?.config, request, url)
+    if (redirect) {
+      response.writeHead(307, { Location: redirect, 'Cache-Control': 'no-store' })
+      return response.end()
+    }
     if (platformPath(url.pathname)) {
       if (!platform) return platformDisabled(response, url.pathname)
       if (url.pathname === '/health') return await platform.health(request, response)

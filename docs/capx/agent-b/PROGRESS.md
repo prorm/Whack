@@ -53,3 +53,8 @@
 - `check` passed 127 existing tests, lint with warnings, and the production build. `capx:check` passed seven tests with real PostgreSQL. `capx:assessment-check` validated 64 deterministic variants for each of six approved numeric blueprints.
 - The frozen seam was tested with an injected module and the labelled fixture. Real employer compilation, governed publishing, and market-driven replanning still require the Intelligence module. A private approved applied exam and verified isolation runtime are required for production CodeLab proof. The readiness matrix records the remaining scope. Paid API cost was USD 0.
 - The regular preview is running at `http://127.0.0.1:4173/#/learner`. PostgreSQL readiness and browser learner sign-in and sign-out passed on this instance. The isolated browser test listener was shut down.
+
+## 2026-12-01 Demo Sign-in Fix
+
+- Reproduced the sign-in failure at `localhost:4173`. The same seeded credentials succeeded at `127.0.0.1:4173`. In demo mode, the alternate loopback page address now redirects to the configured origin before authentication.
+- Chrome verified the redirect with the service worker active, followed by sign-in and sign-out. Offline FLUX practice still opened from the cache. All eight CAPABLE X tests passed, and the production build succeeded.

@@ -53,7 +53,11 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/') || request.headers.has('authorization')) return
   if (request.mode === 'navigate') {
     // Hash routes share one static shell. Do not store navigation URLs, including verification tokens.
-    if (NAVIGATION_PATHS.has(url.pathname)) event.respondWith(fromPack('/index.html', request))
+    if (NAVIGATION_PATHS.has(url.pathname)) {
+      const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
+      // Give the local server a chance to redirect a demo address before falling back offline.
+      event.respondWith(loopback ? fetch(request).catch(() => fromPack('/index.html', request)) : fromPack('/index.html', request))
+    }
   } else if (URLS.has(url.pathname)) {
     event.respondWith(fromPack(url.pathname, request))
   }

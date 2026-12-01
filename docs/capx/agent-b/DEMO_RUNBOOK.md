@@ -19,11 +19,15 @@ npm run capx:dev --prefix app
 If you selected a custom ignored file, export its absolute path as `CAPX_ENV_FILE`
 for Node and pass it to Compose with `--env-file`. Run every app route on the
 configured `APP_ORIGIN`. The demo default is `http://127.0.0.1:4173`.
+In demo mode, opening `http://localhost:4173` in the browser redirects to that
+configured address when both names point to the same local port.
 
 Open `/health`. Database readiness should be `ready`, with Intelligence marked
 `fixture` on the B-only branch. Sign in at `/#/learner` as
-`demo-ananya@capable.test` using the password used during seeding. The demo role
-control opens separate seeded identities.
+`demo-ananya@capable.test` using the value assigned to `CAPX_DEMO_PASSWORD` when
+the demo was seeded. Docker Compose runs the PostgreSQL database on this machine.
+The seed command creates the app accounts in that database. The demo role control
+opens separate seeded identities.
 
 ## Rehearse
 

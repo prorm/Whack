@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import test from 'node:test'
-import { loadEnvironment, settings } from '../../../scripts/capx/platform/config.mjs'
+import { loadEnvironment, localDemoPageRedirect, settings } from '../../../scripts/capx/platform/config.mjs'
 import { migrate, openDatabase } from '../../../scripts/capx/platform/db.mjs'
 import { createPlatform } from '../../../scripts/capx/platform/index.mjs'
 import { seedDemo } from '../../../scripts/capx/platform/seed.mjs'
@@ -18,6 +18,21 @@ test('demo and fixture config cannot be served on a production or remote listene
   assert.throws(() => settings(env, '0.0.0.0', 4173), /local development/)
   assert.throws(() => settings({ ...env, NODE_ENV: 'production', APP_ORIGIN: 'https://capable.test' }, '127.0.0.1', 4173), /local development/)
   assert.throws(() => settings({ ...env, APP_ORIGIN: 'http://127.0.0.1/path' }, '127.0.0.1', 4173), /origin/)
+})
+
+test('the alternate loopback address redirects demo page loads to the configured origin', () => {
+  const env = { DATABASE_URL: 'set', SESSION_SECRET: secret, CAPX_DEMO_MODE: '1' }
+  const config = settings(env, '127.0.0.1', 4173)
+  const request = (host, method = 'GET') => ({ method, headers: { host } })
+  const page = new URL('http://localhost:4173/?source=demo')
+  assert.equal(localDemoPageRedirect(config, request('localhost:4173'), page), 'http://127.0.0.1:4173/?source=demo')
+  assert.equal(localDemoPageRedirect(config, request('LOCALHOST:4173', 'HEAD'), new URL('/verify', page)), 'http://127.0.0.1:4173/verify')
+  for (const host of ['localhost:4174', '127.0.0.1:4173', 'localhost.example.test:4173']) {
+    assert.equal(localDemoPageRedirect(config, request(host), page), null)
+  }
+  assert.equal(localDemoPageRedirect(config, request('localhost:4173', 'POST'), page), null)
+  assert.equal(localDemoPageRedirect(config, request('localhost:4173'), new URL('/api/capx/v1/auth/csrf', page)), null)
+  assert.equal(localDemoPageRedirect(settings({ ...env, CAPX_DEMO_MODE: '0' }, '127.0.0.1', 4173), request('localhost:4173'), page), null)
 })
 
 async function serverFor(db, register) {

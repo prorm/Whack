@@ -23,7 +23,19 @@ export function settings(env, host, port) {
   const fixture = env.CAPX_FIXTURE_MODE === '1'
   if ((demo || fixture) && (!loopback || !development)) throw new Error('CAPABLE X demo and fixture modes require a local development listener.')
   if (fixture && !demo) throw new Error('Fixture mode requires CAPX_DEMO_MODE=1.')
-  return { origin, publicOrigin, secret: env.SESSION_SECRET, demo, fixture }
+  const canonical = new URL(origin)
+  const localNames = ['localhost', '127.0.0.1']
+  const alias = localNames.find((name) => name !== canonical.hostname)
+  const demoAliasHost = demo && canonical.protocol === 'http:' && localNames.includes(canonical.hostname)
+    && Number(canonical.port || 80) === port ? `${alias}${canonical.port ? `:${canonical.port}` : ''}` : null
+  return { origin, publicOrigin, secret: env.SESSION_SECRET, demo, fixture, demoAliasHost }
+}
+
+export function localDemoPageRedirect(config, { method, headers }, { pathname, search }) {
+  if (!config?.demoAliasHost || headers.host?.toLowerCase() !== config.demoAliasHost) return null
+  if (method !== 'GET' && method !== 'HEAD') return null
+  if (pathname !== '/' && pathname !== '/verify') return null
+  return config.origin + pathname + search
 }
 
 function originOf(value, key) {
