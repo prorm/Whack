@@ -15,7 +15,7 @@ from google import genai
 from google.genai import types
 
 from .cost_ledger import CostLedger, estimate_images, estimate_video
-from .settings import model_registry, settings
+from .settings import model_registry, require_legacy_provider_enabled, settings
 
 
 class ModelUnavailable(RuntimeError):
@@ -24,6 +24,7 @@ class ModelUnavailable(RuntimeError):
 
 class VertexClients:
     def __init__(self, ledger: CostLedger):
+        require_legacy_provider_enabled()
         s = settings()
         self.ledger = ledger
         if s.use_vertex:

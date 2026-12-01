@@ -34,11 +34,23 @@ export function createAdcTokenProvider({ env = process.env, fetchImpl = fetch, r
   let inflight = null
 
   async function credentialFile() {
-    const explicit = env.CAPX_VERTEX_ADC_PATH || env.GOOGLE_APPLICATION_CREDENTIALS
-    const path = explicit || join(env.HOME || homedir(), '.config', 'gcloud', 'application_default_credentials.json')
+    const pinned = env.CAPX_VERTEX_ADC_PATH
+    if (env.CAPX_RELEASE_LIVE === '1' && !pinned && env.CAPX_ADC_METADATA !== '1') {
+      throw new AdcError('ADC_RELEASE_PIN_REQUIRED', 'Set the release process credential path explicitly.')
+    }
+    const explicit = pinned || (env.CAPX_RELEASE_LIVE === '1' ? null : env.GOOGLE_APPLICATION_CREDENTIALS)
+    const gcloudRoot = env.APPDATA ? join(env.APPDATA, 'gcloud') : join(env.HOME || homedir(), '.config', 'gcloud')
+    if (!explicit && env.CAPX_RELEASE_LIVE === '1' && env.CAPX_ADC_METADATA === '1') return null
+    const path = explicit || join(gcloudRoot, 'application_default_credentials.json')
     try {
-      return { path, json: JSON.parse(await readFile(path, 'utf8')), explicit: Boolean(explicit) }
+      const json = JSON.parse(await readFile(path, 'utf8'))
+      const project = env.CAPX_GCP_PROJECT || env.CAPX_VERTEX_PROJECT
+      if (env.CAPX_RELEASE_LIVE === '1' && json.type === 'service_account' && project && json.project_id !== project) {
+        throw new AdcError('ADC_PROJECT_MISMATCH', 'The release credential does not match the configured project.')
+      }
+      return { path, json, explicit: Boolean(explicit) }
     } catch (error) {
+      if (error instanceof AdcError) throw error
       if (explicit) throw new AdcError('ADC_FILE_UNREADABLE', 'The configured credentials file could not be read.')
       if (error?.code === 'ENOENT') return null
       throw new AdcError('ADC_FILE_UNREADABLE', 'The default credentials file could not be read.')

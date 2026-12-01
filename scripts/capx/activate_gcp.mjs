@@ -5,6 +5,7 @@
 //   node scripts/capx/activate_gcp.mjs --identity       # + mint an access token through ADC (token never printed)
 //   node scripts/capx/activate_gcp.mjs --discover       # + check each configured model ID exists in the publisher catalog (no tokens billed)
 //   node scripts/capx/activate_gcp.mjs --smoke A1 --yes-spend   # + one budgeted live call per named stage, then a cached replay
+//   node scripts/capx/activate_gcp.mjs --budget --voice-smoke # read the ledger and the existing voice subscription; no synthesis
 //
 // Every paid call goes through the PostgreSQL budget ledger with a fail-closed reservation. The smoke refuses to run
 // without --yes-spend, without CAPX_AI_MODE=live, or when the total reservation exceeds CAPX_SMOKE_MAX_MICRODOLLARS
@@ -18,6 +19,7 @@ import { budgetConfig, createAiClient } from './intelligence/ai/client.mjs'
 import { loadAiConfig, publicAiConfig } from './intelligence/ai/config.mjs'
 import { PROMPTS } from './intelligence/ai/prompts.mjs'
 import { createBudgetLedger } from './intelligence/providers.mjs'
+import { createTimedNarration } from './intelligence/voice.mjs'
 import { getCapabilities, getAssessmentCatalog } from './platform/registry.mjs'
 import { compileWorkProfile } from './intelligence/compiler.mjs'
 import { buildCourse } from './intelligence/curriculum.mjs'
@@ -48,7 +50,7 @@ for (const stage of view.stages) {
       : `${stage.modelEnv}: ${stage.reason}`,
   })
 }
-step('ElevenLabs', 'PASS', { note: `${config.elevenLabs.mode}: ${config.elevenLabs.reason} No outbound request is possible in this release.` })
+step('ElevenLabs', 'PASS', { note: `${config.elevenLabs.mode}: ${config.elevenLabs.reason}` })
 
 // 2. Credentials
 const adc = createAdcTokenProvider({ env })
@@ -93,12 +95,12 @@ if (flag('--discover')) {
 if (smokeStages.length) {
   const limit = Number(env.CAPX_SMOKE_MAX_MICRODOLLARS ?? 250_000)
   const unknown = smokeStages.filter((stage) => !PROMPTS[stage] || !['A1', 'A2', 'A3', 'MENTOR'].includes(stage))
-  const planned = smokeStages.reduce((sum, stage) => sum + (config.stages[stage]?.reservationMicrodollars ?? 0) * 2, 0)
+  const planned = smokeStages.reduce((sum, stage) => sum + (config.stages[stage]?.reservationMicrodollars ?? 0) * 4, 0)
   if (unknown.length) step('Live smoke', 'FAIL', { note: `smoke supports A1, A2, A3 and MENTOR; not ${unknown.join(', ')}` })
   else if (smokeStages.some((stage) => config.stages[stage].mode !== 'live')) step('Live smoke', 'FAIL', { note: `not live-configured: ${smokeStages.filter((stage) => config.stages[stage].mode !== 'live').join(', ')}` })
   else if (!flag('--yes-spend')) step('Live smoke', 'SKIP', { note: `would reserve up to ${(planned / 1e6).toFixed(4)} USD; add --yes-spend to run` })
   else if (config.mode !== 'live') step('Live smoke', 'FAIL', { note: 'set CAPX_AI_MODE=live' })
-  else if (planned > limit) step('Live smoke', 'FAIL', { note: `planned reservation ${(planned / 1e6).toFixed(4)} USD exceeds CAPX_SMOKE_MAX_MICRODOLLARS` })
+  else if (!Number.isSafeInteger(limit) || limit < 1 || planned > limit) step('Live smoke', 'FAIL', { note: `planned reservation ${(planned / 1e6).toFixed(4)} USD exceeds CAPX_SMOKE_MAX_MICRODOLLARS or the ceiling is invalid` })
   else if (!env.DATABASE_URL) step('Live smoke', 'FAIL', { note: 'DATABASE_URL is required so the ledger can reserve' })
   else {
     const db = openDatabase(env.DATABASE_URL)
@@ -136,7 +138,8 @@ if (smokeStages.length) {
       }
       const after = await ledger.summary('capx-activation-smoke')
       report.budget = { committedBefore: before.committedMicrodollars, committedAfter: after.committedMicrodollars, estimatedAfter: after.estimatedMicrodollars,
-        actualBilling: 'not available from the ledger; read Cloud Billing reports' }
+        historicalCommitted: after.historicalCommittedMicrodollars, totalCommitted: after.totalCommittedMicrodollars,
+        remaining: after.remainingMicrodollars, actualBilling: 'not available from the ledger; read Cloud Billing reports' }
       step('Reservations recorded', 'PASS', { note: `committed ${(before.committedMicrodollars / 1e6).toFixed(4)} → ${(after.committedMicrodollars / 1e6).toFixed(4)} USD; estimated ${(after.estimatedMicrodollars / 1e6).toFixed(4)} USD` })
     } finally {
       await db.close()
@@ -144,8 +147,29 @@ if (smokeStages.length) {
   }
 }
 
-if (flag('--voice-smoke')) {
-  step('ElevenLabs voice smoke', 'SKIP', { note: 'not executable in this release. Follow docs/capx/release/GCP_ACTIVATION.md § Voice, which needs a separate approved integration and budget.' })
+if (flag('--budget') || flag('--voice-smoke')) {
+  if (!env.DATABASE_URL) step('Provider ledger', 'FAIL', { note: 'Use the migrated release DATABASE_URL.' })
+  else {
+    const db = openDatabase(env.DATABASE_URL)
+    try {
+      if (flag('--budget')) {
+        report.ledger = await createBudgetLedger(db, budgetConfig(env)).summary()
+        step('Release ledger', 'PASS', { note: `$${(report.ledger.totalCommittedMicrodollars / 1e6).toFixed(6)} committed, including audited history.` })
+      }
+      if (flag('--voice-smoke')) {
+        const voice = createTimedNarration({ db, env })
+        const account = await voice.subscription()
+        report.voice = { ...await voice.summary(), account }
+        step('ElevenLabs subscription', account.noOverage ? 'PASS' : 'FAIL', {
+          note: `${account.remainingCredits} included credits reported, ${account.noOverage ? 'overage disabled' : 'overage status blocks synthesis'}. Read-only check.`,
+        })
+      }
+    } catch (error) {
+      step('Provider checks', 'FAIL', { note: error.code ?? 'PROVIDER_CHECK_FAILED' })
+    } finally {
+      await db.close()
+    }
+  }
 }
 
 const dir = resolve(import.meta.dirname, '../../outputs/capx-activation')

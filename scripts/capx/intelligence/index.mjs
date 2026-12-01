@@ -1,6 +1,6 @@
 import { redactKnownPatterns, validateSemanticProposal } from './compiler.mjs';
 import { DEMO_ROLES } from './demo-fixtures.mjs';
-import { createBudgetLedger, createVertexProposer, loadProviderConfig } from './providers.mjs';
+import { createBudgetLedger, createVertexProposer, HARD_CAP_MICRODOLLARS, loadProviderConfig } from './providers.mjs';
 import { createSourceScouts, discoverUnitResources } from './sources.mjs';
 import { coachFromPublishedUnit, suggestModeration } from './explain.mjs';
 import { listEvaluations, selectResource } from './resource-review.mjs';
@@ -193,7 +193,7 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
   add('GET', '/admin/budget', async ({ principal, query }) => {
     operationsScope(principal);
     const summary = await ledger.summary(query.courseId);
-    return { ...summary, capMicrodollars: summary.globalCapMicrodollars, ...semantic.status(), elevenLabs: 'disabled' };
+    return { ...summary, capMicrodollars: summary.globalCapMicrodollars, ...semantic.status(), elevenLabs: publicAiConfig(loadAiConfig(env)).elevenLabs.mode };
   });
   add('GET', '/admin/source-health', async ({ principal }) => {
     operationsScope(principal);
@@ -204,8 +204,9 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
   async function settings() {
     const result = await db.query('SELECT name,enabled FROM capx_intel.feature_flags');
     const flags = new Map(result.rows.map(item => [item.name, item.enabled]));
+    const ai = publicAiConfig(loadAiConfig(env));
     return { pipelineEnabled: flags.get('pipeline') !== false, semanticEnabled: flags.get('semantic') === true, aiStagesEnabled: flags.get('ai_stages') !== false,
-      provider: semantic.status(), ai: publicAiConfig(loadAiConfig(env)), hardCapMicrodollars: 10_000_000, elevenLabs: 'disabled' };
+      provider: semantic.status(), ai, hardCapMicrodollars: HARD_CAP_MICRODOLLARS, elevenLabs: ai.elevenLabs.mode };
   }
   add('GET', '/admin/settings', ({ principal }) => {
     operationsScope(principal);

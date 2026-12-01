@@ -19,7 +19,7 @@ const rolePath = '/employer/roles/' + roleId;
 
 test('PostgreSQL contract, review, immutable publication, lease recovery and real stack diff', { skip: !url && 'Set CAPX_INTEL_TEST_DATABASE_URL to a loopback admin database' }, async t => {
   const db = await disposableDatabase(t, url);
-  assert.deepEqual(await migratePreview(db), ['intelligence:001_domain.sql', 'intelligence:002_providers.sql', 'intelligence:003_resource_evaluations.sql', 'intelligence:004_ai_stages.sql']);
+  assert.deepEqual(await migratePreview(db), ['intelligence:001_domain.sql', 'intelligence:002_providers.sql', 'intelligence:003_resource_evaluations.sql', 'intelligence:004_ai_stages.sql', 'intelligence:006_release_provider_budget.sql', 'intelligence:007_scribe_usage.sql']);
   assert.deepEqual(await migratePreview(db), []);
   const audits = [];
   const services = fixtureServices({

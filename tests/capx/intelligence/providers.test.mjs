@@ -29,7 +29,7 @@ test('default and missing price disable Vertex and ElevenLabs routes only record
     getAccessToken: () => ++accessed, fetchImpl: () => ++accessed, sanitize: () => ++accessed })
   assert.equal((await proposer.propose({ courseId: 'role-fixture', source, capabilities })).mode, 'deterministic')
   assert.equal(loadProviderConfig(providerEnv({ CAPX_VERTEX_PRICE_JSON: '{}' })).enabled, false)
-  assert.equal(loadProviderConfig(providerEnv({ CAPX_BUDGET_MICRODOLLARS: '10000000' })).globalCap, SESSION_CAP_MICRODOLLARS)
+  assert.equal(loadProviderConfig(providerEnv({ CAPX_BUDGET_MICRODOLLARS: '25000000' })).globalCap, SESSION_CAP_MICRODOLLARS)
   assert.deepEqual(await createNarrator().narrate({ contentHash: 'anything' }), { mode: 'disabled', status: 'narration_pending' })
   assert.deepEqual(await createTranscriber({ recordings: new Map([['a', { text: 'Recording fixture' }]]) }).transcribe({ contentHash: 'a' }),
     { mode: 'cached', text: 'Recording fixture' })

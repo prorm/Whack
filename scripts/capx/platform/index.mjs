@@ -1,7 +1,7 @@
 import { createAuth } from './auth.mjs'
 import { settings } from './config.mjs'
 import { openDatabase } from './db.mjs'
-import { ApiError, requireOrg, requireRole, unavailable, unauthorized } from './errors.mjs'
+import { ApiError, invalid, requireOrg, requireRole, unavailable, unauthorized } from './errors.mjs'
 import { discoverIntelligence, installIntelligence, intelligenceRoutes } from './intelligence.mjs'
 import { createEvidence } from './evidence.mjs'
 import { registerFixture } from './fixture.mjs'
@@ -62,6 +62,7 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
     },
   }
   const registration = register === undefined ? await discoverIntelligence() : register
+  const scribe = registration ? (await import('../intelligence/scribe.mjs')).createScribe({ db, env }) : null
   const fixture = !registration && config.fixture
   const install = registration ?? (fixture ? registerFixture : null)
   intelligence = install
@@ -95,7 +96,21 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
   route('POST', '/evidence/shares/:id/revoke', async ({ principal, params }) => ({ data: await evidence.revoke(principal, params.id) }))
   route('GET', '/public/receipts/:token', async ({ params }) => ({ data: await evidence.publicReceipt(params.token) }), 'public')
   route('GET', '/admin/analytics', async ({ principal }) => ({ data: await services.getAnalytics({ principal }) }))
-  const context = { route, db, evidence, audit, auth, getIssuer, now }
+  route('GET', '/voice/status', ({ principal }) => {
+    requireRole(principal, ['learner','employer'])
+    return { data: { available: scribe?.enabled() ?? false } }
+  })
+  route('POST', '/employer/work-profile/transcribe', async ({ principal, body }) => {
+    requireRole(principal, ['employer'])
+    const orgId = body.orgId ?? principal.orgIds[0]
+    if (typeof orgId !== 'string' || !orgId || orgId.length > 160) throw invalid('Choose your work profile organization.')
+    requireOrg(principal, orgId)
+    if (!scribe?.enabled()) throw unavailable('SCRIBE_DISABLED', 'Voice transcription is unavailable. You can type instead.')
+    await auth.rateLimit(`profile-transcribe:${principal.userId}`, 4, 900)
+    return { data: await scribe.transcribe({ actorId: principal.userId, subjectId: orgId, purpose: 'work-profile',
+      media: body.media, consent: body.consent, language: body.language }) }
+  }, 'session', 700_000)
+  const context = { route, db, evidence, audit, auth, getIssuer, now, scribe }
   registerLearner({ ...context, optionalIntelligence: () => intelligence })
   registerWorkplace(context)
   registerTrials(context)

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .settings import model_registry, settings
+from .settings import model_registry, require_legacy_provider_enabled, settings
 
 
 class BudgetExceeded(RuntimeError):
@@ -90,6 +90,7 @@ class CostLedger:
         return sum(r.usd for r in self.records)
 
     def guard(self, estimate_usd: float, what: str) -> None:
+        require_legacy_provider_enabled()
         total = self.spent_total()
         if total + estimate_usd > self.budget:
             raise BudgetExceeded(
@@ -98,6 +99,7 @@ class CostLedger:
 
     @contextmanager
     def track(self, test: str, model: str, modality: str):
+        require_legacy_provider_enabled()
         rec = CallRecord(run_id=self.run_id, test=test, model=model, modality=modality)
         t0 = time.perf_counter()
         try:

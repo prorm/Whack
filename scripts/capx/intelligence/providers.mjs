@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
-export const HARD_CAP_MICRODOLLARS = 10_000_000
-export const SESSION_CAP_MICRODOLLARS = 8_000_000
+export const HARD_CAP_MICRODOLLARS = 20_000_000
+export const SESSION_CAP_MICRODOLLARS = 18_000_000
+export const SAFETY_RESERVE_MICRODOLLARS = HARD_CAP_MICRODOLLARS - SESSION_CAP_MICRODOLLARS
+export const excludedVertexModel = (model) => /^gemini-4-neon(?:[.-]|$)|cyber-permissive/i.test(model ?? '')
 export const REQUIREMENTS_PROMPT_VERSION = 'requirement-proposals-v1'
 const MODEL_NAME = /^[a-z][a-z0-9.-]{1,79}$/
 const SUBJECT_ID = /^[a-zA-Z0-9._:-]{1,160}$/
@@ -26,6 +28,12 @@ function capFromEnv(value, fallback, maximum) {
   if (value === undefined || value === '') return Math.min(fallback, maximum)
   if (!/^\d{1,8}$/.test(String(value))) return 0
   return Math.min(Number(value), maximum)
+}
+
+export function providerBudgetConfig(env) {
+  const globalCap = capFromEnv(env.CAPX_BUDGET_MICRODOLLARS, SESSION_CAP_MICRODOLLARS, SESSION_CAP_MICRODOLLARS)
+  return { globalCap, dailyCap: capFromEnv(env.CAPX_DAY_BUDGET_MICRODOLLARS, 2_000_000, globalCap),
+    courseCap: capFromEnv(env.CAPX_COURSE_BUDGET_MICRODOLLARS, 2_000_000, globalCap), includeHistorical: true }
 }
 
 function configuredPrice(value, model, location, day) {
@@ -62,18 +70,17 @@ export function loadProviderConfig(env = process.env, now = new Date()) {
   const model = env.CAPX_VERTEX_MODEL
   const location = env.CAPX_VERTEX_LOCATION ?? 'global'
   const price = configuredPrice(env.CAPX_VERTEX_PRICE_JSON, model, location, now.toISOString().slice(0, 10))
-  const globalCap = capFromEnv(env.CAPX_BUDGET_MICRODOLLARS, SESSION_CAP_MICRODOLLARS, SESSION_CAP_MICRODOLLARS)
-  const dailyCap = capFromEnv(env.CAPX_DAY_BUDGET_MICRODOLLARS, 2_000_000, globalCap)
-  const courseCap = capFromEnv(env.CAPX_COURSE_BUDGET_MICRODOLLARS, 2_000_000, globalCap)
+  const budget = providerBudgetConfig(env)
   const enabled = env.CAPX_VERTEX_LIVE === '1'
   const identityReady = typeof project === 'string' && /^[a-z][a-z0-9-]{4,29}$/.test(project) &&
     MODEL_NAME.test(model) && typeof model === 'string' && (location === 'global' || /^[a-z]+-[a-z]+\d$/.test(location))
   let reason = null
   if (!enabled) reason = 'Live Vertex is disabled.'
   else if (!identityReady) reason = 'Vertex project, location or model configuration is missing.'
+  else if (excludedVertexModel(model)) reason = 'That Vertex model is excluded from this release.'
   else if (!price) reason = 'A current verified price and token ceiling are required.'
-  else if (!globalCap || !dailyCap || !courseCap) reason = 'At least one budget cap is zero.'
-  return { project, model, location, price, globalCap, dailyCap, courseCap, enabled: !reason, reason,
+  else if (!budget.globalCap || !budget.dailyCap || !budget.courseCap) reason = 'At least one budget cap is zero.'
+  return { project, model, location, price, ...budget, enabled: !reason, reason,
     elevenLabs: { mode: 'disabled', configured: Boolean(env.ELEVENLABS_API_KEY || env.XI_API_KEY), networkAllowed: false } }
 }
 
@@ -82,6 +89,14 @@ export function createBudgetLedger(db, configuration = {}) {
   const globalCap = clamp(configuration.globalCap, SESSION_CAP_MICRODOLLARS, SESSION_CAP_MICRODOLLARS)
   const dayCap = clamp(configuration.dailyCap, 2_000_000, globalCap)
   const courseCap = clamp(configuration.courseCap, 2_000_000, globalCap)
+
+  async function historical(connection) {
+    if (configuration.includeHistorical !== true) return 0
+    const { rows: [baseline] } = await connection.query('SELECT vertex_microdollars FROM capx_intel.release_provider_baseline WHERE singleton=true')
+    const amount = Number(baseline?.vertex_microdollars)
+    if (!nonnegative(amount) || amount < 9_500_000) throw new ProviderError('BUDGET_NOT_RECONCILED', 'The cumulative provider budget baseline is unavailable.')
+    return amount
+  }
 
   const totals = `SELECT COALESCE(sum(reserved_microdollars), 0) AS committed,
     COALESCE(sum(estimated_microdollars), 0) AS estimated,
@@ -100,6 +115,7 @@ export function createBudgetLedger(db, configuration = {}) {
           !nonnegative(microdollars, HARD_CAP_MICRODOLLARS) || microdollars === 0) {
         throw new ProviderError('UNKNOWN_COST', 'A positive, bounded reservation and price basis are required.')
       }
+      if (excludedVertexModel(model)) throw new ProviderError('MODEL_EXCLUDED', 'That Vertex model is excluded from this release.', 422)
       return db.transaction(async (tx) => {
         const { rows: [control] } = await tx.query(`SELECT halted_reason,
           worker_expires_at > clock_timestamp() AS worker_active
@@ -107,7 +123,8 @@ export function createBudgetLedger(db, configuration = {}) {
         if (!control || control.halted_reason) throw new ProviderError('PROVIDER_HALTED', 'Live provider reservations are halted.')
         if (exclusive && control.worker_active) throw new ProviderError('PROVIDER_BUSY', 'The paid worker is already processing a request.', 429)
         const { rows: [used] } = await tx.query(totals, [courseId])
-        if (Number(used.committed) + microdollars > globalCap || Number(used.today) + microdollars > dayCap ||
+        const baseline = await historical(tx)
+        if (baseline + Number(used.committed) + microdollars > globalCap || Number(used.today) + microdollars > dayCap ||
             Number(used.course) + microdollars > courseCap) {
           throw new ProviderError('BUDGET_EXCEEDED', 'The reservation would exceed a provider budget cap.', 429)
         }
@@ -116,7 +133,7 @@ export function createBudgetLedger(db, configuration = {}) {
           (reservation_id, course_id, provider, model, prompt_version, price_basis, reserved_microdollars, state)
           VALUES ($1, $2, 'vertex', $3, $4, $5, $6, 'reserved')`, [id, courseId, model, promptVersion, priceBasis, microdollars])
         if (exclusive) await tx.query(`UPDATE capx_intel.provider_controls
-          SET worker_reservation_id = $1, worker_expires_at = clock_timestamp() + interval '40 seconds'
+          SET worker_reservation_id = $1, worker_expires_at = clock_timestamp() + interval '150 seconds'
           WHERE singleton = true`, [id])
         return { id, reservedMicrodollars: microdollars }
       })
@@ -143,11 +160,15 @@ export function createBudgetLedger(db, configuration = {}) {
       })
     },
     async summary(courseId = null) {
-      const [{ rows: [used] }, { rows: [control] }] = await Promise.all([
+      const [{ rows: [used] }, { rows: [control] }, prior] = await Promise.all([
         db.query(totals, [courseId]), db.query('SELECT halted_reason FROM capx_intel.provider_controls WHERE singleton = true'),
+        historical(db),
       ])
+      const committed = Number(used.committed)
       return { hardCapMicrodollars: HARD_CAP_MICRODOLLARS, globalCapMicrodollars: globalCap,
-        dayCapMicrodollars: dayCap, courseCapMicrodollars: courseCap, committedMicrodollars: Number(used.committed),
+        safetyReserveMicrodollars: SAFETY_RESERVE_MICRODOLLARS, historicalCommittedMicrodollars: prior,
+        totalCommittedMicrodollars: prior + committed, remainingMicrodollars: Math.max(0, globalCap - prior - committed),
+        dayCapMicrodollars: dayCap, courseCapMicrodollars: courseCap, committedMicrodollars: committed,
         estimatedMicrodollars: Number(used.estimated), todayCommittedMicrodollars: Number(used.today),
         courseCommittedMicrodollars: courseId ? Number(used.course) : null, uncertainReservations: Number(used.uncertain),
         outstandingReservations: Number(used.in_flight_or_interrupted), haltedReason: control?.halted_reason ?? null,

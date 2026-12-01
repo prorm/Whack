@@ -1,6 +1,8 @@
 // ElevenLabs speech-to-text for the demo server: the viva after an unseen trial, and spoken job descriptions.
 // It only transcribes. Grading stays in code (app/src/os/viva.ts). Audio is never stored or logged; only the text is kept.
 // Noise is handled at capture (a close mic and the browser's own noise suppression), not by a paid cleanup pass.
+import { legacyProviderBlocked } from './capx/legacy_provider_policy.mjs'
+
 const API = 'https://api.elevenlabs.io/v1'
 const STT_MODEL = 'scribe_v2'
 const MAX_AUDIO_BYTES = 1_200_000
@@ -61,11 +63,11 @@ export function createVoice(db, { env = process.env, fetcher = fetch } = {}) {
   }
 
   return {
-    enabled: () => env.CAPABLE_ELEVENLABS_ENABLED !== '0' && Boolean(key),
+    enabled: () => !legacyProviderBlocked(env) && env.CAPABLE_ELEVENLABS_ENABLED !== '0' && Boolean(key),
     /** Transcribe one clip. purpose is 'viva' or 'demand'; perHour limits each purpose across the server. */
     async transcribe({ audio, mime, keyterms = [], language, purpose, perHour = 60 }) {
       const clip = readClip(audio, mime)
-      if (env.CAPABLE_ELEVENLABS_ENABLED === '0' || !key) throw new VoiceError('Voice transcription is unavailable. You can type your answer instead.')
+      if (legacyProviderBlocked(env) || env.CAPABLE_ELEVENLABS_ENABLED === '0' || !key) throw new VoiceError('Voice transcription is unavailable. You can type your answer instead.')
       if (used.get().clips >= cap) throw new VoiceError('The demo transcription budget is used up. You can type your answer instead.', 429)
       if (recent.get(purpose, Date.now() - 3_600_000).clips >= perHour) throw new VoiceError('Too many recordings this hour. You can type your answer instead.', 429)
       const terms = keyterms.filter((t) => typeof t === 'string' && /^[^\n]{1,50}$/.test(t) && t.trim().split(/\s+/).length <= 5).slice(0, 100)

@@ -30,7 +30,7 @@ async function resultView(tx, id) {
   return { receipt: asReceiptDTO(row, record), outcomes: record.items, overtime: record.overtime }
 }
 
-export function registerTrials({ route, db, auth, audit, getIssuer, now = () => new Date() }) {
+export function registerTrials({ route, db, auth, audit, getIssuer, scribe, now = () => new Date() }) {
   route('GET', '/trials/active/:id', async ({ principal, params, current }) => {
     requireRole(principal, ['learner'])
     blueprint(params.id)
@@ -103,6 +103,18 @@ export function registerTrials({ route, db, auth, audit, getIssuer, now = () => 
     })
   })
 
+  route('POST', '/trials/:id/viva/transcribe', async ({ params, current, body }) => {
+    const row = await owned(db, params.id, current)
+    if (row.submitted_at || now() > row.expires_at) throw appeal('This trial can no longer receive a viva.')
+    if (!scribe?.enabled()) throw new ApiError(503, 'SCRIBE_DISABLED', 'Voice transcription is unavailable. You can type instead.')
+    await auth.rateLimit(`viva-transcribe:${row.learner_id}`, 4, 900)
+    const data = await scribe.transcribe({ actorId: row.learner_id, subjectId: row.id, purpose: 'viva',
+      media: body.media, consent: body.consent, language: body.language })
+    const confirmed = await owned(db, params.id, current)
+    if (confirmed.submitted_at || now() > confirmed.expires_at) throw appeal('This trial can no longer receive a viva.')
+    return { data }
+  }, 'session', 700_000)
+
   route('POST', '/trials/:id/viva', async ({ params, current, body }) => {
     const text = typeof body.text === 'string' ? body.text.trim() : ''
     if (text.length < 1 || text.length > 600) throw invalid('Type an explanation of up to 600 characters.')
@@ -110,11 +122,15 @@ export function registerTrials({ route, db, auth, audit, getIssuer, now = () => 
       const row = await owned(tx, params.id, current, true)
       if (row.submitted_at) throw appeal('The viva must be recorded before the trial is submitted.')
       if (now() > row.expires_at) throw appeal('The exam timer has expired.')
+      const spoken = body.transcriptionId !== undefined
+      if (spoken && !await scribe?.verifiesViva(tx, { transcriptionId: body.transcriptionId, actorId: row.learner_id, trialId: row.id, text })) {
+        throw invalid('The transcription does not match this trial and explanation. Save edited text as a typed explanation.')
+      }
       const hash = digest(text)
       await tx.query(`INSERT INTO capx_core.trial_vivas (trial_id, transcript, digest) VALUES ($1, $2, $3)
         ON CONFLICT (trial_id) DO UPDATE SET transcript = EXCLUDED.transcript, digest = EXCLUDED.digest`, [row.id, text, hash])
       await tx.query('UPDATE capx_core.trials SET viva_digest = $1 WHERE id = $2', [hash, row.id])
-      return { data: { saved: true, digest: hash, source: 'typed', review: 'pending' } }
+      return { data: { saved: true, digest: hash, source: spoken ? 'voice' : 'typed', review: 'pending' } }
     })
   })
 }

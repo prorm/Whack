@@ -10,13 +10,13 @@ export function send(response, status, value, cookies) {
   response.end(JSON.stringify(value))
 }
 
-async function bodyOf(request) {
+async function bodyOf(request, maxBytes) {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] ?? '')) throw invalid('Send a JSON request.')
   const chunks = []
   let size = 0
   for await (const chunk of request) {
     size += chunk.byteLength
-    if (size > 128_000) throw invalid('Request body is too large.')
+    if (size > maxBytes) throw invalid('Request body is too large.')
     chunks.push(chunk)
   }
   let body
@@ -40,7 +40,7 @@ function segments(path) {
 
 export function createRouter(auth, log) {
   const routes = []
-  function route(method, path, handler, access = 'session') {
+  function route(method, path, handler, access = 'session', maxBodyBytes = 128_000) {
     const verb = method.toUpperCase()
     if (!['GET', ...mutating].includes(verb) || typeof handler !== 'function' || !path.startsWith('/') || path.startsWith(prefix)) {
       throw new Error(`Invalid route registration for ${method} ${path}`)
@@ -49,7 +49,8 @@ export function createRouter(auth, log) {
     if (parts.some((part) => !/^:?[A-Za-z0-9._-]+$/.test(part))) throw new Error(`Invalid route path ${path}`)
     const pattern = parts.map((part) => part.startsWith(':') ? ':' : part).join('/')
     if (routes.some((entry) => entry.verb === verb && entry.pattern === pattern)) throw new Error(`Duplicate route ${verb} ${path}`)
-    routes.push({ verb, parts, handler, pattern, access, specificity: parts.filter((part) => !part.startsWith(':')).length })
+    if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1 || maxBodyBytes > 700_000) throw new TypeError('Invalid route body limit.')
+    routes.push({ verb, parts, handler, pattern, access, maxBodyBytes, specificity: parts.filter((part) => !part.startsWith(':')).length })
     routes.sort((a, b) => b.specificity - a.specificity)
   }
 
@@ -65,7 +66,7 @@ export function createRouter(auth, log) {
       const current = matched.access === 'session' ? await auth.session(request.headers) : null
       if (matched.access === 'session' && !current) throw unauthorized()
       if (mutating.has(method)) auth.checkMutation(request.headers, current, { login: matched.access === 'login' })
-      const body = mutating.has(method) ? await bodyOf(request) : undefined
+      const body = mutating.has(method) ? await bodyOf(request, matched.maxBodyBytes) : undefined
       const result = await matched.handler({
         params, query: Object.fromEntries(url.searchParams), body, principal: current?.principal ?? null,
         requestId, headers: request.headers, current, address: request.socket.remoteAddress,

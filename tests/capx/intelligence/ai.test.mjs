@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { generateKeyPairSync, createVerify } from 'node:crypto'
 import test from 'node:test'
 import { createAdcTokenProvider } from '../../../scripts/capx/intelligence/ai/adc.mjs'
-import { createAiClient, createMemoryAiStore } from '../../../scripts/capx/intelligence/ai/client.mjs'
+import { createAiClient, createMemoryAiStore, createVertexTransport } from '../../../scripts/capx/intelligence/ai/client.mjs'
 import { checkPriceRecord, loadAiConfig, publicAiConfig, reservationFor } from '../../../scripts/capx/intelligence/ai/config.mjs'
 import { createFixtureTransport } from '../../../scripts/capx/intelligence/ai/fixtures.mjs'
 import { looksLikeSecret, prepareModelInput, prepareModelPayload } from '../../../scripts/capx/intelligence/ai/guard.mjs'
@@ -68,7 +68,54 @@ test('configuration assumes no model and fails closed without a verified price',
   assert.ok(!JSON.stringify(view).includes('synthetic-proj-123'))
   assert.ok(!JSON.stringify(view).includes('inputUsdPerMillion'))
   assert.equal(view.elevenLabs.mode, 'disabled')
-  assert.match(loadAiConfig({ CAPX_ELEVENLABS_LIVE: '1' }, { now }).elevenLabs.reason, /not enabled in this release/)
+  assert.match(loadAiConfig({ CAPX_ELEVENLABS_LIVE: '1' }, { now }).elevenLabs.reason, /workspace key/)
+})
+
+test('release model defaults use Standard rates, compact structured requests and safe failure audits', async () => {
+  const config = loadAiConfig({ CAPX_RELEASE_LIVE: '1', CAPX_AI_MODE: 'live', CAPX_GCP_PROJECT: 'fixture-project' }, { now })
+  assert.equal(config.stages.A1.model, 'gemini-4-hydrogen')
+  assert.equal(config.stages.A9.model, 'gemini-4-argon')
+  assert.equal(config.stages.A1.reservationMicrodollars, 129_220)
+  assert.match(loadAiConfig({ CAPX_RELEASE_LIVE: '1', CAPX_AI_MODE: 'live', CAPX_GCP_PROJECT: 'fixture-project',
+    CAPX_MODEL_REQUIREMENTS: 'gemini-4-neon' }, { now }).stages.A1.reason, /excluded/)
+  const store = createMemoryAiStore()
+  const steps = []
+  const relay = createVertexTransport({ fetchImpl: async (url, request) => {
+    assert.match(url, /v1beta1\/projects\/fixture-project\/locations\/global\/publishers\/google\/models\/gemini-4-hydrogen:generateContent$/)
+    const wire = JSON.parse(request.body).generationConfig
+    assert.deepEqual(wire.thinkingConfig, { thinkingLevel: 'LOW' })
+    assert.equal(wire.temperature, undefined)
+    assert.equal(wire.candidateCount, undefined)
+    assert.equal(wire.responseSchema.properties.workUnits.maxItems, undefined)
+    assert.equal(wire.responseSchema.properties.workUnits.items.properties.capabilityId.nullable, true)
+    steps.push('request')
+    return Response.json({ error: { status: 'INVALID_ARGUMENT', message: 'schema too complex for private-project-or-prompt' } }, { status: 400 })
+  } })
+  const client = createAiClient({ config, store, vertexTransport: relay, getAccessToken: async () => 'fixture-bearer-token',
+    ledger: { async reserve() { steps.push('reserve'); return { id: 'fixture-reservation', reservedMicrodollars: 129_220 } },
+      async settle() { steps.push('settle'); return true } } })
+  await assert.rejects(client.invoke({ stage: 'A1', context: { sourceText: compiled.sourceText, capabilities, compiledCapabilityIds: compiled.capabilityIds } }),
+    { code: 'VERTEX_UNAVAILABLE' })
+  assert.deepEqual(steps, ['reserve', 'request', 'settle'])
+  assert.equal(store.records[0].status, 'failed')
+  assert.equal(store.records[0].mode, 'live')
+  assert.equal(store.records[0].attempts, 1)
+  assert.equal(store.records[0].reservations.length, 1)
+  assert.match(store.records[0].reason, /INVALID_ARGUMENT, schema complexity/)
+  assert.doesNotMatch(store.records[0].reason, /private-project-or-prompt/)
+})
+
+test('release ADC uses only the explicitly pinned path and rejects a different service-account project', async () => {
+  const reads = []
+  const get = (env, credential) => createAdcTokenProvider({ env, async readFile(path) { reads.push(path); return JSON.stringify(credential) } })
+  const base = { CAPX_RELEASE_LIVE: '1', CAPX_GCP_PROJECT: 'release-project', GOOGLE_APPLICATION_CREDENTIALS: '/wrong.json' }
+  assert.equal((await get(base, {}).describe()).code, 'ADC_RELEASE_PIN_REQUIRED')
+  assert.deepEqual(reads, [])
+  const env = { ...base, CAPX_VERTEX_ADC_PATH: '/release.json' }
+  assert.equal((await get(env, { type: 'service_account', project_id: 'different-project' }).describe()).code, 'ADC_PROJECT_MISMATCH')
+  const result = await get(env, { type: 'service_account', project_id: 'release-project', client_email: 'fixture@example.org' }).describe()
+  assert.equal(result.source, 'service_account')
+  assert.deepEqual(reads, ['/release.json', '/release.json'])
 })
 
 test('the model guard masks secrets, internal hosts and identifiers and flags injection, with known false positives left alone', () => {

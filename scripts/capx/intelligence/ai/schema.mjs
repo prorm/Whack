@@ -61,10 +61,11 @@ export function validateAgainstSchema(value, schema, where = '$', errors = []) {
   return errors
 }
 
-/** Removes fields Vertex does not accept in responseSchema (our local-only bounds stay enforced locally). */
+/** Preserve the required shape while avoiding the provider's schema-complexity ceiling. Local validation owns bounds. */
 export function toVertexSchema(schema) {
-  const { minLength: _minLength, ...rest } = schema
-  if (rest.type === 'OBJECT') return { ...rest, properties: Object.fromEntries(Object.entries(rest.properties).map(([key, child]) => [key, toVertexSchema(child)])) }
-  if (rest.type === 'ARRAY') return { ...rest, items: toVertexSchema(rest.items) }
-  return rest
+  const shape = { type: schema.type, ...(schema.nullable ? { nullable: true } : {}), ...(schema.enum ? { enum: schema.enum } : {}) }
+  if (schema.type === 'OBJECT') return { ...shape, properties: Object.fromEntries(Object.entries(schema.properties).map(([key, child]) => [key, toVertexSchema(child)])),
+    ...(schema.required ? { required: schema.required } : {}) }
+  if (schema.type === 'ARRAY') return { ...shape, items: toVertexSchema(schema.items) }
+  return shape
 }

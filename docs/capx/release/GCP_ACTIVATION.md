@@ -1,15 +1,15 @@
 # GCP activation
 
-What to do when Google Cloud credentials become available. Until then every AI stage runs in `off` or `fixture` mode, and the UI labels fixture output as *Synthetic fixture · not a model*. No paid call was made while building this release.
+Run these checks with the private release process environment and one durable, migrated PostgreSQL provider ledger. Fixture output remains explicitly labelled in local fixture runs.
 
 ## What is already in place
 
 | Piece | Where | State |
 | --- | --- | --- |
 | ADC token provider (service account, gcloud user ADC, impersonation, opt-in metadata server) | `scripts/capx/intelligence/ai/adc.mjs` | Tested with generated keys and mocked token endpoints. Wired into `services.getVertexAccessToken` in `scripts/capx/platform/index.mjs`. |
-| Per-stage model selection | `CAPX_MODEL_*` (8 variables) | No model ID is assumed. An unset stage is `unavailable`. |
+| Per-stage model selection | `CAPX_MODEL_*` (8 variables) | Release mode uses Hydrogen by default, with Argon for A2 and A9. Overrides require current prices and model access. Neon is excluded. |
 | Verified price records | `CAPX_PRICE_CONFIG` → JSON array | A stage without a current record for its exact model and location never calls a model. |
-| Fail-closed budget | `capx_intel.cost_ledger` via `createBudgetLedger` | Reserves the full input, output and reasoning ceiling before each attempt, under a row lock, with day, course and lifetime caps. Clamped to USD 8 usable; USD 10 hard ceiling. |
+| Fail-closed budget | `capx_intel.cost_ledger` via `createBudgetLedger` | Reserves input and billable output under a row lock. The USD 20 cumulative ceiling includes a USD 2 safety reserve. The remaining USD 18 includes USD 9.50 in audited historical commitments before any new PostgreSQL reservation. |
 | Versioned prompts | `scripts/capx/intelligence/ai/prompts.mjs` + `prompts.lock.json` | Eight prompts, hash-locked. Changing a prompt without bumping its version fails the tests. |
 | Structured output and validators | `ai/schema.mjs`, `ai/stages.mjs` | Same bounded schema sent as `responseSchema` and enforced locally, then a deterministic per-stage check, then one bounded repair. |
 | Validated output cache | `capx_intel.ai_cache` | Keyed by model, location, prompt ID and version, prompt hash, schema hash and input hash. Replays are labelled `cached`. |
@@ -34,9 +34,10 @@ Pick the cheapest model that passes each stage's validators on the smoke inputs.
 
 ## Steps
 
-1. **Credentials (least privilege).** Use a service account with only `roles/aiplatform.user` on the project, or your own user ADC:
+1. **Credentials (least privilege).** Pin the intended service account in the private release process. The explicit release path takes precedence over any unrelated Windows ADC environment variable.
    ```sh
-   gcloud auth application-default login            # or: export GOOGLE_APPLICATION_CREDENTIALS=/secure/path/key.json
+   CAPX_RELEASE_LIVE=1
+   CAPX_VERTEX_ADC_PATH=/secure/path/key.json
    ```
    Keep key files outside the repository. Never paste them into chat, a commit or a prompt.
 2. **Project and region** in your private env file (`CAPX_ENV_FILE`, never committed):
@@ -49,7 +50,7 @@ Pick the cheapest model that passes each stage's validators on the smoke inputs.
    gcloud ai model-garden models list    # check --help for filters in your gcloud version, or use the Model Garden console
    ```
    Set the `CAPX_MODEL_*` variables you want; leave the others empty.
-4. **Price records.** Create a JSON file outside the repo and point `CAPX_PRICE_CONFIG` at it. One record per model and location, copied from the official pricing page on the day you check it:
+4. **Price records.** Release mode includes dated Standard global records for Hydrogen and Argon. To override, point `CAPX_PRICE_CONFIG` at a JSON file outside the repository. Include one record per exact model and location, copied from the official pricing page on the day you check it.
    ```json
    [{ "model": "<exact-model-id>", "location": "global",
       "source": "https://cloud.google.com/vertex-ai/generative-ai/pricing",
@@ -58,7 +59,7 @@ Pick the cheapest model that passes each stage's validators on the smoke inputs.
       "maxInputTokens": 32000, "maxOutputTokens": 12288, "maxReasoningTokens": 8192,
       "requestAllowanceMicrodollars": 1000, "thinkingLevel": "LOW" }]
    ```
-   Fill the real rates; zero rates are rejected. `maxOutputTokens` must cover the stage's own ceiling (A9 needs 12,288; A2 8,192). Use `thinkingBudget` instead of `thinkingLevel` for models that take a budget. Records older than 90 days or outside their window are refused. Reasoning tokens are always reserved at the ceiling.
+   Fill the real rates. `maxOutputTokens` must cover the stage ceiling (A9 needs 12,288 and A2 needs 8,192). Hydrogen and Argon use `thinkingLevel` and share a single enforced generation cap across response and reasoning tokens. Other models reserve their verified response and reasoning ceilings. Reverify prices when the validity window expires. [Google Cloud Standard pricing](https://cloud.google.com/model-garden/pricing) · [Hydrogen guide](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-4-hydrogen) · [Argon guide](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-4-argon)
 5. **Dry run** (no network):
    ```sh
    npm run capx:activate --prefix app
@@ -68,7 +69,7 @@ Pick the cheapest model that passes each stage's validators on the smoke inputs.
    npm run capx:activate --prefix app -- --identity --discover
    ```
    Each configured model must report `found`. Fix IDs or regions that return 404 or 403.
-7. **Budgeted smoke** (paid, small). Set `CAPX_AI_MODE=live`, keep `CAPX_SMOKE_MAX_MICRODOLLARS=250000`, and run one stage first:
+7. **Budgeted smoke.** Set `CAPX_AI_MODE=live`. Run `--budget --smoke A1` first to see the reserved upper bound. Set `CAPX_SMOKE_MAX_MICRODOLLARS` no higher than your authorized allowance and adequate for the worst-case attempts reported by the dry run. Hydrogen A1 reserves up to USD 0.51688 across a repair and retry on each request.
    ```sh
    npm run capx:activate --prefix app -- --smoke A1 --yes-spend
    ```
@@ -77,17 +78,8 @@ Pick the cheapest model that passes each stage's validators on the smoke inputs.
 9. **Turn on the product path.** With `CAPX_AI_MODE=live` the Admin › Pipeline › *Run AI stages* button and the employer *Run AI requirement analysis* button call the live stages. Admin › AI & cost shows each invocation as `live` or `cached`, its model and its reservation. Check Cloud Billing for actual charges; the ledger records reservations and estimates only.
 10. **Kill switches.** Admin › Settings › AI stages off, `CAPX_AI_MODE=off`, or lower `CAPX_BUDGET_MICRODOLLARS`. An observed usage above a verified ceiling halts all paid reservations until an operator clears `capx_intel.provider_controls.halted_reason`.
 
-## Voice (ElevenLabs) — not enabled in this release
+## Voice (ElevenLabs)
 
-`config.mjs` reports ElevenLabs as `disabled` with no outbound code path. The motion lessons ship as silent explainers with captions and transcripts. A future voice integration needs a separately approved budget and must:
+Set `CAPX_ELEVENLABS_LIVE=1`, `CAPX_ELEVENLABS_MAX_CHARS=20000`, a standard premade `CAPX_ELEVENLABS_VOICE_ID`, and a workspace key that can check subscription, read voice metadata and synthesize. The `--voice-smoke` flag checks allowance and overage status without generating audio. The synthesizer requires zero overage allowance, counts the historical 404 characters, reserves credits and cumulative characters before every request and reuses completed recordings across restarts. A failed or interrupted synthesis keeps its reservation. Use the approved narration runner with `--yes-spend` for reviewed authored lessons. [Subscription endpoint](https://elevenlabs.io/docs/api-reference/user/subscription/get) · [Voice metadata](https://elevenlabs.io/docs/api-reference/voices/get) · [Character billing](https://elevenlabs.io/docs/help-center/account/general/how-is-character-length-calculated)
 
-- synthesize only reviewed scripts, cached by script and voice hash;
-- derive frame timing and captions from the actual audio duration, then re-render;
-- never upload learner audio without consent; label any browser TTS as local.
-
-`activate_gcp.mjs --voice-smoke` prints this procedure and refuses to run.
-
-## What stays blocked until credentials exist
-
-- Live A1–A10 and mentor calls, model comparison, measured quality and real latency and cost.
-- A live-generated MotionLessonSpec. The A9 path is exercised with the labelled synthetic fixture and validated, rendered and previewed through the same trusted renderer.
+The release character allowance covers text synthesis. To enable optional Scribe v2, explicitly set `CAPX_ELEVENLABS_STT_LIVE=1` and a separately approved `CAPX_ELEVENLABS_STT_CREDIT_CAP`. It defaults to zero and clamps to 2,000 credits. This intentionally conservative path reserves 450 included credits per clip of at most 16 seconds, against the current account allowance shared with narration. Learners and employers can review the transcript before saving. CAPABLE stores no recording. The provider may retain submissions under the workspace plan. An unchanged spoken viva transcript must match its learner, active trial and digest when saved. Typed input remains available. [Scribe API](https://elevenlabs.io/docs/api-reference/speech-to-text/convert) · [Credit pool](https://elevenlabs.io/pricing)
