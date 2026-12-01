@@ -23,7 +23,11 @@
     "test:passport": "node --test src/sp/passportPresentation.test.ts",
     "test:arena-brief": "node --test src/capable/arenaWorkOrder.test.ts",
     "test:all": "npm run test:flux && npm run test:os && npm run test:capable && npm run test:passport && npm run test:arena-brief",
-    "vault:check": "node ../scripts/vault_check.mjs"
+    "vault:check": "node ../scripts/vault_check.mjs",
+    "capx:ai-check": "node --test ../tests/capx/intelligence/*.test.mjs",
+    "capx:motion-check": "node --test src/capx/motion/*.test.ts",
+    "capx:activate": "node ../scripts/capx/activate_gcp.mjs",
+    "capx:all": "npm run test:all && npm run capx:check && npm run capx:ai-check && npm run capx:motion-check && npm run capx:assessment-check && npm run lint && npm run build"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

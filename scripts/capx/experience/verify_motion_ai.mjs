@@ -77,7 +77,7 @@ try {
   const select = page.getByRole('combobox', { name: 'Select a gate', exact: true })
   for (const label of ['G2 · Curriculum outline', 'G3 · Practice checkpoints and resources', 'G4 · Explainer media', 'G5 · Assessment specification']) {
     await select.selectOption({ label })
-    await page.getByLabel('Decision notes', { exact: true }).fill('Reviewed the fictional course, media, resources and assessment scope.')
+    await page.getByLabel('Decision notes', { exact: true }).fill('Scripted rehearsal review (DEMO): fictional course, media, resources and assessment scope.')
     const decision = page.waitForResponse((response) => response.url().endsWith('/decision') && response.request().method() === 'POST')
     await button('approved').click()
     assert.ok((await decision).ok(), label)

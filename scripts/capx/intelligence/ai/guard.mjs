@@ -78,11 +78,18 @@ export function prepareModelInput(text, { maxLength = 24_000 } = {}) {
   return { text: current, categories: [...new Set(categories)], injectionFlags, blocked: false, reason: null }
 }
 
+// Identifier fields are written by our own code from the registry and database (unit, capability, blueprint and
+// resource IDs). Their values pass through verbatim when they match the strict identifier pattern, so hash suffixes
+// are not mistaken for secrets and the model can echo the exact allowed IDs. Free text is always guarded.
+export const TRUSTED_ID_KEYS = new Set(['id', 'unitId', 'capabilityId', 'capabilityIds', 'blueprintId', 'objectiveIds', 'prerequisiteIds', 'resourceId', 'misconceptionId', 'existingFamilies', 'components'])
+const IDENTIFIER = /^[A-Za-z0-9._:-]{1,160}$/
+
 /** Deep-prepare every string in a JSON input object. Keys are trusted (authored by our code); values are not. */
 export function prepareModelPayload(value, path = '$') {
   const categories = new Set()
   const injectionFlags = []
-  const walk = (node, where) => {
+  const walk = (node, where, key) => {
+    if (typeof node === 'string' && TRUSTED_ID_KEYS.has(key) && IDENTIFIER.test(node)) return node
     if (typeof node === 'string') {
       const prepared = prepareModelInput(node)
       if (prepared.blocked) throw Object.assign(new Error(`${where}: ${prepared.reason}`), { code: 'MODEL_INPUT_REJECTED' })
@@ -90,8 +97,8 @@ export function prepareModelPayload(value, path = '$') {
       if (prepared.injectionFlags.length) injectionFlags.push({ path: where, flags: prepared.injectionFlags })
       return prepared.text
     }
-    if (Array.isArray(node)) return node.map((item, index) => walk(item, `${where}[${index}]`))
-    if (node && typeof node === 'object') return Object.fromEntries(Object.entries(node).map(([key, item]) => [key, walk(item, `${where}.${key}`)]))
+    if (Array.isArray(node)) return node.map((item, index) => walk(item, `${where}[${index}]`, key))
+    if (node && typeof node === 'object') return Object.fromEntries(Object.entries(node).map(([name, item]) => [name, walk(item, `${where}.${name}`, name)]))
     return node
   }
   const payload = walk(value, path)

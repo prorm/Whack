@@ -223,8 +223,8 @@ export const NumberLine: React.FC<SceneProps> = ({ spec, props, duration }) => {
   const firstW = px(first) * ramp(f, t2, t2 + 30, 0, 1, INOUT);
   const reqW = px(second) * ramp(f, t4, t4 + 40, 0, 1, INOUT);
   const overShow = over > 0 && f >= t4 + 36;
-  const label = (text: string, x: number, yy: number, color: string, at: number, align: "left" | "center" = "left") => (
-    <div style={{ position: "absolute", left: x, top: yy, transform: align === "center" ? "translateX(-50%)" : undefined, opacity: ramp(f, at, at + 14),
+  const label = (text: string, x: number, yy: number, color: string, at: number, align: "left" | "center" | "right" = "left") => (
+    <div style={{ position: "absolute", left: x, top: yy, transform: align === "center" ? "translateX(-50%)" : align === "right" ? "translateX(-100%)" : undefined, opacity: ramp(f, at, at + 14),
       fontFamily: FONT.mono, fontSize: portrait ? 28 : 28, color, fontWeight: 700, whiteSpace: "nowrap" }}>{text}</div>
   );
   return (
@@ -244,7 +244,7 @@ export const NumberLine: React.FC<SceneProps> = ({ spec, props, duration }) => {
         {overShow && <div style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: px(over) * ramp(f, t4 + 36, t4 + 50), background: "repeating-linear-gradient(45deg, rgba(255,90,79,0.65) 0 10px, rgba(255,90,79,0.25) 10px 20px)" }} />}
       </div>
       {label(`Request ${formatPaise(second)}`, left + px(first) + 16, y + barH + 130 + barH * 0.4 - 18, C.text, t4 + 20)}
-      {overShow && label(`+${formatPaise(over)} over the limit`, left + px(capture), y + barH + 140 + barH * 0.8, C.bad, t4 + 44, "center")}
+      {overShow && label(`+${formatPaise(over)} over the limit`, left + px(capture) - 14, y + barH + 146 + barH * 0.8, C.bad, t4 + 44, "right")}
       <div style={{ position: "absolute", left, top: y + barH * 2 + (portrait ? 330 : 250), display: "flex", gap: 20, flexWrap: "wrap", opacity: ramp(f, duration - 70, duration - 50) }}>
         <Chip color={C.signal} size={portrait ? 28 : 26}>{`remaining = ${formatPaise(capture)} − ${formatPaise(first)} = ${formatPaise(remaining)}`}</Chip>
         <Chip color={over ? C.bad : C.signal} size={portrait ? 28 : 26}>{over ? `${formatPaise(second)} > ${formatPaise(remaining)} → HTTP 422` : `${formatPaise(second)} ≤ ${formatPaise(remaining)} → HTTP 200`}</Chip>

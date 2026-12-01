@@ -1,7 +1,7 @@
 {
   "name": "scrollproof-launch-remotion",
   "version": "1.0.0",
-  "description": "ScrollProof 60fps 1080p Launch Film in Remotion",
+  "description": "CAPABLE X film and the Educational Motion Compiler renderer (Remotion, local rendering only)",
   "private": true,
   "dependencies": {
     "@remotion/cli": "4.0.546",
@@ -23,6 +23,9 @@
   "scripts": {
     "dev": "remotion studio",
     "build": "remotion bundle",
-    "render": "remotion render CapableX ../out/CAPABLE-X-Film.mp4 --concurrency=8 --crf=18"
+    "render": "remotion render CapableX ../out/CAPABLE-X-Film.mp4 --concurrency=8 --crf=18",
+    "typecheck": "tsc --noEmit",
+    "motion:stills": "node scripts/motion.mjs stills",
+    "motion:render": "node scripts/motion.mjs render"
   }
 }

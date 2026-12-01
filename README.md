@@ -1,5 +1,7 @@
 # CAPABLE
 
+**Release candidate:** start with the [release handoff](docs/capx/release/HANDOFF.md), the [five-minute demo runbook](docs/capx/release/DEMO_RUNBOOK.md) and [GCP activation](docs/capx/release/GCP_ACTIVATION.md).
+
 The PostgreSQL CAPABLE X experience is documented in the [local demo runbook](docs/capx/agent-b/DEMO_RUNBOOK.md).
 See the [integration handoff](docs/capx/agent-b/HANDOFF.md) and [checkpoint log](docs/capx/agent-b/PROGRESS.md)
 for the frozen module boundary and verification results.
