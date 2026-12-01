@@ -30,6 +30,7 @@ npm run capx:all --prefix app                  # every suite, lint and build (ne
 
 ## Media
 
+- Packaged copies of every render, caption, transcript, manifest, the A9 draft, dashboard screenshots and contact sheets are stored outside the container with checksums and restore steps: see [ARTIFACTS.md](ARTIFACTS.md).
 - Rendered files: `outputs/capx-media/` (or `CAPX_MEDIA_DIR`), gitignored. `manifest.json` records spec hash, dimensions, codec, duration, size, SHA-256 and render time.
 - Regenerate: `cd remotion && node scripts/motion.mjs render` (all) or `… render <lessonId>`; QA frames with `node scripts/motion.mjs stills <lessonId>`.
 - A render is served only while its spec hash matches the current spec. Changing a lesson's text or simulator inputs requires a re-render; changing scene code does not change the hash, so re-render after visual changes.
