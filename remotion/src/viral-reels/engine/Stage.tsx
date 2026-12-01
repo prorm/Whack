@@ -7,7 +7,7 @@ import { C, Placement, useClock } from "../cast/kit";
 import { BaldStaffEng } from "../cast/BaldStaffEng";
 import { InternDev } from "../cast/InternDev";
 import { CopilotBot } from "../cast/CopilotBot";
-import { Bank, Bus, Card3D, Confetti, Crowd, Database, Guard, Keys, Packet, Person, Rack, Sirens, Skeleton2094, Turret, Vault } from "../cast/Props";
+import { Bank, Bus, ModelNet, Card3D, Confetti, Crowd, Database, Guard, Keys, Packet, Person, Rack, Sirens, Skeleton2094, Turret, Vault } from "../cast/Props";
 
 const MOOD: Record<Mood, { rim: string; fill: string; key: number; screen: string; fog: string }> = {
   alarm: { rim: C.crimson, fill: "#FFE4E6", key: 2.4, screen: C.crimson, fog: "#12060B" },
@@ -17,7 +17,7 @@ const MOOD: Record<Mood, { rim: string; fill: string; key: number; screen: strin
   crime: { rim: C.amber, fill: "#FEF3C7", key: 1.8, screen: C.amber, fog: "#0C0904" },
 };
 
-function screenTexture(seed: number) {
+function screenTexture(seed: number, titles: string[]) {
   const canvas = document.createElement("canvas");
   canvas.width = 512; canvas.height = 288;
   const g = canvas.getContext("2d")!;
@@ -29,16 +29,18 @@ function screenTexture(seed: number) {
   let y = 200; let s = seed;
   for (let x = 0; x <= 512; x += 16) { s = (s * 9301 + 49297) % 233280; y = Math.max(40, Math.min(250, y + (s / 233280 - 0.5) * 70)); if (x === 0) g.moveTo(x, y); else g.lineTo(x, y); }
   g.stroke();
-  g.fillStyle = "#ffffff"; g.font = "900 26px Consolas, monospace"; g.fillText(["p99 LATENCY", "REFUNDS / MIN", "WEBHOOK QUEUE"][seed % 3], 18, 36);
+  g.fillStyle = "#ffffff"; g.font = "900 26px Consolas, monospace"; g.fillText(titles[seed % 3], 18, 36);
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
-export const Stage: React.FC<{ mood: Mood }> = ({ mood }) => {
+const SCREENS: Record<string, string[]> = { payments: ["p99 LATENCY", "REFUNDS / MIN", "WEBHOOK QUEUE"], ml: ["VALIDATION AUC", "TRAINING LOSS", "FEATURE DRIFT"] };
+
+export const Stage: React.FC<{ mood: Mood; course?: string }> = ({ mood, course = "payments" }) => {
   const { frame } = useClock();
   const m = MOOD[mood];
-  const screens = useMemo(() => [screenTexture(1), screenTexture(2), screenTexture(3)], []);
+  const screens = useMemo(() => { const t = SCREENS[course] ?? SCREENS.payments; return [screenTexture(1, t), screenTexture(2, t), screenTexture(3, t)]; }, [course]);
   const pulse = mood === "alarm" ? 0.6 + 0.4 * Math.max(0, Math.sin(frame * 0.4)) : mood === "horror" ? (Math.sin(frame * 0.9) > 0.85 ? 0.2 : 0.8) : 0.85;
   return (
     <>
@@ -92,6 +94,7 @@ export const ActorView: React.FC<{ actor: Actor }> = ({ actor }) => {
     case "guard": body = <Guard label={a.label} />; break;
     case "confetti": body = <Confetti burstAt={a.burstAt} />; break;
     case "sirens": body = <Sirens />; break;
+    case "model": body = <ModelNet label={a.label} mood={a.mood} />; break;
   }
   return <Placement pos={a.pos} to={a.to} moveDur={a.moveDur} rotY={a.rotY} scale={a.scale} when={when}>{body}</Placement>;
 };

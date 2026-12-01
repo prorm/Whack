@@ -77,7 +77,7 @@ const previous = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath
 const manifest = {
   version: 1,
   generatedAt: new Date().toISOString(),
-  note: "Viral payments cuts (revision only). Watching awards nothing; the transfer question is practice. Every person and company is fictional (PAYLANE DEMO).",
+  note: "Viral cuts for the payments and ML courses (revision only). Watching awards nothing; the transfer question is practice. Every person and company is fictional (PAYLANE DEMO).",
   reels: VIRAL_REELS.map((spec) => {
     const file = join(PUBLIC, `${spec.id}.mp4`);
     const old = previous.reels?.find((r) => r.id === spec.id);
@@ -86,7 +86,7 @@ const manifest = {
     const audio = join(ROOT, "public", "viral", spec.id, "meta.json");
     const meta = existsSync(audio) ? JSON.parse(readFileSync(audio, "utf8")) : null;
     return {
-      id: spec.id, title: spec.title, conceptId: spec.conceptId, registryConcept: spec.registryConcept,
+      id: spec.id, course: spec.course ?? "payments", title: spec.title, conceptId: spec.conceptId, registryConcept: spec.registryConcept,
       misconceptions: spec.misconceptions, registryMisconceptions: spec.registryMisconceptions, style: spec.style, toneLevel: spec.toneLevel,
       src: rendered ? `/reels/${spec.id}.mp4` : null,
       poster: rendered && existsSync(join(PUBLIC, `${spec.id}.jpg`)) ? `/reels/${spec.id}.jpg` : null,

@@ -12,7 +12,7 @@ import { HEIGHT } from "./timeline";
 function actorTop(a: Actor): number {
   const y = (a.to ?? a.pos)[1];
   const s = a.scale ?? 1;
-  const tall: Partial<Record<Actor["kind"], number>> = { ravi: 2.75, intern: 2.45, person: 2.3, guard: 2.5, skeleton: 2.1, db: "gate" in a && a.gate ? 2.45 : 1.9, rack: 2.2, vault: "fire" in a && a.fire ? 2.9 : 2.3, bank: 2.8, bot: 0.75, packet: "sign" in a && a.sign ? 1.95 : 1.05, crowd: 1.3, turret: 1.6, keys: 0.25, card3d: 0.3 };
+  const tall: Partial<Record<Actor["kind"], number>> = { ravi: 2.75, intern: 2.45, person: 2.3, guard: 2.5, skeleton: 2.1, db: "gate" in a && a.gate ? 2.45 : 1.9, rack: 2.2, vault: "fire" in a && a.fire ? 2.9 : 2.3, bank: 2.8, bot: 0.75, packet: "sign" in a && a.sign ? 1.95 : 1.05, crowd: 1.3, turret: 1.6, keys: 0.25, card3d: 0.3, model: 2.5 };
   return y + (tall[a.kind] ?? 0) * s;
 }
 

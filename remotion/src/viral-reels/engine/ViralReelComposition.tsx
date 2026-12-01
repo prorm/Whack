@@ -72,7 +72,7 @@ export const ViralReel: React.FC<ViralReelProps> = ({ reelId, data }) => {
           <ReelContext.Provider value={ctx}>
             <ShotContext.Provider value={shot}>
               <CameraRig impacts={impacts} />
-              <Stage mood={mood} />
+              <Stage mood={mood} course={spec.course} />
               {shot.shot.actors.map((actor, i) => <ActorView key={`${shot.index}-${i}`} actor={actor} />)}
             </ShotContext.Provider>
           </ReelContext.Provider>
@@ -105,7 +105,7 @@ const Hud: React.FC<{ spec: ReturnType<typeof viralReel>; timeline: Timeline; se
       </div>
       <div style={{ display: "flex", gap: 10 }}>
         <span style={{ fontFamily: FONT_MONO, fontWeight: 700, fontSize: 22, color: C.cyan, border: `2px solid ${C.cyan}55`, padding: "6px 14px", borderRadius: 10 }}>#{spec.conceptId}</span>
-        <span style={{ fontFamily: FONT_MONO, fontWeight: 700, fontSize: 22, color: "#1A1200", background: C.amber, padding: "6px 14px", borderRadius: 10 }}>PAYLANE · DEMO</span>
+        <span style={{ fontFamily: FONT_MONO, fontWeight: 700, fontSize: 22, color: "#1A1200", background: C.amber, padding: "6px 14px", borderRadius: 10 }}>{spec.course === "ml" ? "PAYLANE ML · DEMO" : "PAYLANE · DEMO"}</span>
       </div>
     </div>
   </>

@@ -6,6 +6,8 @@ import type { ToneLevel } from './tone.ts'
 export interface ViralTransfer { question: string; options: string[]; answerIndex: number; explanation: string }
 export interface ViralCut {
   id: string
+  /** payments | ml */
+  course?: string
   title: string
   conceptId: string
   registryConcept: string | null

@@ -7,7 +7,7 @@ import { C, clamp01, easeBack, easeOut } from "../cast/kit";
 import { CARD_SECONDS, FPS } from "./timeline";
 import { FONT_DISPLAY, FONT_MONO } from "./fonts";
 
-const MONEY = /(₹[\d,]+|\b\d+\s?s\b|#\d+|'[a-z.]+'|event_ids?|SELECT|UNIQUE|422|2\/2)/g;
+const MONEY = /(\d[\d,.]*%|₹[\d,]+|\b\d+\s?s\b|#\d+|'[a-z.]+'|event_ids?|SELECT|UNIQUE|422|2\/2)/g;
 
 export const TransferEndCard: React.FC<{ spec: ViralReelSpec; start: number }> = ({ spec, start }) => {
   const frame = useCurrentFrame();
@@ -47,7 +47,7 @@ export const TransferEndCard: React.FC<{ spec: ViralReelSpec; start: number }> =
             );
           })}
         </div>
-        <div style={{ marginTop: 36, fontFamily: FONT_MONO, fontSize: 22, color: "#64748B", letterSpacing: "0.06em" }}>CAPABLE · PAYLANE DEMO · practice only · watching awards nothing</div>
+        <div style={{ marginTop: 36, fontFamily: FONT_MONO, fontSize: 22, color: "#64748B", letterSpacing: "0.06em" }}>CAPABLE · {spec.course === "ml" ? "PAYLANE ML DEMO" : "PAYLANE DEMO"} · practice only · watching awards nothing</div>
       </div>
     </div>
   );

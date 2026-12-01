@@ -1,6 +1,7 @@
 # Viral payments reels
 
-Seven 1080×1920 @ 30 fps cuts (about 27–30 s each) on the Paylane DEMO payments concepts, built from one engine:
+Eleven 1080×1920 @ 30 fps cuts (about 26–30 s each): seven Paylane DEMO payments concepts and four ML concepts
+(`course: "ml"`, same cast plus a `model` neural-net prop and course-aware back screens), built from one engine:
 procedural Three.js cast (`cast/`), a 2.5D glass HUD, kinetic captions and a pause-and-answer end card (`engine/`),
 driven by data specs (`specs/`). Every transform reads `useCurrentFrame()`, so renders are deterministic.
 

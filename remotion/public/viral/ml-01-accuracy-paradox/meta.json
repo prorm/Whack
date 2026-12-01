@@ -1,0 +1,59 @@
+{
+  "id": "ml-01-accuracy-paradox",
+  "mode": "elevenlabs",
+  "durationSec": 29.886,
+  "speechEndSec": 26.136,
+  "hasAudio": true,
+  "voices": {
+    "ravi": "SOYHLrjzK2X1ezoPC6cr",
+    "narrator": "nPczCjzI2devNBz1zQrb"
+  },
+  "characters": 402,
+  "usd": 0.0402,
+  "generatedAt": "2026-12-01T20:05:16.979Z",
+  "tempo": 1,
+  "beeps": [
+    [
+      3.546,
+      3.894
+    ]
+  ],
+  "sfx": [
+    {
+      "kind": "boom",
+      "at": 0.05
+    },
+    {
+      "kind": "boom",
+      "at": 0
+    },
+    {
+      "kind": "ding",
+      "at": 0.3
+    },
+    {
+      "kind": "whoosh",
+      "at": 6.636
+    },
+    {
+      "kind": "klaxon",
+      "at": 12.247
+    },
+    {
+      "kind": "clang",
+      "at": 16.653
+    },
+    {
+      "kind": "scratch",
+      "at": 17.359
+    },
+    {
+      "kind": "clang",
+      "at": 24.855999999999998
+    },
+    {
+      "kind": "ding",
+      "at": 26.486
+    }
+  ]
+}

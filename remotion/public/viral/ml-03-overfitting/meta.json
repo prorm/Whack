@@ -1,0 +1,55 @@
+{
+  "id": "ml-03-overfitting",
+  "mode": "elevenlabs",
+  "durationSec": 29.857,
+  "speechEndSec": 26.107,
+  "hasAudio": true,
+  "voices": {
+    "ravi": "SOYHLrjzK2X1ezoPC6cr",
+    "narrator": "nPczCjzI2devNBz1zQrb"
+  },
+  "characters": 407,
+  "usd": 0.0407,
+  "generatedAt": "2026-12-01T20:05:42.009Z",
+  "tempo": 1.08,
+  "beeps": [
+    [
+      3.281,
+      3.615
+    ]
+  ],
+  "sfx": [
+    {
+      "kind": "boom",
+      "at": 0.05
+    },
+    {
+      "kind": "boom",
+      "at": 0
+    },
+    {
+      "kind": "ding",
+      "at": 0.4
+    },
+    {
+      "kind": "whoosh",
+      "at": 6.178
+    },
+    {
+      "kind": "clang",
+      "at": 12.382
+    },
+    {
+      "kind": "klaxon",
+      "at": 13.789
+    },
+    {
+      "kind": "scratch",
+      "at": 16.24
+    },
+    {
+      "kind": "ding",
+      "at": 26.457
+    }
+  ]
+}

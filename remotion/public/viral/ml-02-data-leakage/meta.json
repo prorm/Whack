@@ -1,0 +1,54 @@
+{
+  "id": "ml-02-data-leakage",
+  "mode": "elevenlabs",
+  "durationSec": 27.67,
+  "speechEndSec": 23.92,
+  "hasAudio": true,
+  "voices": {
+    "narrator": "nPczCjzI2devNBz1zQrb",
+    "ravi": "SOYHLrjzK2X1ezoPC6cr"
+  },
+  "characters": 392,
+  "usd": 0.0392,
+  "generatedAt": "2026-12-01T20:05:29.381Z",
+  "tempo": 1,
+  "beeps": [],
+  "sfx": [
+    {
+      "kind": "boom",
+      "at": 0.05
+    },
+    {
+      "kind": "klaxon",
+      "at": 0
+    },
+    {
+      "kind": "boom",
+      "at": 5.649
+    },
+    {
+      "kind": "scratch",
+      "at": 7.167
+    },
+    {
+      "kind": "clang",
+      "at": 12.299
+    },
+    {
+      "kind": "boom",
+      "at": 13.912999999999998
+    },
+    {
+      "kind": "ding",
+      "at": 18.162
+    },
+    {
+      "kind": "clang",
+      "at": 22.906
+    },
+    {
+      "kind": "ding",
+      "at": 24.270000000000003
+    }
+  ]
+}

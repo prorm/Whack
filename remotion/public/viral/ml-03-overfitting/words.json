@@ -1,0 +1,562 @@
+[
+ {
+  "word": "Training",
+  "spoken": "Training",
+  "startSec": 0.2,
+  "endSec": 0.566,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 0
+ },
+ {
+  "word": "accuracy",
+  "spoken": "accuracy",
+  "startSec": 0.608,
+  "endSec": 1.071,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 0
+ },
+ {
+  "word": "100%?",
+  "spoken": "one hundred percent?",
+  "startSec": 1.135,
+  "endSec": 2.017,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 0
+ },
+ {
+  "word": "Of",
+  "spoken": "Of",
+  "startSec": 2.217,
+  "endSec": 2.335,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 0
+ },
+ {
+  "word": "course!",
+  "spoken": "course!",
+  "startSec": 2.411,
+  "endSec": 2.938,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 0
+ },
+ {
+  "word": "It",
+  "spoken": "It",
+  "startSec": 3.131,
+  "endSec": 3.239,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 0
+ },
+ {
+  "word": "[BLEEP]",
+  "spoken": "freaking",
+  "startSec": 3.281,
+  "endSec": 3.615,
+  "isBeep": true,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 0
+ },
+ {
+  "word": "memorized",
+  "spoken": "memorized",
+  "startSec": 3.657,
+  "endSec": 4.141,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 0
+ },
+ {
+  "word": "every",
+  "spoken": "every",
+  "startSec": 4.184,
+  "endSec": 4.356,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 0
+ },
+ {
+  "word": "row,",
+  "spoken": "row,",
+  "startSec": 4.421,
+  "endSec": 4.862,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 0
+ },
+ {
+  "word": "typos",
+  "spoken": "typos",
+  "startSec": 5.023,
+  "endSec": 5.42,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 0
+ },
+ {
+  "word": "included!",
+  "spoken": "included!",
+  "startSec": 5.475,
+  "endSec": 6.248,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 0
+ },
+ {
+  "word": "A",
+  "spoken": "A",
+  "startSec": 6.418,
+  "endSec": 6.514,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "thousand",
+  "spoken": "thousand",
+  "startSec": 6.654,
+  "endSec": 7.106,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "deep",
+  "spoken": "deep",
+  "startSec": 7.159,
+  "endSec": 7.353,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "trees.",
+  "spoken": "trees.",
+  "startSec": 7.407,
+  "endSec": 7.987,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "Training:",
+  "spoken": "Training:",
+  "startSec": 8.187,
+  "endSec": 8.812,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "100%.",
+  "spoken": "one hundred.",
+  "startSec": 8.95,
+  "endSec": 9.628,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "Validation:",
+  "spoken": "Validation:",
+  "startSec": 9.828,
+  "endSec": 10.721,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "64%.",
+  "spoken": "sixty-four.",
+  "startSec": 10.921,
+  "endSec": 11.673,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "It",
+  "spoken": "It",
+  "startSec": 11.873,
+  "endSec": 12.002,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "learned",
+  "spoken": "learned",
+  "startSec": 12.056,
+  "endSec": 12.27,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "the",
+  "spoken": "the",
+  "startSec": 12.292,
+  "endSec": 12.357,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "noise,",
+  "spoken": "noise,",
+  "startSec": 12.432,
+  "endSec": 12.765,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "not",
+  "spoken": "not",
+  "startSec": 12.797,
+  "endSec": 12.926,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "the",
+  "spoken": "the",
+  "startSec": 12.948,
+  "endSec": 13.012,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "pattern.",
+  "spoken": "pattern.",
+  "startSec": 13.056,
+  "endSec": 13.733,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 1
+ },
+ {
+  "word": "New",
+  "spoken": "New",
+  "startSec": 13.909,
+  "endSec": 14.103,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "payments",
+  "spoken": "payments",
+  "startSec": 14.156,
+  "endSec": 14.501,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "arrive.",
+  "spoken": "arrive.",
+  "startSec": 14.532,
+  "endSec": 14.909,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "The",
+  "spoken": "The",
+  "startSec": 14.93,
+  "endSec": 14.995,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "memorizer",
+  "spoken": "memorizer",
+  "startSec": 15.049,
+  "endSec": 15.49,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "panics.",
+  "spoken": "panics.",
+  "startSec": 15.532,
+  "endSec": 16.188,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "narrator",
+  "line": 2
+ },
+ {
+  "word": "Hold",
+  "spoken": "Hold",
+  "startSec": 16.36,
+  "endSec": 16.64,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "out",
+  "spoken": "out",
+  "startSec": 16.682,
+  "endSec": 16.812,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "data",
+  "spoken": "data",
+  "startSec": 16.855,
+  "endSec": 17.113,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "the",
+  "spoken": "the",
+  "startSec": 17.167,
+  "endSec": 17.231,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "model",
+  "spoken": "model",
+  "startSec": 17.274,
+  "endSec": 17.51,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "never",
+  "spoken": "never",
+  "startSec": 17.575,
+  "endSec": 17.758,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "trains",
+  "spoken": "trains",
+  "startSec": 17.801,
+  "endSec": 18.091,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "on.",
+  "spoken": "on.",
+  "startSec": 18.145,
+  "endSec": 18.489,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "Watch",
+  "spoken": "Watch",
+  "startSec": 18.689,
+  "endSec": 18.969,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "the",
+  "spoken": "the",
+  "startSec": 19.013,
+  "endSec": 19.076,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "gap.",
+  "spoken": "gap.",
+  "startSec": 19.13,
+  "endSec": 19.593,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "When",
+  "spoken": "When",
+  "startSec": 19.701,
+  "endSec": 19.862,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "validation",
+  "spoken": "validation",
+  "startSec": 19.904,
+  "endSec": 20.475,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "stops",
+  "spoken": "stops",
+  "startSec": 20.529,
+  "endSec": 20.83,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "improving,",
+  "spoken": "improving,",
+  "startSec": 20.862,
+  "endSec": 21.432,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "stop",
+  "spoken": "stop",
+  "startSec": 21.593,
+  "endSec": 21.851,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "training.",
+  "spoken": "training.",
+  "startSec": 21.915,
+  "endSec": 22.388,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "Simpler:",
+  "spoken": "Simpler:",
+  "startSec": 22.588,
+  "endSec": 23.125,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "88%",
+  "spoken": "eighty-eight",
+  "startSec": 23.325,
+  "endSec": 23.787,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "and",
+  "spoken": "and",
+  "startSec": 23.852,
+  "endSec": 23.96,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "86%.",
+  "spoken": "eighty-six.",
+  "startSec": 24.013,
+  "endSec": 24.713,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "That",
+  "spoken": "That",
+  "startSec": 24.913,
+  "endSec": 25.096,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ },
+ {
+  "word": "generalizes.",
+  "spoken": "generalizes.",
+  "startSec": 25.16,
+  "endSec": 26.106,
+  "isBeep": false,
+  "isCode": false,
+  "speaker": "ravi",
+  "line": 3
+ }
+]

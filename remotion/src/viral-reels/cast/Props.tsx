@@ -443,3 +443,33 @@ export const Sirens: React.FC = () => {
     </group>
   );
 };
+
+// ------------------------------------------------------------------------------------------------ ML model (neural net)
+export const ModelNet: React.FC<{ label: string; mood?: "ok" | "memorize" | "leak" }> = ({ label, mood = "ok" }) => {
+  const { frame } = useClock();
+  const tint = mood === "memorize" ? C.amber : mood === "leak" ? C.crimson : C.cyan;
+  const layers = [3, 4, 4, 2];
+  const nodes = useMemo(() => layers.flatMap((n, li) => Array.from({ length: n }, (_, k) => ({ li, k, p: [(li - 1.5) * 0.62, 1.25 + (k - (n - 1) / 2) * 0.42, 0] as Vec3 }))), []);
+  const edges = useMemo(() => {
+    const pts: number[] = [];
+    for (const a of nodes) for (const b of nodes) if (b.li === a.li + 1) pts.push(...a.p, ...b.p);
+    return new Float32Array(pts);
+  }, [nodes]);
+  return (
+    <group rotation={[0, Math.sin(frame * 0.03) * 0.25, 0]}>
+      <Shadow r={1.1} opacity={0.3} />
+      <mesh position={[0, 0.35, 0]}><cylinderGeometry args={[0.75, 0.9, 0.7, 6]} /><meshStandardMaterial color="#0F172A" metalness={0.6} roughness={0.3} /></mesh>
+      <mesh position={[0, 0.71, 0]}><cylinderGeometry args={[0.77, 0.77, 0.04, 6]} /><meshBasicMaterial color={tint} toneMapped={false} /></mesh>
+      <lineSegments>
+        <bufferGeometry><bufferAttribute attach="attributes-position" args={[edges, 3]} /></bufferGeometry>
+        <lineBasicMaterial color={tint} transparent opacity={0.45} toneMapped={false} />
+      </lineSegments>
+      {nodes.map((n, i) => {
+        const pulse = 0.6 + 0.6 * Math.max(0, Math.sin(frame * 0.25 - n.li * 0.9 + n.k));
+        return <mesh key={i} position={n.p}><sphereGeometry args={[0.11, 16, 12]} /><meshStandardMaterial color={tint} emissive={tint} emissiveIntensity={pulse} /></mesh>;
+      })}
+      <Label text={label} w={1.7} h={0.26} position={[0, 2.35, 0]} bg="#0B1020" fg={tint} mono glow={1} border={tint} />
+      <pointLight color={tint} intensity={8} distance={4} position={[0, 1.3, 0.8]} />
+    </group>
+  );
+};

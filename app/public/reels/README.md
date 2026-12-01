@@ -1,6 +1,7 @@
-# Viral payments reels (ready to drop into the demo UI)
+# Viral reels: payments + ML courses (ready to drop into the demo UI)
 
-Seven 1080×1920 (9:16), 30 fps, ~30 s MP4s with ElevenLabs narration, beeped words, SFX and burned-in captions.
+Eleven reels: seven payments (`pay-01`…`pay-07`) and four ML (`ml-01` accuracy paradox, `ml-02` data leakage,
+`ml-03` overfitting, `ml-04` precision vs recall; `course: "ml"` in the manifest). All are 1080×1920 (9:16), 30 fps, ~30 s MP4s with ElevenLabs narration, beeped words, SFX and burned-in captions.
 Each reel ends on a 3.5 s "Pause & answer in CAPABLE" card with a fresh-number question.
 
 | File | Use |
@@ -24,7 +25,8 @@ Already wired: `app/src/capx/experience/ViralCut.tsx`
 Product rules to keep when you place them: reels are revision only (show one for a concept the learner has already
 studied); watching or answering awards nothing; they are tone 1, so show them only when the learner's reel tone is
 Sarcastic or higher; everything in them is fictional and labelled PAYLANE DEMO. Reels 04 and 05 have no registry
-concept yet, so the learner feed never picks them.
+concept yet, and the ML reels have no registry concept at all, so the learner feed never picks them: place them
+directly (e.g. filter `manifest.reels` by `course === "ml"`).
 
 Plain HTML also works:
 

@@ -37,14 +37,15 @@ export type Actor =
   | (ActorBase & { kind: "card3d"; label: string; color?: Tone; flyAt?: When })
   | (ActorBase & { kind: "guard"; label: string })
   | (ActorBase & { kind: "confetti"; burstAt?: When })
-  | (ActorBase & { kind: "sirens" });
+  | (ActorBase & { kind: "sirens" })
+  | (ActorBase & { kind: "model"; label: string; mood?: "ok" | "memorize" | "leak" });
 
 export type Slot = "top" | "mid" | "center";
 export type Overlay =
   | (When & { type: "stamp"; text: string; sub?: string; tone: Tone; slot?: Slot; tilt?: number; sfx?: SfxKind })
   | (When & { type: "code"; title: string; lines: string[]; tone?: Tone; mark?: { line: number; tone: Tone; cue?: string; at?: number }[]; slot?: Slot })
   | (When & { type: "ledger"; title: string; rows: { label: string; value: string; tone?: Tone; cue?: string; at?: number }[]; slot?: Slot })
-  | (When & { type: "bars"; title: string; values: number[]; cap?: number; unit?: string; tone?: Tone; overflowLabel?: string; jitter?: boolean; slot?: Slot })
+  | (When & { type: "bars"; title: string; values: number[]; cap?: number; max?: number; labels?: string[]; unit?: string; tone?: Tone; overflowLabel?: string; jitter?: boolean; slot?: Slot })
   | (When & { type: "chat"; name: string; bubbles: { text: string; cue?: string; at?: number }[]; status?: string })
   | (When & { type: "chip"; text: string; tone?: Tone; slot?: Slot });
 
@@ -65,8 +66,12 @@ export interface Shot {
 
 export interface Transfer { question: string; options: string[]; answerIndex: number; explanation: string }
 
+export type Course = "payments" | "ml";
+
 export interface ViralReelSpec {
   id: string;
+  /** Which course the cut belongs to (default payments). Shown in the HUD and the manifest. */
+  course?: Course;
   title: string;
   /** Topic id from the brief. */
   conceptId: string;

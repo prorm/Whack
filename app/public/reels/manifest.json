@@ -1,10 +1,11 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-01T19:46:51.125Z",
-  "note": "Viral payments cuts (revision only). Watching awards nothing; the transfer question is practice. Every person and company is fictional (PAYLANE DEMO).",
+  "generatedAt": "2026-12-01T20:24:57.146Z",
+  "note": "Viral cuts for the payments and ML courses (revision only). Watching awards nothing; the transfer question is practice. Every person and company is fictional (PAYLANE DEMO).",
   "reels": [
     {
       "id": "pay-01-cumulative-refunds",
+      "course": "payments",
       "title": "Subtract every refund (or become a free ATM)",
       "conceptId": "cumulative-refunds",
       "registryConcept": "payments.cumulative-refunds",
@@ -38,6 +39,7 @@
     },
     {
       "id": "pay-02-duplicate-retries-amount",
+      "course": "payments",
       "title": "Two coffees are not a duplicate",
       "conceptId": "duplicate-payment-retries",
       "registryConcept": "payments.duplicate-retries",
@@ -71,6 +73,7 @@
     },
     {
       "id": "pay-03-capped-exponential-backoff",
+      "course": "payments",
       "title": "Cap the backoff before it outlives you",
       "conceptId": "capped-exponential-backoff",
       "registryConcept": "payments.capped-backoff",
@@ -104,6 +107,7 @@
     },
     {
       "id": "pay-04-timeout-not-failure",
+      "course": "payments",
       "title": "A timeout is not a failure",
       "conceptId": "retries-timeout-vs-failure",
       "registryConcept": null,
@@ -133,6 +137,7 @@
     },
     {
       "id": "pay-05-webhooks-lie",
+      "course": "payments",
       "title": "Read the event type before you credit",
       "conceptId": "webhook-event-classification",
       "registryConcept": null,
@@ -162,6 +167,7 @@
     },
     {
       "id": "pay-06-unique-constraint-twins",
+      "course": "payments",
       "title": "A SELECT is not a lock",
       "conceptId": "sql-unique-constraints",
       "registryConcept": "payments.duplicate-retries",
@@ -191,6 +197,7 @@
     },
     {
       "id": "pay-07-ai-pair-sabotage",
+      "course": "payments",
       "title": "Green visible tests are not proof",
       "conceptId": "ai-assisted-debugging",
       "registryConcept": "payments.cumulative-refunds",
@@ -219,6 +226,126 @@
         ],
         "answerIndex": 1,
         "explanation": "Visible tests only cover the cases someone thought of. Two partial refunds break the capture-only check: the invariant needs captured − refunded."
+      }
+    },
+    {
+      "id": "ml-01-accuracy-paradox",
+      "course": "ml",
+      "title": "99% accuracy, zero fraud caught",
+      "conceptId": "imbalanced-metrics",
+      "registryConcept": null,
+      "misconceptions": [
+        "accuracy_on_imbalanced_data"
+      ],
+      "registryMisconceptions": [],
+      "style": "beep_scold",
+      "toneLevel": 1,
+      "src": "/reels/ml-01-accuracy-paradox.mp4",
+      "poster": "/reels/ml-01-accuracy-paradox.jpg",
+      "captions": "/reels/ml-01-accuracy-paradox.vtt",
+      "durationSec": 29.91,
+      "bytes": 3747684,
+      "sha256": "c3fddc40bc4a35a9cd5cf9fab14682c49806d2b76eb3cb0703e4645aedb00471",
+      "voice": "elevenlabs",
+      "renderSeconds": 109.5,
+      "transfer": {
+        "question": "2,000 emails, 40 are spam. A model marks none of them as spam. Accuracy? Spam caught?",
+        "options": [
+          "98% accuracy, 0% recall",
+          "98% accuracy, 98% recall"
+        ],
+        "answerIndex": 0,
+        "explanation": "1,960 of 2,000 are right, so accuracy is 98%, but it caught 0 of the 40 spam emails: recall is 0%."
+      }
+    },
+    {
+      "id": "ml-02-data-leakage",
+      "course": "ml",
+      "title": "The feature that knew the answer",
+      "conceptId": "data-leakage",
+      "registryConcept": null,
+      "misconceptions": [
+        "feature_leaks_the_label"
+      ],
+      "registryMisconceptions": [],
+      "style": "crime_whiplash",
+      "toneLevel": 1,
+      "src": "/reels/ml-02-data-leakage.mp4",
+      "poster": "/reels/ml-02-data-leakage.jpg",
+      "captions": "/reels/ml-02-data-leakage.vtt",
+      "durationSec": 27.71,
+      "bytes": 3823873,
+      "sha256": "69ac2305f339f21592c978c508f26ce984dc1bf334d7be81d2d40b1e8009347a",
+      "voice": "elevenlabs",
+      "renderSeconds": 91.3,
+      "transfer": {
+        "question": "A churn model uses 'cancellation_date' as a feature. Is that a leak?",
+        "options": [
+          "No — it predicts churn really well",
+          "Yes — it is only known after the customer churns"
+        ],
+        "answerIndex": 1,
+        "explanation": "A cancellation date exists only once the customer has already left, so it carries the label. Use only what is known when you predict."
+      }
+    },
+    {
+      "id": "ml-03-overfitting",
+      "course": "ml",
+      "title": "100% on training data means it memorized",
+      "conceptId": "overfitting",
+      "registryConcept": null,
+      "misconceptions": [
+        "training_score_is_generalisation"
+      ],
+      "registryMisconceptions": [],
+      "style": "beep_horror",
+      "toneLevel": 1,
+      "src": "/reels/ml-03-overfitting.mp4",
+      "poster": "/reels/ml-03-overfitting.jpg",
+      "captions": "/reels/ml-03-overfitting.vtt",
+      "durationSec": 29.87,
+      "bytes": 3790323,
+      "sha256": "5ef22ab31e8cc517f4c54e5efbec472cb1bcd27a17378ce5b234500cd56dabec",
+      "voice": "elevenlabs",
+      "renderSeconds": 111.1,
+      "transfer": {
+        "question": "Model A: train 99%, validation 70%. Model B: train 90%, validation 88%. Which does better on new data?",
+        "options": [
+          "Model A — higher training score",
+          "Model B — the small gap generalizes"
+        ],
+        "answerIndex": 1,
+        "explanation": "Validation estimates performance on unseen data: 88% beats 70%. A's 29-point gap is overfitting."
+      }
+    },
+    {
+      "id": "ml-04-precision-recall",
+      "course": "ml",
+      "title": "One dial: precision vs recall",
+      "conceptId": "precision-recall-threshold",
+      "registryConcept": null,
+      "misconceptions": [
+        "precision_and_recall_move_together"
+      ],
+      "registryMisconceptions": [],
+      "style": "crime_beep",
+      "toneLevel": 1,
+      "src": "/reels/ml-04-precision-recall.mp4",
+      "poster": "/reels/ml-04-precision-recall.jpg",
+      "captions": "/reels/ml-04-precision-recall.vtt",
+      "durationSec": 26.41,
+      "bytes": 3798986,
+      "sha256": "3fe19b0f174d3ad3005733001dbe52649218eb8822ceb6700e2b43e579315434",
+      "voice": "elevenlabs",
+      "renderSeconds": 101.8,
+      "transfer": {
+        "question": "A model flags 40 payments; 30 are fraud. There are 60 fraud payments in total. Precision? Recall?",
+        "options": [
+          "75% precision, 50% recall",
+          "50% precision, 75% recall"
+        ],
+        "answerIndex": 0,
+        "explanation": "Precision = 30 / 40 flagged = 75%. Recall = 30 / 60 fraud = 50%."
       }
     }
   ]

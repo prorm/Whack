@@ -195,7 +195,7 @@ const OverlayView: React.FC<{ item: TimedOverlay; t: number; exit: number; words
   if (o.type === "bars") {
     const color = toneColor(o.tone, C.crimson);
     const H = 300;
-    const scaleMax = o.cap ?? 16;
+    const scaleMax = o.cap ?? o.max ?? 16;
     return (
       <div style={{ ...frameStyle, ...glass, padding: "22px 30px 18px", overflow: "visible" }}>
         <div style={{ fontFamily: FONT_MONO, fontSize: 26, letterSpacing: "0.1em", color: "#94A3B8" }}>{o.title}</div>
@@ -211,7 +211,7 @@ const OverlayView: React.FC<{ item: TimedOverlay; t: number; exit: number; words
               <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", height: "100%", position: "relative" }}>
                 <div style={{ fontFamily: FONT_MONO, fontWeight: 700, fontSize: 26, color: k > 0.5 ? C.white : "transparent", marginBottom: 6, position: overflow ? "absolute" : "static", top: overflow ? -40 - Math.min(140, (v / scaleMax) * 18) * k : undefined }}>{v}{o.unit}</div>
                 <div style={{ width: "100%", height: overflow ? H + Math.min(150, (v / scaleMax) * 18) * k : h, maxHeight: overflow ? undefined : H, borderRadius: "10px 10px 4px 4px", background: `linear-gradient(180deg, ${color}, ${color}66)`, boxShadow: `0 0 24px ${color}66`, opacity: k > 0 ? 1 : 0, transform: overflow ? `scaleY(${k})` : undefined, transformOrigin: "bottom" }} />
-                <div style={{ fontFamily: FONT_MONO, fontSize: 22, color: "#64748B", marginTop: 8 }}>#{i + 1}</div>
+                <div style={{ fontFamily: FONT_MONO, fontSize: 22, color: "#64748B", marginTop: 8 }}>{o.labels?.[i] ?? `#${i + 1}`}</div>
               </div>
             );
           })}

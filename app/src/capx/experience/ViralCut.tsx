@@ -85,7 +85,7 @@ export function ViralCutsReview() {
       {manifest.reels.map((cut) => <section key={cut.id} className="cx-panel">
         <h2>{cut.title}</h2>
         <div className="cx-tags">
-          <Badge>{cut.id}</Badge><Badge>{cut.style}</Badge><Badge tone="warn">tone {cut.toneLevel}</Badge>
+          <Badge>{cut.course === 'ml' ? 'ML course' : 'Payments course'}</Badge><Badge>{cut.id}</Badge><Badge>{cut.style}</Badge><Badge tone="warn">tone {cut.toneLevel}</Badge>
           {cut.registryConcept ? <Badge tone="info">feeds {cut.registryConcept}</Badge> : <Badge tone="warn">Reviewer only: no registry concept yet</Badge>}
           {cut.src ? <Badge tone="good">Rendered{cut.bytes ? ` · ${(cut.bytes / 1e6).toFixed(1)} MB` : ''}</Badge> : <Badge tone="danger">Not rendered</Badge>}
         </div>

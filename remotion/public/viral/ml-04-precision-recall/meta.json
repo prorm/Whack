@@ -1,0 +1,46 @@
+{
+  "id": "ml-04-precision-recall",
+  "mode": "elevenlabs",
+  "durationSec": 26.395,
+  "speechEndSec": 22.645,
+  "hasAudio": true,
+  "voices": {
+    "narrator": "nPczCjzI2devNBz1zQrb",
+    "ravi": "SOYHLrjzK2X1ezoPC6cr"
+  },
+  "characters": 334,
+  "usd": 0.0334,
+  "generatedAt": "2026-12-01T20:05:50.689Z",
+  "tempo": 1,
+  "beeps": [],
+  "sfx": [
+    {
+      "kind": "boom",
+      "at": 0.05
+    },
+    {
+      "kind": "whoosh",
+      "at": 0
+    },
+    {
+      "kind": "clang",
+      "at": 5.3420000000000005
+    },
+    {
+      "kind": "scratch",
+      "at": 6.826
+    },
+    {
+      "kind": "clang",
+      "at": 15.508
+    },
+    {
+      "kind": "ding",
+      "at": 21.166999999999998
+    },
+    {
+      "kind": "ding",
+      "at": 22.995
+    }
+  ]
+}
