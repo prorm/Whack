@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { redactKnownPatterns } from '../../../../scripts/capx/intelligence/redaction.mjs';
 import { AiGateReview, type AiSelection } from '../experience/AiReview';
+import { TopicClipStudio } from '../experience/TopicClips';
+import { AssignmentBuilder } from '../experience/BeaconAssignment';
 import type { Gate, IntelligenceProps, Page } from './types';
 import { itemsOf } from './types';
 import { errorText, formatDate, readable, safeHref } from './format';
@@ -326,6 +328,7 @@ function ResourceDiscovery({ api, gate, onChanged }: { api: IntelligenceProps['a
   const courseId = review && stringValue(review, 'courseId');
   const courseVersion = numberValue(gate, 'roleVersion');
   const expectedVersion = numberValue(gate, 'version');
+  const template = review?.assignment as Parameters<typeof AssignmentBuilder>[0]['template'] | undefined;
   const [selectedUnit, setSelectedUnit] = useState('');
   const [notice, setNotice] = useState<Notice>();
   const [sourceResults, setSourceResults] = useState<RecordData[]>([]);
@@ -335,7 +338,7 @@ function ResourceDiscovery({ api, gate, onChanged }: { api: IntelligenceProps['a
   const resourceContext = courseId && courseVersion !== undefined && unitId ? { courseId, courseVersion, unitId } : null;
   const params = resourceContext && new URLSearchParams({ courseId: resourceContext.courseId, courseVersion: String(resourceContext.courseVersion), unitId: resourceContext.unitId });
   const evaluations = useRequest<Page<RecordData>>(api, params ? `/admin/resources/evaluations?${params}` : null, refresh);
-  const suggestions = itemsOf(evaluations.data);
+  const suggestions = itemsOf(evaluations.data).filter(item => !stringValue(item, 'resourceId').startsWith('topic-clip-'));
 
   async function discover() {
     if (!resourceContext) return;
@@ -372,7 +375,12 @@ function ResourceDiscovery({ api, gate, onChanged }: { api: IntelligenceProps['a
   }
 
   if (!resourceContext) return null;
-  return <details className="ci-review-artifacts">
+  return <>
+    {courseVersion !== undefined && expectedVersion !== undefined && <TopicClipStudio api={api} payload={review}
+      courseVersion={courseVersion} gateVersion={expectedVersion} onChanged={onChanged} />}
+    {template && courseVersion !== undefined && expectedVersion !== undefined && <AssignmentBuilder api={api} template={template}
+      courseId={resourceContext.courseId} courseVersion={courseVersion} gateVersion={expectedVersion} onChanged={onChanged} />}
+    <details className="ci-review-artifacts">
     <summary>Discover and select resources</summary>
     <div className="ci-gate-form">
       <label>Learning unit<select value={unitId} onChange={event => { setSelectedUnit(event.target.value); setNotice(undefined); setSourceResults([]); }} disabled={working}>
@@ -404,7 +412,8 @@ function ResourceDiscovery({ api, gate, onChanged }: { api: IntelligenceProps['a
         {item.selected ? <Badge tone="mint">Selected</Badge> : <button type="button" className="ci-secondary" disabled={working} onClick={() => void select(id)}>Select resource</button>}
       </li>;
     })}</ul>}
-  </details>;
+    </details>
+  </>;
 }
 
 function Settings({ api, refresh, busy, mutate }: {
@@ -497,7 +506,17 @@ export function AdminDashboard({ session, api }: IntelligenceProps) {
   if (statusFilter) params.set('status', statusFilter);
   const response = useRequest<Page<RecordData>>(api, view !== 'settings' ? `/admin/${view}${params.size ? `?${params}` : ''}` : null, refresh);
   const heading = view !== 'settings' ? config[view] : undefined;
-  const sourceRows = itemsOf(response.data).map(row => view === 'resources' ? { ...shape(row.document), ...row } : row);
+  const aggregate = view === 'analytics' ? shape(response.data) : undefined;
+  const metrics = [
+    ['users', 'Active users'],
+    ['beaconPracticeAttempts', 'Beacon practice attempts'],
+    ['assignmentsAwaitingReview', 'Assignments awaiting review'],
+    ['activeCompletionCertificates', 'Active completion certificates'],
+  ];
+  const sourceRows = aggregate ? metrics.flatMap(([id, title]) => {
+    const value = numberValue(aggregate, id);
+    return value === undefined ? [] : [{ id, title, value } as RecordData];
+  }) : itemsOf(response.data).map(row => view === 'resources' ? { ...shape(row.document), ...row } : row);
   const rows = sourceRows.map((record, index) => ({ id: rowId(record, index, view), record }));
   const search = query.trim().toLowerCase();
   const filtered = rows.filter(({ id, record }) => [id, titleOf(record, view), displayedStatus(record), stringValue(record, 'source', 'stage')].some(value => value.toLowerCase().includes(search)));

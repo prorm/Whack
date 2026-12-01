@@ -5,6 +5,20 @@ import { ApiError, invalid, notFound, requireRole, uuid } from '../platform/erro
 const { createEmptyCard, fsrs, generatorParameters, Rating } = createRequire(new URL('../../../app/package.json', import.meta.url))('ts-fsrs')
 const defaults = { desiredRetention: 0.90, dailyLimit: 12 }
 const topics = {
+  'obs.counter-reset': {
+    title: 'Counter resets', variants: [
+      ['The samples are 8, 13, 2, 5. What increase does the reset-adjusted estimator report?', ['10', '5', '−3'], 0],
+      ['A cumulative counter drops after a rollout. Which evidence best corroborates a reset?', ['A different service became idle', 'The same instance restarted at the drop', 'The dashboard changed colors'], 1],
+    ],
+    explanation: 'Add the first observed value of the new counter at the drop, then continue measuring positive differences.',
+  },
+  'obs.cache-expiry': {
+    title: 'Cache expiry', variants: [
+      ['A value was written at t=10 with TTL=30. What happens at t=40?', ['Hit', 'Miss', 'TTL automatically doubles'], 1],
+      ['A read makes an entry most recently used. What happens to its fixed expiry?', ['It stays unchanged', 'It resets to the read time', 'It never expires'], 0],
+    ],
+    explanation: 'Expiry follows the write time and TTL. Recency determines eviction order when capacity is full.',
+  },
   'quick.idempotency': {
     title: 'Duplicate deliveries', variants: [
       ['A repeated delivery arrives for a payment you already recorded. Which identifier must match before you skip another credit?', ['Order status', 'Event ID', 'Amount'], 1],
@@ -76,6 +90,7 @@ export async function queueMistake(tx, learnerId, topic, eventId, at = new Date(
   await tx.query(`INSERT INTO capx_core.review_cards (id, learner_id, concept_id, state, due_at)
     VALUES ($1, $2, $3, $4, $5) ON CONFLICT (learner_id, concept_id) DO NOTHING`,
   [randomUUID(), learnerId, topic, JSON.stringify(seed), seed.due])
+  if (topic.startsWith('obs.')) return
   const { rows: [row] } = await tx.query('SELECT id, state FROM capx_core.review_cards WHERE learner_id = $1 AND concept_id = $2 FOR UPDATE', [learnerId, topic])
   await saveRating(tx, row, learnerId, Rating.Again, false, `mistake:${eventId}:${topic}`, at, (await settingsFor(tx, learnerId)).desiredRetention)
 }

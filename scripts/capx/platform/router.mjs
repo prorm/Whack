@@ -42,7 +42,7 @@ export function createRouter(auth, log) {
   const routes = []
   function route(method, path, handler, access = 'session', maxBodyBytes = 128_000) {
     const verb = method.toUpperCase()
-    if (!['GET', ...mutating].includes(verb) || typeof handler !== 'function' || !path.startsWith('/') || path.startsWith(prefix)) {
+    if (!['GET', 'HEAD', ...mutating].includes(verb) || typeof handler !== 'function' || !path.startsWith('/') || path.startsWith(prefix)) {
       throw new Error(`Invalid route registration for ${method} ${path}`)
     }
     const parts = segments(path)
@@ -71,7 +71,9 @@ export function createRouter(auth, log) {
         params, query: Object.fromEntries(url.searchParams), body, principal: current?.principal ?? null,
         requestId, headers: request.headers, current, address: request.socket.remoteAddress,
       })
-      if (result?.error) {
+      if (typeof result?.stream === 'function') {
+        await result.stream(request, response)
+      } else if (result?.error) {
         const { code, message, fieldErrors } = result.error
         send(response, result.status ?? 400, { ok: false, error: { code, message, fieldErrors, requestId } }, result.cookies)
       } else {

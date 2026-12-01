@@ -1,4 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
+import { TopicClipPlayer } from './TopicClips'
+import { BeaconPractice } from './BeaconPractice'
+import { BeaconAssignment } from './BeaconAssignment'
 import type { Api, CapabilityDTO, CourseDTO, EvidenceSummaryDTO, RequirementDTO, RoleDTO, UnitLessonDTO } from '../platform/contract'
 import { PublishedAiProvenance } from './AiReview'
 import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, paylane, paymentsTest, stamp, useAction, useRemote } from './shared'
@@ -372,6 +375,8 @@ export function Courses({ api, id, userId }: { api: Api; id?: string; userId: st
         const explainers = (unit.reviewedAi?.motion ?? []).filter(({ spec }) => spec && typeof spec === 'object' && 'kind' in spec && spec.kind === 'explainer')
         const alreadyProven = optional(unit, module.level)
         const prerequisites = unit.prerequisiteIds.map((id) => titleByUnit.get(id)).filter(Boolean)
+        const beaconPractice = course.roleId === 'role-beacon-observability' && unit.capabilityIds.includes('obs-prom-rate')
+        const beaconAssignment = Boolean(course.assignment && module.level === 'capstone')
         return <article key={unit.id} id={unitAnchor(unit.id)} tabIndex={-1} className="cx-unit">
           <div className="cx-unit-heading"><h3>{unit.title}</h3><span>{unit.effortMinutes} min</span></div>
           <div className="cx-tags">
@@ -393,6 +398,12 @@ export function Courses({ api, id, userId }: { api: Api; id?: string; userId: st
             {['watch', 'read', 'explain', 'practice'].map((choice) => <button key={choice} aria-pressed={lane === choice} className="cx-button cx-secondary cx-small"
               disabled={action.busy} onClick={() => saveLane(unit.id, choice)}>{choice}</button>)}
           </div>
+          {lane === 'practice' && beaconPractice && (enrolled
+            ? <BeaconPractice key={`${id}:${version}:${unit.id}`} api={api} placement={{ courseId: id, version, unitId: unit.id }} />
+            : <Message>Enroll in this edition to check the practice incident.</Message>)}
+          {lane === 'practice' && beaconAssignment && (enrolled
+            ? <BeaconAssignment api={api} placement={{ courseId: id, version, unitId: unit.id }} />
+            : <Message>Enroll in this edition to submit the assignment.</Message>)}
           {lane === 'explain' && explainers.length ? <Suspense fallback={<Message>Loading interactive explanations…</Message>}>
             {explainers.map((artifact) => <PublishedMotion artifact={artifact} courseVersion={version} key={artifact.provenance.artifactHash} />)}
           </Suspense> : null}
@@ -403,11 +414,17 @@ export function Courses({ api, id, userId }: { api: Api; id?: string; userId: st
             {resource.media?.kind === 'youtube' && /^[\w-]{11}$/.test(resource.media.videoId ?? '') && <iframe
               title={resource.title} src={`https://www.youtube-nocookie.com/embed/${resource.media.videoId}`} loading="lazy" allowFullScreen />}
             {resource.media?.kind === 'mp4' && approvedUrl(resource.media.url) && <RenderedVideo media={resource.media} language={resource.language} />}
+            {resource.media?.kind === 'topic-clip' && <TopicClipPlayer resource={resource} enrolled={enrolled}
+              placement={{ courseId: id, courseVersion: version, unitId: unit.id }} onPlay={() => {
+                if (!saved?.openedResourceIds.includes(resource.id)) saveLane(unit.id, lane, resource.id)
+              }} />}
             {resource.media?.transcript && <details><summary>Transcript</summary><p>{resource.media.transcript}</p></details>}
-            {approvedUrl(resource.canonicalUrl) && <a href={approvedUrl(resource.canonicalUrl)} onClick={() => saveLane(unit.id, lane, resource.id)}>
+            {approvedUrl(resource.canonicalUrl) && !(resource.media?.kind === 'topic-clip' && resource.canonicalUrl === '#/home') &&
+              <a href={approvedUrl(resource.canonicalUrl)} onClick={() => saveLane(unit.id, lane, resource.id)}>
               {saved?.openedResourceIds.includes(resource.id) ? 'Reopen source' : 'Open source'}</a>}
             {resource.provenance && <details><summary>Source details</summary><p>{resource.provenance}</p></details>}
-          </div></CommunityResource>) : !(lane === 'explain' && explainers.length) && <p>There are no published resources in this lane.</p>}
+          </div></CommunityResource>) : !(lane === 'explain' && explainers.length) && !(lane === 'read' && unit.lesson) &&
+            !(lane === 'practice' && (beaconPractice || beaconAssignment)) && <p>There are no published resources in this lane.</p>}
           <div className="cx-actions">
             {approvedUrl(unit.practiceRoute ?? undefined) && <ActionLink href={unit.practiceRoute!} secondary>Open practice</ActionLink>}
             {unit.assessmentBlueprintIds.map((id) => <ActionLink key={id} href={`#/test/${id}`}>Assessment</ActionLink>)}

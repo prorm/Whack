@@ -9,6 +9,7 @@ import { FixtureEmployer } from './FixtureEmployer'
 import { Career, Courses, Learner } from './Learner'
 import { Mentor } from './Mentor'
 import { Passport, PublicProof } from './Proof'
+import { PublicCertificate } from './Certificates'
 import { Revision } from './Revision'
 import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, errorText, paylane, paymentsTest, useAction } from './shared'
 import { Workplace } from './Workplace'
@@ -194,7 +195,8 @@ export default function Workspace({ route, legacy }: { route: WorkspaceRoute; le
     return () => controller.abort()
   }, [shouldLoadSession])
   if (legacyMode) return legacy
-  if (route.page === 'proof' && route.id) return <PublicProof token={route.id} />
+  if (route.page === 'proof' && route.id) return route.id.startsWith('cert-')
+    ? <PublicCertificate token={route.id.slice(5)} /> : <PublicProof token={route.id} />
   if (error) return <div className="cx-root cx-public"><main className="cx-content"><PageHeading title="Workspace unavailable" />
     <LoadState error={error} retry={() => location.reload()} label="" /><ActionLink href="#/home" secondary>Open FLUX Learn</ActionLink></main></div>
   if (session === undefined) return <div className="cx-root cx-public"><main className="cx-content"><Message>Checking the workspace…</Message></main></div>

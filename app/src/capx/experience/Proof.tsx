@@ -3,6 +3,7 @@ import { verifySignature } from '../../capable/proof'
 import { sessionApi } from '../platform/api'
 import type { Api, CapabilityDTO, EvidenceSummaryDTO, ReceiptDTO } from '../platform/contract'
 import { Badge, LoadState, Message, PageHeading, Panel, errorText, stamp, useAction, useRemote } from './shared'
+import { CompletionCertificates } from './Certificates'
 
 interface Share { id: string; expiresAt: string; publicShareUrl?: string }
 
@@ -75,6 +76,7 @@ export function Passport({ api }: { api: Api }) {
   const names = new Map(catalog.data?.map(({ id, title }) => [id, title]))
   return <>
     <PageHeading section="My work" title="Proof Passport">Inspect what each assessment demonstrated and choose what to share.</PageHeading>
+    <CompletionCertificates api={api} />
     {!summary.data ? <LoadState error={summary.error} retry={summary.reload} label="Loading your evidence…" /> : <>
       <Panel title="Current evidence"><div className="cx-tags">{summary.data.provenCapabilityIds.map((id) => <Badge key={id} tone="good">{names.get(id) ?? id}</Badge>)}</div>
         {!summary.data.provenCapabilityIds.length && <p>No current capability evidence.</p>}

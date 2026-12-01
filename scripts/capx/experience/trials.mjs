@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { assess, issueItems, publicTrial } from '../platform/assessment.mjs'
+import { assess, issueItems, publicTrial, trialDraftAnswers } from '../platform/assessment.mjs'
 import { asReceiptDTO, storeReceipt } from '../platform/evidence.mjs'
 import { ApiError, invalid, notFound, requireRole, uuid } from '../platform/errors.mjs'
 import { blueprint, publicBlueprint } from '../platform/registry.mjs'
@@ -71,6 +71,25 @@ export function registerTrials({ route, db, auth, audit, getIssuer, scribe, now 
     return { data: { trial: publicTrial(row), result: row.submitted_at ? await resultView(db, row.id) : null } }
   })
 
+  route('POST', '/trials/:id/draft', async ({ principal, params, current, body }) => {
+    requireRole(principal, ['learner'])
+    if (!Number.isInteger(body.expectedRevision) || body.expectedRevision < 0 || body.expectedRevision > 2_000_000_000) {
+      throw invalid('Send the current draft revision.')
+    }
+    await auth.rateLimit(`trial-draft:${principal.userId}`, 40, 60)
+    return db.transaction(async tx => {
+      const row = await owned(tx, params.id, current, true)
+      if (row.submitted_at || now() >= row.expires_at) throw appeal('This trial is closed.')
+      const next = trialDraftAnswers(publicTrial(row), body.answers)
+      const previous = trialDraftAnswers(publicTrial(row), row.draft_answers)
+      if (JSON.stringify(next) === JSON.stringify(previous)) return { data: { revision: row.draft_revision } }
+      if (body.expectedRevision !== row.draft_revision) throw appeal('Another tab saved a newer draft. Reload the attempt before saving changes.')
+      const { rows: [updated] } = await tx.query(`UPDATE capx_core.trials SET draft_answers=$2::jsonb,draft_revision=draft_revision+1
+        WHERE id=$1 RETURNING draft_revision`, [row.id, JSON.stringify(next)])
+      return { data: { revision: updated.draft_revision } }
+    })
+  }, 'session', 16_000)
+
   route('POST', '/trials/:id/submit', async ({ params, current, principal, body, headers }) => {
     requireRole(principal, ['learner'])
     const key = headers['idempotency-key'] ?? body.idempotencyKey
@@ -86,7 +105,7 @@ export function registerTrials({ route, db, auth, audit, getIssuer, scribe, now 
         if (row.submit_key !== key || result.receipt.digest !== graded.record.digest) throw appeal('This trial already has a saved submission.')
         return { data: result }
       }
-      await tx.query('UPDATE capx_core.trials SET answers = $1, submitted_at = $2, submit_key = $3 WHERE id = $4',
+      await tx.query("UPDATE capx_core.trials SET answers = $1, submitted_at = $2, submit_key = $3, draft_answers = '{}'::jsonb WHERE id = $4",
         [JSON.stringify(graded.answers), submittedAt, key, row.id])
       await storeReceipt(tx, await getIssuer(), graded.record, submittedAt)
       for (const item of graded.record.items) {

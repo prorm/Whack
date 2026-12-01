@@ -1,6 +1,7 @@
 // All companies and requests in this file are fictional standalone fixtures.
 export const DEMO_SEED_VERSION = 1
 export const DEMO_DRIFT_SOURCE = 'Ship the service in Docker containers through a CI/CD pipeline.'
+export const BEACON_SOURCE = 'Maintain a small cloud platform. Use metric labels and Prometheus queries to explain counter resets. Build Grafana dashboards for error ratios. Search structured logs with OpenSearch. Write small Python services and scripts, reason about data structures and cache TTL, and write an incident report.'
 
 export const DEMO_ROLES = [
   {
@@ -53,6 +54,18 @@ export const DEMO_ROLES = [
       invariants: ['Balance discrepancies have a cited source row.'],
       aiPolicy: ['Share only anonymous incident descriptions.'],
       rubric: ['Identify the affected events.', 'Verify the ledger totals.', 'Explain the result plainly.'],
+    },
+  },
+  {
+    id: 'role-beacon-observability', orgId: 'demo-beacon', title: 'Junior Observability Engineer',
+    companyName: 'Beacon Cloud', courseId: 'course-beacon-101', demo: true, beginsInReview: true,
+    sourceText: BEACON_SOURCE,
+    workProfile: {
+      tickets: ['Explain a counter reset during a rollout.', 'Measure the error ratio for one route.', 'Explain why an expired cache entry was served.'],
+      stack: [], workflows: [], scarNotes: [],
+      invariants: ['Use fixture records with no customer identifiers.', 'Use aligned observation windows before comparing rates.'],
+      aiPolicy: ['Use only the synthetic incident records.'],
+      rubric: ['Show the metric window, supporting log event and verification step.'],
     },
   },
 ]

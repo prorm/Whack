@@ -149,7 +149,7 @@ test('canonical graph validates cycles, orphaned prerequisites and duplicate ide
 })
 
 test('three employer overlap uses distinct active roles and retains shared dependencies', () => {
-  const roles = DEMO_ROLES.map(fixture => roleFor(fixture))
+  const roles = DEMO_ROLES.filter(fixture => !fixture.beginsInReview).map(fixture => roleFor(fixture))
   const compared = compareRoleGraphs([...roles, { ...roles[0], version: 2 }, { ...roles[0], id: 'archive', status: 'archived' }], capabilities)
   assert.equal(compared.roles.length, 3)
   assert.equal(compared.counts['http-apis'], 3)

@@ -4,6 +4,7 @@ import { createBudgetLedger, createVertexProposer, HARD_CAP_MICRODOLLARS, loadPr
 import { createSourceScouts, discoverUnitResources } from './sources.mjs';
 import { coachFromPublishedUnit, suggestModeration } from './explain.mjs';
 import { listEvaluations, selectResource } from './resource-review.mjs';
+import { registerTopicClips } from './topic-clips.mjs';
 import { createPipeline, loadCourseVersion } from './pipeline.mjs';
 import { compileInput, currentEmployerRole, insertRoleVersion, registerRoleRoutes, roleRow } from './roles.mjs';
 import { assertVersion, audit, expectedVersion, fail, json, limitOf, localRole, operationsScope, page, paged, shortText, wrapRoute } from './support.mjs';
@@ -36,6 +37,7 @@ export async function registerIntelligence({ route, db, services, env = {}, log,
   const pipeline = createPipeline({ db, services, log });
   const roles = registerRoleRoutes({ add, db, services, log, ...pipeline, loadCourseVersion });
   pipeline.register(add);
+  registerTopicClips({ route, db, services, storage: env.CAPX_STORAGE_DIR, log, selectResource });
 
   const configuration = loadProviderConfig(env);
   const ledger = createBudgetLedger(db, configuration);
@@ -264,10 +266,10 @@ export async function registerIntelligence({ route, db, services, env = {}, log,
         continue;
       }
       // The comparison examples are explicitly curated fixture roles. Paylane begins at G1.
-      const showcase = fixture.id !== 'role-paylane-backend';
+      const showcase = fixture.id !== 'role-paylane-backend' && !fixture.beginsInReview;
       const compiled = compileInput(fixture, capabilities);
-      await tx.query('INSERT INTO capx_intel.roles (id,org_id,company_name,demo,version,published_version) VALUES ($1,$2,$3,true,1,$4)',
-        [fixture.id, fixture.orgId, fixture.companyName, showcase ? 1 : null]);
+      await tx.query('INSERT INTO capx_intel.roles (id,org_id,company_name,demo,version,published_version,course_id) VALUES ($1,$2,$3,true,1,$4,$5)',
+        [fixture.id, fixture.orgId, fixture.companyName, showcase ? 1 : null, fixture.beginsInReview ? fixture.courseId : null]);
       await insertRoleVersion(tx, { id: fixture.id, version: 1, title: fixture.title, status: showcase ? 'published' : 'draft', compiled });
     }
     return { demo: true, seedVersion: 1 };

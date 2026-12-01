@@ -100,9 +100,11 @@ export function registerOperations({ route, db, evidence, audit, auth, config, o
       await tx.query(`UPDATE capx_core.evidence_shares s SET revoked_at = COALESCE(s.revoked_at, now())
         FROM capx_core.trials t WHERE s.receipt_id = t.id AND t.learner_id = ANY($1)`, [ids])
       await tx.query('UPDATE capx_core.trials SET archived_at = now() WHERE learner_id = ANY($1) AND archived_at IS NULL', [ids])
+      await tx.query('UPDATE capx_core.course_certificates SET revoked_at=now() WHERE learner_id=ANY($1) AND revoked_at IS NULL', [ids])
       await tx.query(`UPDATE capx_core.evidence_consents SET revoked_at = now(), version = version + 1
         WHERE learner_id = ANY($1) AND revoked_at IS NULL AND org_id IN (SELECT id FROM capx_core.organizations WHERE demo)`, [ids])
-      for (const table of ['workplace_progress', 'unit_progress', 'checkpoint_attempts', 'enrollments', 'learner_notes', 'review_cards', 'review_settings']) {
+      for (const table of ['workplace_progress', 'unit_progress', 'checkpoint_attempts', 'enrollments', 'learner_notes',
+        'review_cards', 'review_settings', 'beacon_practice_attempts', 'beacon_assignment_revisions']) {
         await tx.query(`DELETE FROM capx_core.${table} WHERE learner_id = ANY($1)`, [ids])
       }
       await tx.query(`DELETE FROM capx_core.invitations WHERE learner_id = ANY($1) AND employer_id = ANY($1)

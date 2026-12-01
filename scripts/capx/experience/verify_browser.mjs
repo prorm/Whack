@@ -23,6 +23,15 @@ const errors = []
 learner.on('pageerror', (error) => errors.push(error.message))
 const out = resolve(import.meta.dirname, '../../../outputs/capx-qa')
 await mkdir(out, { recursive: true })
+if (process.argv.includes('--beacon')) {
+  const { verifyBeacon } = await import('./verify_beacon.mjs')
+  try {
+    await verifyBeacon({ browser, base, out, password: process.env.CAPX_DEMO_PASSWORD })
+  } finally {
+    await browser.close()
+  }
+  process.exit(0)
+}
 const shot = (name) => learner.screenshot({ path: resolve(out, name), fullPage: true })
 const button = (name) => learner.getByRole('button', { name, exact: true })
 const go = (hash) => learner.goto(base + '/' + hash)

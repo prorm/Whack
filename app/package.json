@@ -34,6 +34,7 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@remotion/player": "4.0.546",
+    "pdf-lib": "1.17.1",
     "pg": "8.23.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

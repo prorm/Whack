@@ -2,6 +2,7 @@
 // Pure TypeScript with no dependencies, shared by the Remotion renderer, the in-app interactive player
 // and the server-side spec validator. Money is whole paise. Nothing here is a model or a judgement.
 import { process as replay, type Event } from '../../flux/payments.ts'
+import { cacheExpiry, sampledCounter, type CounterSample } from './observability.ts'
 
 export type Tone = 'ok' | 'bad' | 'retry' | 'lost' | 'info'
 export interface TraceStep {
@@ -246,6 +247,16 @@ export function keyScope(input: { capturePaise?: number; refundPaise?: number } 
 
 // ---------------------------------------------------------------- registry used by the spec validator
 export const SIMULATORS = {
+  'observability.sampled-counter/1': (params: Record<string, unknown>) => {
+    const samples = params.samples as CounterSample[]
+    const result = sampledCounter(samples)
+    return { ...result, first: samples[0].total, second: samples[1].total,
+      last: samples.at(-1)!.total, naive: samples.at(-1)!.total - samples[0].total }
+  },
+  'observability.cache-expiry/1': (params: Record<string, unknown>) => {
+    const { writtenAt, ttl, now } = params as { writtenAt: number; ttl: number; now: number }
+    return { writtenAt, ttl, now, ...cacheExpiry(writtenAt, ttl, now) }
+  },
   'payments.webhook-retry/1': (params: Record<string, unknown>) => webhookRetry(params as Partial<WebhookRetryParams>).facts,
   'payments.refund-invariant/1': (params: Record<string, unknown>) => refundInvariant(params as Partial<RefundParams>).facts,
   'payments.backoff/1': (params: Record<string, unknown>) => backoff(params as Partial<BackoffParams>).facts,

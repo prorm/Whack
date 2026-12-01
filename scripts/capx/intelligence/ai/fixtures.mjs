@@ -3,6 +3,8 @@
 // zero cost and model "fixture:synthetic". It exists so the full pipeline, validators, gates and UI can be tested
 // without credentials. It is refused in production.
 import { compileWorkProfile } from '../compiler.mjs'
+import { beaconContent } from '../beacon-content.mjs'
+import { MEASURABLE_VERBS } from './prompts.mjs'
 
 export const FIXTURE_MODEL = 'fixture:synthetic'
 const unitsOf = (course) => course.modules.flatMap((module) => module.units)
@@ -31,27 +33,35 @@ export const SYNTHETIC = {
     })
     return {
       strategy: `Synthetic fixture strategy for ${payload.roleTitle}: start from the work profile, teach each unit through one realistic ticket, and keep every assessment link decided by the server.`,
-      modules, foundationalConcepts: ['Observable checks beat plausible explanations.', 'Every money movement must reconcile.'],
+      modules, foundationalConcepts: ['Observable checks beat plausible explanations.', 'Compare results from the same data and observation window.'],
       misconceptionPriorities: payload.units.slice(0, 3).map((unit) => ({ unitRef: unit.ref, focus: `A plausible ${unit.title.toLowerCase()} answer is accepted without a repeatable check.` })),
       capstone: { title: 'Synthetic capstone: resolve one week-one incident', brief: 'Investigate a synthetic incident end to end, write a regression test and a short report for mentor review.',
         successCriteria: ['The report names the failing invariant and the evidence for it.', 'A check fails before the fix and passes after it.'] },
       rationale: 'Synthetic fixture: the plan restates the deterministic draft so the pipeline can be rehearsed without a model.',
     }
   },
-  'A2.2'(payload) {
+  'A2.2'(payload, context) {
+    const beacon = context?.role?.id === 'role-beacon-observability'
     return { units: payload.units.map((unit) => {
       const base = unit.currentObjectives[0] ?? `Explain ${unit.title.toLowerCase()} in a workplace scenario.`
-      const verb = verbFor(base)
+      const firstWord = base.match(/^[a-z]+/i)?.[0].toLowerCase()
+      const hasVerb = MEASURABLE_VERBS.includes(firstWord)
+      const verb = hasVerb ? firstWord : verbFor(base)
+      const content = beacon && beaconContent[unit.capabilityIds?.find(id => Object.hasOwn(beaconContent, id))]
       return {
         ref: unit.ref,
-        objectives: [{ verb, text: `${verb[0].toUpperCase()}${verb.slice(1)} ${base.replace(/^Given /i, 'given ').replace(/\.$/, '')}.` }],
-        workplaceContext: `Synthetic fixture: a Paylane DEMO ticket where ${unit.title.toLowerCase()} decides whether a customer is charged correctly.`,
-        explanation: `Synthetic fixture explanation for ${unit.title}. A working engineer treats every claim about ${unit.title.toLowerCase()} as something to observe, not assume. Start from the symptom in the ticket, state the rule the system must keep, then find the one observation that would show the rule holding or breaking. Repeat that observation after any change.`,
-        workedExample: `Synthetic worked example: the ticket reports 2 charges for 1 order. Step 1, list both events. Step 2, compare their keys. Step 3, state which rule allowed the second charge. Step 4, write the check that fails today and passes after the fix.`,
+        objectives: [{ verb, text: hasVerb ? base
+          : `${verb[0].toUpperCase()}${verb.slice(1)} ${base.replace(/^Given /i, 'given ').replace(/\.$/, '')}.` }],
+        workplaceContext: beacon ? `Synthetic fixture: a Beacon Cloud DEMO ticket investigating an unusual service signal with ${unit.title.toLowerCase()}.`
+          : `Synthetic fixture: a Paylane DEMO ticket where ${unit.title.toLowerCase()} decides whether a customer is charged correctly.`,
+        explanation: content?.explanation ?? `Synthetic fixture explanation for ${unit.title}. A working engineer treats every claim about ${unit.title.toLowerCase()} as something to observe, not assume. Start from the symptom in the ticket, state the rule the system must keep, then find the one observation that would show the rule holding or breaking. Repeat that observation after any change.`,
+        workedExample: content?.workedExample ?? (beacon
+          ? 'A rollout and a dashboard spike share a timestamp. Compare the affected instances and time windows. Identify a metric or log observation that would distinguish a restart from a real increase in request failures.'
+          : 'Synthetic worked example: the ticket reports 2 charges for 1 order. Step 1, list both events. Step 2, compare their keys. Step 3, state which rule allowed the second charge. Step 4, write the check that fails today and passes after the fix.'),
         misconceptions: [{ name: `${unit.title} without a check`.slice(0, 48), text: `A plausible ${unit.title.toLowerCase()} answer is accepted without an observable check.`, correction: 'Name the observation that would prove the answer wrong, then run it.' }],
         predictionQuestions: [{ prompt: `Which evidence best confirms a ${unit.title.toLowerCase()} fix?`, choices: ['A check that failed before and passes after', 'A confident explanation', 'More retries'], answerIndex: 0,
           explanation: 'Only a repeatable observation separates a real fix from a coincidence.' }],
-        applicationTask: `Apply ${unit.title.toLowerCase()} to one synthetic Paylane ticket and record the check you ran.`,
+        applicationTask: content?.task ?? `Apply ${unit.title.toLowerCase()} to one synthetic ${beacon ? 'Beacon Cloud' : 'Paylane'} ticket and record the check you ran.`,
         successCriteria: ['States the rule the system must keep.', 'Shows one check that fails before and passes after.'],
         effortMinutes: 15, resourceSearchConcepts: [unit.title.toLowerCase()],
       }

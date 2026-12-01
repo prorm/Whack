@@ -184,6 +184,13 @@ test('Paylane practice, unseen exam, mentor attestation and public proof use rea
   const sameLearnerDifferentSession = client(origin)
   await sameLearnerDifferentSession.login(users.learner.email)
   assert.equal((await sameLearnerDifferentSession.request(`/trials/${first.id}`)).status, 404)
+  const draftPath = `/trials/${first.id}/draft`
+  const draft = { [first.items[0].id]: { [first.items[0].asks[0].id]: '2' } }
+  assert.deepEqual(await learner.get(draftPath, { expectedRevision: 0, answers: draft }), { revision: 1 })
+  assert.deepEqual(await learner.get(draftPath, { expectedRevision: 0, answers: draft }), { revision: 1 })
+  assert.deepEqual((await learner.get('/trials/active/test.pay-101')).draftAnswers, draft)
+  assert.equal((await learner.request(draftPath, { expectedRevision: 0, answers: {} })).status, 409)
+  assert.equal((await other.request(draftPath, { expectedRevision: 1, answers: draft })).status, 404)
   async function answer(id) {
     const { rows: [row] } = await db.query('SELECT private_items FROM capx_core.trials WHERE id = $1', [id])
     return Object.fromEntries(examTasks(blueprint(blueprintId), row.private_items).map(({ task }) => [
@@ -197,6 +204,7 @@ test('Paylane practice, unseen exam, mentor attestation and public proof use rea
   const second = await learner.get('/trials/start', start)
   const secondAnswers = await answer(second.id)
   time = new Date(new Date(second.expiresAt).getTime() + 1)
+  assert.equal((await learner.request(`/trials/${second.id}/draft`, { expectedRevision: 0, answers: {} })).status, 409)
   assert.equal((await give(second.id, { idempotencyKey: randomUUID(), answers: secondAnswers })).overtime, true)
   const third = await learner.get('/trials/start', start)
   const viva = await learner.get(`/trials/${third.id}/viva`, { text: 'Deduplicate by event ID before changing the wallet balance.' })

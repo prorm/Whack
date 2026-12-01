@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { isIP } from 'node:net'
+import { createSourceTransport } from './source-transport.mjs'
 
 const DAY_MS = 86_400_000
 const HOUR_MS = 3_600_000
@@ -124,8 +125,11 @@ async function readBounded(response, maxBytes) {
   return Buffer.concat(chunks).toString('utf8')
 }
 
-export function createSourceScouts({ db, env = process.env, fetchImpl = fetch, freeCodeCampAuthors = new Map(), now = Date.now } = {}) {
-  const lives = env.CAPX_SOURCES_LIVE === '1'
+const sourceTransport = createSourceTransport(Object.values(API_ROOTS))
+
+export function createSourceScouts({ db, env = process.env, fetchImpl = sourceTransport, freeCodeCampAuthors = new Map(), now = Date.now } = {}) {
+  if (env.CAPX_SOURCES_LIVE && !['0', '1'].includes(env.CAPX_SOURCES_LIVE)) throw new Error('Set CAPX_SOURCES_LIVE to 0 or 1.')
+  const lives = env.CAPX_SOURCES_LIVE === '1' && env.CAPX_AI_MODE !== 'fixture' && env.CAPX_FIXTURE_MODE !== '1'
   const youtubeKey = env.CAPX_YOUTUBE_API_KEY || env.YOUTUBE_API_KEY
   const playlists = [...new Set(String(env.CAPX_YOUTUBE_PLAYLIST_IDS || '').split(',').map((value) => value.trim()))]
     .filter((value) => PLAYLIST_ID.test(value)).slice(0, 3)

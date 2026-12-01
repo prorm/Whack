@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { newId } from '../../api'
 import type { Api, ReceiptDTO } from '../platform/contract'
 import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, paylane, useAction, useRemote } from './shared'
@@ -22,7 +22,7 @@ interface Item {
   givens: { label: string; value: string }[]
   asks: { id: string; label: string; unit: string }[]
 }
-interface Trial { id: string; version: number; issuedAt: string; expiresAt: string; items: Item[] }
+interface Trial { id: string; version: number; issuedAt: string; expiresAt: string; items: Item[]; draftAnswers?: Answers; draftRevision?: number }
 interface Result {
   receipt: ReceiptDTO
   outcomes: { id: string; passed: boolean; misconceptions: string[] }[]
@@ -40,7 +40,14 @@ function restore(key: string): { answers: Answers; submitKey: string } {
 
 function Exam({ api, trial, onResult }: { api: Api; trial: Trial; onResult: (result: Result) => void }) {
   const storage = `capx:exam:${trial.id}`
-  const [draft, setDraft] = useState(() => restore(storage))
+  const [draft, setDraft] = useState(() => {
+    const local = restore(storage)
+    return (trial.draftRevision ?? 0) > 0 ? { ...local, answers: trial.draftAnswers ?? {} } : local
+  })
+  const revision = useRef(trial.draftRevision ?? 0)
+  const lastSaved = useRef(JSON.stringify(trial.draftAnswers ?? {}))
+  const savingDraft = useRef(false)
+  const [draftMessage, setDraftMessage] = useState('')
   const [viva, setViva] = useState('')
   const [spoken, setSpoken] = useState<{ text: string; transcriptionId: string }>()
   const [transcriptNote, setTranscriptNote] = useState('')
@@ -58,6 +65,22 @@ function Exam({ api, trial, onResult }: { api: Api; trial: Trial; onResult: (res
     setDraft(next)
     try { sessionStorage.setItem(storage, JSON.stringify(next)) } catch { /* Draft remains available in this page. */ }
   }
+  async function autosave() {
+    const sent = JSON.stringify(draft.answers)
+    if (!seconds || savingDraft.current || sent === lastSaved.current) return
+    savingDraft.current = true
+    try {
+      const saved = await api<{ revision: number }>(`/trials/${trial.id}/draft`, { method: 'POST',
+        body: { expectedRevision: revision.current, answers: draft.answers } })
+      revision.current = saved.revision
+      lastSaved.current = sent
+      setDraftMessage('Draft saved.')
+    } catch (error) {
+      setDraftMessage(error instanceof Error ? error.message : 'The draft could not be saved. Try saving again.')
+    } finally {
+      savingDraft.current = false
+    }
+  }
   function submit() {
     void action.run(async () => {
       const result = await api<Result>(`/trials/${trial.id}/submit`, { method: 'POST', body: { answers: draft.answers, idempotencyKey: draft.submitKey } })
@@ -71,8 +94,8 @@ function Exam({ api, trial, onResult }: { api: Api; trial: Trial; onResult: (res
     {trial.items.map((item, index) => <Panel key={item.id} title={`${index + 1}. ${item.title}`}>
       <Badge>{item.difficulty}</Badge><p>{item.story}</p>
       <dl className="cx-data">{item.givens.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      <div className="cx-form">{item.asks.map((ask) => <label key={ask.id}>{ask.label} ({ask.unit})<input inputMode="decimal" required
-        value={draft.answers[item.id]?.[ask.id] ?? ''} onChange={(e) => edit(item.id, ask.id, e.target.value)} /></label>)}</div>
+      <div className="cx-form">{item.asks.map((ask) => <label key={ask.id}>{ask.label} ({ask.unit})<input inputMode="decimal" required maxLength={32}
+        value={draft.answers[item.id]?.[ask.id] ?? ''} onBlur={() => void autosave()} onChange={(e) => edit(item.id, ask.id, e.target.value)} /></label>)}</div>
     </Panel>)}
     <Panel title="Optional viva">
       <p>In your own words, explain the rule you applied and why it protects the result.</p>
@@ -100,6 +123,9 @@ function Exam({ api, trial, onResult }: { api: Api; trial: Trial; onResult: (res
       {savedViva && <Message>Explanation saved for review.</Message>}
     </Panel>
     {action.error && <Message error>{action.error}</Message>}
+    <details><summary>Assessment reference</summary><p>Use the unit printed with each question. Enter a number without a unit symbol. The clock continues if you reload.</p></details>
+    {draftMessage && <Message>{draftMessage}</Message>}
+    <button className="cx-button cx-secondary" type="button" disabled={!seconds} onClick={() => void autosave()}>Save draft</button>
     <button className="cx-button cx-primary" disabled={action.busy}>Submit for server grading</button>
   </form>
 }
@@ -126,7 +152,7 @@ export function Assessment({ api, id }: { api: Api; id: string }) {
         <div className="cx-actions"><ActionLink href="#/reels" secondary>Review concepts</ActionLink>
           <button className="cx-button cx-primary" onClick={() => { setResult(undefined); setIssued(undefined); setConfirmed(false); active.reload() }}>Try again</button></div>
       </>}
-    </Panel> : live && !active.pending ? <Exam api={api} trial={live} onResult={setResult} /> : <Panel title="Before you start">
+    </Panel> : live && !active.pending ? <Exam key={live.id} api={api} trial={live} onResult={setResult} /> : <Panel title="Before you start">
       <div className="cx-tags"><Badge>{plan.estimatedMinutes} minutes</Badge><Badge>{plan.items.length} items</Badge><Badge>Numeric responses</Badge></div>
       <ul className="cx-list">{plan.items.map((item) => <li key={item.id}><span>{item.title}<small>{item.publicRubric.join(' ')}</small></span>
         <Badge>{item.difficulty}</Badge></li>)}</ul>

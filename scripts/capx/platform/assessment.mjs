@@ -27,10 +27,25 @@ export function publicTrial(row) {
   return {
     id: row.id, blueprintId: entry.id, version: entry.version, issuedAt: row.issued_at.toISOString(), expiresAt: row.expires_at.toISOString(),
     submitted: row.submitted_at !== null,
+    ...(row.submitted_at === null ? { draftAnswers: row.draft_answers ?? {}, draftRevision: row.draft_revision ?? 0 } : {}),
     items: examTasks(entry, row.private_items).map(({ family, task }) => ({
       id: family.id, title: family.title, difficulty: family.difficulty, story: task.story, givens: task.givens, asks: task.asks,
     })),
   }
+}
+
+export function trialDraftAnswers(trial, raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw invalid('Send a draft answer object.')
+  const allowed = new Map(trial.items.map(item => [item.id, new Set(item.asks.map(ask => ask.id))]))
+  return Object.fromEntries(Object.entries(raw).sort(([a], [b]) => a.localeCompare(b)).map(([itemId, group]) => {
+    if (!allowed.has(itemId) || !group || typeof group !== 'object' || Array.isArray(group)) throw invalid('The draft contains an unknown assessment item.')
+    return [itemId, Object.fromEntries(Object.entries(group).sort(([a], [b]) => a.localeCompare(b)).map(([id, value]) => {
+      if (!allowed.get(itemId).has(id) || typeof value !== 'string' || value.length > 32 || !/^[+-]?\d*(?:[.,]\d*)?$/.test(value.trim())) {
+        throw invalid('Use a numeric response for each draft field.')
+      }
+      return [id, value]
+    }))]
+  }))
 }
 
 function responsesFor(tasks, raw) {

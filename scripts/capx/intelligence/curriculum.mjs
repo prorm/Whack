@@ -3,6 +3,9 @@ import { CAP } from '../../../app/src/os/taxonomy.ts'
 import { LESSONS_PAY } from '../../../app/src/flux/learn/course2.ts'
 import { SCENE, process as processPayments, toPaise } from '../../../app/src/flux/payments.ts'
 import { buildCapabilityGraph, quoteMatches } from './compiler.mjs'
+import { beaconContent } from './beacon-content.mjs'
+import { beaconAssignment } from '../experience/beacon-assignment.mjs'
+import { beaconCompletion } from '../experience/certificates.mjs'
 import { buildLesson, LESSON_IDS } from '../../../app/src/capx/motion/lessons.ts'
 import { contentHash, durationInFrames, FPS, transcript } from '../../../app/src/capx/motion/spec.ts'
 
@@ -200,6 +203,7 @@ function practiceResource(practiceRoute, title) {
 
 function blueprint(capability, prerequisites) {
   if (Object.hasOwn(KNOWN_CONTENT, capability.id)) return KNOWN_CONTENT[capability.id]
+  if (Object.hasOwn(beaconContent, capability.id)) return beaconContent[capability.id]
   const focus = capability.title.toLowerCase()
   const prerequisite = prerequisites.at(-1)?.title
   return {
@@ -279,6 +283,9 @@ function makeUnit({ id, contentId, title, definition, validation, assessmentBlue
   }
   return {
     id, contentId, title, objectives: definition.objectives, effortMinutes, capabilityIds, prerequisiteIds,
+    ...(definition.explanation ? { lesson: { explanation: definition.explanation, workedExample: definition.workedExample,
+      misconceptions: [{ id: id + '-misconception', text: definition.misconception, correction: definition.reason }],
+      successCriteria: [definition.reason] }, applicationTask: definition.task } : {}),
     objectiveIds: definition.objectives.map((_, index) => id + '-objective-' + (index + 1)),
     misconceptionIds: [id + '-misconception'], resources, checkpointId: id + '-checkpoint',
     assessmentBlueprintIds, practiceRoute, validation, requirementIds, awaitingRequirementLabels,
@@ -375,6 +382,7 @@ export function buildCourse({ role, capabilities, assessments = [], version = ro
     course: {
       id: courseId, roleId: role.id, version,
       title: courseId === 'course-pay-101' ? 'Backend & Payments' : role.title + ' work curriculum',
+      ...(role.id === 'role-beacon-observability' ? { assignment: beaconAssignment, completion: beaconCompletion } : {}),
       status: 'draft', modules, demo: role.demo === true, provenance: 'deterministic_backward_design',
       estimatedMinutes: modules.reduce((sum, module) => sum + module.units.reduce((duration, unit) => duration + unit.effortMinutes, 0), 0),
     },

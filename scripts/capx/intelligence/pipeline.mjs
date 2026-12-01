@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { buildBeaconMotions } from '../../../app/src/capx/motion/beacon-lessons.ts';
 import { aiReviewHash, promoteAiArtifacts, selectAiArtifacts } from './ai/review-promotion.mjs';
 import { buildCourse, validateCourse } from './curriculum.mjs';
 import { diffRoleVersions, redactKnownPatterns } from './compiler.mjs';
 import { roleDto, roleRow } from './roles.mjs';
+import { tutorialAvailable } from './topic-clips.mjs';
 import { assertVersion, audit, expectedVersion, fail, hash, json, limitOf, localRole, operationsScope, paged, shortText } from './support.mjs';
 
 const MAX_ATTEMPTS = 3;
@@ -46,6 +48,14 @@ async function publishedCourse(db, id, version) {
     [resourceIds],
   );
   const suppressed = new Set(result.rows.map(resource => resource.id));
+  const clips = unitsOf(row.document).flatMap(unit => unit.resources.filter(item => item.media?.kind === 'topic-clip'));
+  if (clips.length) {
+    const available = (await db.query(`SELECT f.resource_id FROM capx_intel.topic_clip_files f
+      JOIN capx_intel.tutorial_assets a ON a.id=f.tutorial_id WHERE f.resource_id=ANY($1::text[]) AND ${tutorialAvailable}`,
+    [clips.map(clip => clip.id)])).rows;
+    const visible = new Set(available.map(item => item.resource_id));
+    for (const clip of clips) if (!visible.has(clip.id)) suppressed.add(clip.id);
+  }
   const course = statusOf(row);
   const urls = unitsOf(course).flatMap(unit => unit.resources.flatMap(resource => [resource.canonicalUrl, resource.creatorUrl]));
   const pinnedOptOuts = new Set((await db.query('SELECT url FROM capx_intel.source_opt_outs WHERE url=ANY($1::text[])', [urls])).rows.map(row => row.url));
@@ -137,10 +147,15 @@ async function draftGates(tx, row, result, assessments) {
     'No validated course assessment is linked. The course can publish for learning and practice.',
   ];
   const media = resources.filter(resource => resource.lane === 'explain' && resource.media?.kind === 'mp4');
+  const authoredMotion = row.id === 'role-beacon-observability' ? buildBeaconMotions(result.course.id, units) : [];
   const plans = [
     ['G2', 'Review objectives, prerequisite order and effort.', { modules }, true],
-    ['G3', 'Review practice prompts, feedback and attribution before publication.', { courseId: result.course.id, units: units.map(({ id, title }) => ({ id, title })), checkpointCount: result.checkpoints.length, checkpoints: result.checkpoints.map(({ unitId, items }) => ({ unitId, items })), resources }, true],
-    ['G4', media.length ? 'Review generated content and captions.' : 'No generated video is scheduled. Existing reviewed practice and text remain available.', { resources: media }, media.length > 0],
+    ['G3', 'Review practice prompts, feedback and attribution before publication.', { courseId: result.course.id, units: units.map(({ id, title, objectives, objectiveIds }) => ({ id, title, objectives, objectiveIds })), checkpointCount: result.checkpoints.length, checkpoints: result.checkpoints.map(({ unitId, items }) => ({ unitId, items })), resources,
+      ...(result.course.assignment ? { assignment: result.course.assignment, completion: result.course.completion } : {}) }, true],
+    ['G4', media.length || authoredMotion.length ? 'Review media, prediction answers and captions.' : 'No generated video is scheduled. Existing reviewed practice and text remain available.',
+      { resources: media, ...(authoredMotion.length ? { aiProposals: { A9_AUTHORED: { mode: 'authored',
+        items: authoredMotion.map(spec => ({ status: 'succeeded', mode: 'authored', spec })) } } } : {}) },
+      media.length > 0 || authoredMotion.length > 0],
     ['G5', qualified ? 'Review the specification and verify the current core assessment references.' : unavailable, { references: refs, requiresRegistryMatch: qualified, pendingRequirements: row.compilation.graph.nodes
       .filter(node => node.validation === 'awaiting_validation').map(({ title, reason }) => ({ title, reason })) }, qualified],
   ];
@@ -347,6 +362,20 @@ export function createPipeline({ db, services, log }) {
         decisionHashes: new Map(decisions.map(({ gate_id, subject_hash }) => [gate_id, subject_hash])) });
     }
     const { course, checkpoints, promotedCheckpoints } = promotion;
+    const clips = unitsOf(course).flatMap(unit => unit.resources.filter(resource => resource.media?.kind === 'topic-clip')
+      .map(resource => ({ ...resource, objective: unit.objectives[unit.objectiveIds.indexOf(resource.media.objectiveId)] })));
+    if (clips.length) {
+      const usable = (await tx.query(`SELECT f.resource_id,f.sha256,a.sha256 AS source_hash,a.cue_hash
+        FROM capx_intel.topic_clip_files f JOIN capx_intel.tutorial_assets a ON a.id=f.tutorial_id
+        WHERE f.resource_id=ANY($1::text[]) AND ${tutorialAvailable} ORDER BY a.id,f.resource_id FOR SHARE OF a`,
+      [clips.map(clip => clip.id)])).rows;
+      const byId = new Map(usable.map(item => [item.resource_id, item]));
+      if (clips.some(({ id, media, objective }) => {
+        const file = byId.get(id);
+        return !objective || hash([media.objectiveId, objective.trim()]) !== media.objectiveHash ||
+          !file || file.sha256 !== media.clipHash || file.source_hash !== media.sourceHash || file.cue_hash !== media.cueHash;
+      })) fail(409, 'CLIP_REVIEW_STALE', 'A selected clip or source authorization changed. Reopen resource review.');
+    }
     const errors = validateCourse({ course, role: roleDto(role, true), capabilities, assessments, checkpoints });
     const g5 = rows.find(row => row.kind === 'G5');
     if (errors.length || hash(approvedRefs(course, assessments)) !== hash(g5.review_payload.references)) {

@@ -94,6 +94,7 @@ export interface CourseDTO {
   demo: boolean
   provenance?: string
   estimatedMinutes?: number
+  assignment?: { id: string; title: string; fields: { id: string; label: string; max: number }[]; rubric: string[] }
   aiPlan?: {
     summary: string
     foundationalConcepts: string[]
@@ -146,7 +147,7 @@ export interface UnitLessonDTO {
 }
 
 export interface ReviewedAiProvenance {
-  stage: 'A2' | 'A8' | 'A9'
+  stage: 'A2' | 'A8' | 'A9' | 'A9_AUTHORED'
   mode: string
   generatedAt?: string
   model?: string | null
@@ -176,8 +177,9 @@ export interface ResourceDTO {
   licence: string | null
   status: 'published' | 'unavailable'
   notes?: { summary: string; takeaways: string[]; lookFor: string[]; pitfall: string }
-  media?: { kind: 'youtube' | 'mp4' | 'interactive' | 'storyboard'; url?: string; videoId?: string; captionsUrl?: string; transcript?: string
-    posterUrl?: string; lessonId?: string; specHash?: string; interactiveRoute?: string; narration?: string }
+  media?: { kind: 'youtube' | 'mp4' | 'interactive' | 'storyboard' | 'topic-clip'; url?: string; videoId?: string; captionsUrl?: string; transcript?: string
+    posterUrl?: string; lessonId?: string; specHash?: string; interactiveRoute?: string; narration?: string
+    sourceTitle?: string; startMs?: number; endMs?: number; sourceDurationMs?: number; hasCaptions?: boolean; objectiveId?: string }
   provenance: string
 }
 

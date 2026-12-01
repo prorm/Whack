@@ -3,7 +3,7 @@ import type { ReviewedAiProvenance } from '../platform/contract'
 import { Badge, Message, stamp } from './shared'
 
 const InlineMotionPreview = lazy(() => import('./Motion').then((module) => ({ default: module.InlineMotionPreview })))
-export type AiSelection = { stage: 'A2' | 'A8' | 'A9'; index: number }
+export type AiSelection = { stage: ReviewedAiProvenance['stage']; index: number }
 type Fields = Record<string, unknown>
 
 function fields(value: unknown): Fields | undefined {
@@ -23,9 +23,9 @@ function text(value: unknown): string {
 
 const stageNames: Record<string, string> = {
   A2: 'Curriculum outline', A3: 'Curriculum critique', A6: 'Resource evaluation', A8: 'Recall checkpoint',
-  A9: 'Motion lesson', A10: 'Assessment draft',
+  A9: 'Motion lesson', A9_AUTHORED: 'Authored motion lessons', A10: 'Assessment draft',
 }
-const promote = (stage: string): stage is AiSelection['stage'] => stage === 'A2' || stage === 'A8' || stage === 'A9'
+const promote = (stage: string): stage is AiSelection['stage'] => stage === 'A2' || stage === 'A8' || stage === 'A9' || stage === 'A9_AUTHORED'
 const titleFor = (row: Fields) => text(row.title) || text(row.unitId)
 
 function GeneratedMode({ mode }: { mode: string }) {
@@ -161,9 +161,9 @@ export function AiGateReview({ payload, selections = [], setSelections, disabled
     return output ? [{ stage, output }] : []
   })
   if (!stages.length) return null
-  return <section className="cx-ai-review" aria-label="AI-proposed review materials">
-    <h4>AI-proposed materials</h4>
-    {setSelections && <p>Open each proposal and select the artifacts to publish with this version. Approving without a selection keeps the authored materials.</p>}
+  return <section className="cx-ai-review" aria-label="Proposed review materials">
+    <h4>{stages.every(({ stage }) => stage !== 'A9_AUTHORED') ? 'AI-proposed materials' : 'Materials for review'}</h4>
+    {setSelections && <p>Open each proposal and select the artifacts to publish with this version.</p>}
     {stages.map(({ stage, output }) => <div className="cx-ai-stage" key={stage}>
       <div className="cx-tags"><strong>{stageNames[stage] ?? stage}</strong><GeneratedMode mode={text(output.mode)} />
         {!promote(stage) && <Badge>Advisory</Badge>}</div>
@@ -176,7 +176,7 @@ export function AiGateReview({ payload, selections = [], setSelections, disabled
         const mode = text(item.mode) || text(output.mode)
         const accepted = previouslyAccepted.find((selection) => selection.stage === stage && selection.index === index)
         const picked = selections.some((choice) => choice.stage === stage && choice.index === index)
-        const promotable = promote(stage) && item.status === 'succeeded' && (stage === 'A9' ? Boolean(spec) : Boolean(content))
+        const promotable = promote(stage) && item.status === 'succeeded' && (stage.startsWith('A9') ? Boolean(spec) : Boolean(content))
         const name = text(spec?.title) || (stage === 'A8' ? unitTitles.get(text(records(content?.items)[0]?.unitId)) : '') || `${stageNames[stage] ?? stage} proposal ${index + 1}`
         return <details className="cx-ai-artifact" key={index}>
           <summary>{name}{accepted ? ' · accepted' : picked ? ' · selected' : ''}</summary>

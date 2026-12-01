@@ -14,6 +14,9 @@ import { registerMentor } from '../experience/mentor.mjs'
 import { registerTrials } from '../experience/trials.mjs'
 import { registerWorkplace } from '../experience/workplace.mjs'
 import { registerCourses } from '../experience/courses.mjs'
+import { registerBeaconPractice } from '../experience/beacon-practice.mjs'
+import { registerBeaconAssignment } from '../experience/beacon-assignment.mjs'
+import { registerCertificates } from '../experience/certificates.mjs'
 import { registerCommunity } from '../experience/community.mjs'
 import { registerOperations } from '../experience/operations.mjs'
 import { registerReviews } from '../experience/reviews.mjs'
@@ -46,6 +49,7 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
   const adc = createAdcTokenProvider({ env })
   const services = {
     requireRole, requireOrg, getCapabilities, getAssessmentCatalog, audit,
+    rateLimit: auth.rateLimit,
     getVertexAccessToken: ({ signal } = {}) => adc.getAccessToken({ signal }),
     describeVertexIdentity: () => adc.describe(),
     getLearnerEvidence: evidence.getLearnerEvidence,
@@ -57,7 +61,11 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
     },
     async getAnalytics({ principal }) {
       requireRole(principal, ['admin'])
-      const { rows: [counts] } = await db.query('SELECT count(*)::int AS users FROM capx_core.users WHERE disabled_at IS NULL')
+      const { rows: [counts] } = await db.query(`SELECT
+        (SELECT count(*)::int FROM capx_core.users WHERE disabled_at IS NULL) AS users,
+        (SELECT count(*)::int FROM capx_core.beacon_practice_attempts) AS "beaconPracticeAttempts",
+        (SELECT count(*)::int FROM capx_core.beacon_assignment_revisions WHERE status='submitted') AS "assignmentsAwaitingReview",
+        (SELECT count(*)::int FROM capx_core.course_certificates WHERE revoked_at IS NULL) AS "activeCompletionCertificates"`)
       return counts
     },
   }
@@ -116,6 +124,9 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
   registerTrials(context)
   registerMentor({ ...context, intelligenceFor })
   const { placement } = registerCourses({ ...context, intelligenceFor })
+  registerBeaconPractice({ ...context, placement })
+  registerBeaconAssignment({ ...context, placement })
+  registerCertificates({ ...context, config })
   registerCommunity({ ...context, placement })
   registerReviews(context)
   registerOperations({ ...context, config, optionalIntelligence: () => intelligence })

@@ -1,4 +1,5 @@
 import { roleRow } from './roles.mjs';
+import { bindClipSelection } from './topic-clips.mjs';
 import { assertVersion, expectedVersion, fail, hash, json, shortText } from './support.mjs';
 
 const SOURCES = new Set(['youtube', 'dev', 'hashnode', 'freecodecamp']);
@@ -49,7 +50,8 @@ export async function listEvaluations(db, { courseId, courseVersion, unitId }) {
   return result.rows;
 }
 
-export async function selectResource({ db, courseId, courseVersion, unitId, resourceId, expectedVersion: wantedGateVersion }) {
+export async function selectResource({ db, courseId, courseVersion, unitId, resourceId, expectedVersion: wantedGateVersion,
+  storage, clipReview, objectiveId, objectiveHash }) {
   const id = shortText(courseId, 'Course');
   const version = expectedVersion(courseVersion);
   const target = shortText(unitId, 'Unit');
@@ -73,7 +75,7 @@ export async function selectResource({ db, courseId, courseVersion, unitId, reso
     const units = draft.document.modules.flatMap(module => module.units);
     const unit = units.find(item => item.id === target);
     if (!unit) fail(404, 'UNIT_NOT_FOUND', 'The draft unit was not found.');
-    const candidate = (await tx.query(`SELECT r.status,r.document FROM capx_intel.resource_catalog r
+    const candidate = (await tx.query(`SELECT r.status,r.document,e.rationale FROM capx_intel.resource_catalog r
       JOIN capx_intel.resource_evaluations e ON e.resource_id=r.id
       WHERE e.course_id=$1 AND e.course_version=$2 AND e.unit_id=$3 AND e.resource_id=$4 FOR UPDATE OF r`,
     [id, version, target, candidateId])).rows[0];
@@ -85,8 +87,15 @@ export async function selectResource({ db, courseId, courseVersion, unitId, reso
     }
     const result = { courseId: id, courseVersion: version, unitId: target, resourceId: candidateId, selected: true, gateVersion: gate.version };
     if (unit.resources.some(resource => resource.id === candidateId)) return result;
-    const resource = projectCandidate(candidateId, candidate.document);
-    if (unit.resources.some(item => item.canonicalUrl === resource.canonicalUrl)) {
+    const topicClip = candidate.document.media?.kind === 'topic-clip';
+    if (topicClip && (!unit.objectiveIds.includes(objectiveId) || candidate.rationale[0] !== 'objective:' + objectiveId ||
+        candidate.rationale[1] !== objectiveHash)) {
+      fail(409, 'CLIP_SEARCH_STALE', 'Refresh the candidates for this objective before selecting a clip.');
+    }
+    const resource = topicClip
+      ? await bindClipSelection({ tx, candidate: candidate.document, storage, review: clipReview, objectiveId, objectiveHash })
+      : projectCandidate(candidateId, candidate.document);
+    if (!topicClip && unit.resources.some(item => item.canonicalUrl === resource.canonicalUrl)) {
       fail(409, 'RESOURCE_DUPLICATE', 'This unit already includes the same source URL.');
     }
     await tx.query(`INSERT INTO capx_intel.resource_placements

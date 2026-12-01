@@ -1,5 +1,5 @@
 import { loadEnvFile } from 'node:process'
-import { resolve } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 
 export function loadEnvironment() {
   const explicit = process.env.CAPX_ENV_FILE
@@ -15,6 +15,7 @@ export function settings(env, host, port) {
   const development = env.NODE_ENV !== 'production'
   if (!env.DATABASE_URL && !development) throw new Error('DATABASE_URL is required in production.')
   if (!env.DATABASE_URL) return null
+  if (env.CAPX_STORAGE_DIR && !isAbsolute(env.CAPX_STORAGE_DIR)) throw new Error('Set CAPX_STORAGE_DIR to an absolute private directory.')
   const origin = originOf(env.APP_ORIGIN ?? `http://${host === '::1' ? '[::1]' : host}:${port}`, 'APP_ORIGIN')
   const publicOrigin = originOf(env.PUBLIC_BASE_URL ?? origin, 'PUBLIC_BASE_URL')
   if (!development && (!origin.startsWith('https:') || !publicOrigin.startsWith('https:'))) throw new Error('Use HTTPS origins in production.')

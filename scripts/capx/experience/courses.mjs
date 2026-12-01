@@ -5,7 +5,8 @@ import { queueMistake } from './reviews.mjs'
 const lanes = ['watch', 'read', 'explain', 'practice']
 const confidence = ['not_sure', 'probably', 'sure']
 const normalizeRecall = (value) => value.trim().toLowerCase().replace(/\s+/g, ' ')
-const missedTopics = { 'payments-idempotency': 'quick.idempotency', retries: 'quick.backoff' }
+const missedTopics = { 'payments-idempotency': 'quick.idempotency', retries: 'quick.backoff',
+  'obs-prom-rate': 'obs.counter-reset', 'obs-cache-ttl-lru': 'obs.cache-expiry' }
 const conflict = (message) => new ApiError(409, 'STALE_VERSION', message)
 const courseVersion = (value) => {
   const version = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value

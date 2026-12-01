@@ -6,7 +6,8 @@ import { STAGE_CONTRACTS, validateOutline as validateAssembledOutline } from './
 
 const PROMOTABLE = { G2: 'A2', G3: 'A8', G4: 'A9' }
 const MODES = new Set(['live', 'cached', 'fixture'])
-const REVISION_TOPICS = { retries: 'quick.backoff', 'payments-idempotency': 'quick.idempotency' }
+const REVISION_TOPICS = { retries: 'quick.backoff', 'payments-idempotency': 'quick.idempotency',
+  'obs-prom-rate': 'obs.counter-reset', 'obs-cache-ttl-lru': 'obs.cache-expiry' }
 const unitsOf = course => course.modules.flatMap(module => module.units)
 const identifier = value => typeof value === 'string' && /^mc\.[a-z0-9-]{2,50}$/u.test(value)
 const unavailable = () => fail(422, 'AI_PROPOSAL_UNAVAILABLE', 'Select a validated proposal attached to this gate.')
@@ -44,13 +45,16 @@ export function selectAiArtifacts(gateKind, reviewPayload, requested, course, as
   const unique = new Set()
   return requested.map(selection => {
     if (!selection || Object.keys(selection).sort().join(',') !== 'index,stage' ||
-        !Number.isSafeInteger(selection.index) || selection.index < 0 || selection.stage !== PROMOTABLE[gateKind]) {
+        !Number.isSafeInteger(selection.index) || selection.index < 0 ||
+        (selection.stage !== PROMOTABLE[gateKind] && !(gateKind === 'G4' && selection.stage === 'A9_AUTHORED'))) {
       fail(400, 'INVALID_AI_SELECTION', 'Choose a supported proposal from this gate.')
     }
     const { stage, index } = selection
     const group = reviewPayload.aiProposals?.[stage]
     const item = group?.items?.[index]
-    if (item?.status !== 'succeeded' || !MODES.has(item.mode)) unavailable()
+    if (item?.status !== 'succeeded' || (stage === 'A9_AUTHORED'
+      ? item.mode !== 'authored' || item.spec?.provenance?.origin !== 'authored'
+      : !MODES.has(item.mode))) unavailable()
 
     let identity = stage
     if (stage === 'A2' && !validateOutline(item.output, course, assessments, role)) unavailable()
@@ -59,10 +63,10 @@ export function selectAiArtifacts(gateKind, reviewPayload, requested, course, as
       if (!validateCheckpoint(item.output, unit)) unavailable()
       identity += ':' + unit.id
     }
-    if (stage === 'A9') {
+    if (stage === 'A9' || stage === 'A9_AUTHORED') {
       const unit = units.get(item.spec?.binding?.unitId)
       if (!boundMotion(item.spec, course, unit)) unavailable()
-      identity += ':' + unit.id + ':' + item.spec.kind
+      identity = 'motion:' + unit.id + ':' + item.spec.kind
     }
     if (unique.has(identity)) fail(400, 'INVALID_AI_SELECTION', 'Choose one proposal for each artifact.')
     unique.add(identity)
@@ -185,7 +189,7 @@ export function promoteAiArtifacts({ course, checkpoints, gates, assessments, de
         check(baseline, 'The selected unit has no original checkpoint.')
         byUnit.set(unit.id, promoteCheckpoint(baseline, unit, item.output, source))
       }
-      if (stage === 'A9') {
+      if (stage === 'A9' || stage === 'A9_AUTHORED') {
         const spec = { ...item.spec, provenance: { ...item.spec.provenance, reviewer: 'Authorized CAPABLE reviewer', reviewStatus: 'approved' } }
         const unit = units.get(spec.binding.unitId)
         check(boundMotion(spec, next, unit), 'The approved motion is no longer bound to a valid unit objective.')

@@ -3,6 +3,8 @@ import type { Api, GateDTO } from '../platform/contract'
 import { AiGateReview, type AiSelection } from './AiReview'
 import { Badge, LoadState, Message, PageHeading, Panel, stamp, useAction, useRemote } from './shared'
 import { CommunityModeration } from './Community'
+import { TopicClipStudio } from './TopicClips'
+import { BeaconAssignmentQueue } from './BeaconAssignment'
 
 interface Report {
   id: string
@@ -65,6 +67,7 @@ function GateMaterials({ gate }: { gate: GateDTO }) {
   const resources = reviewRecords(data?.resources)
   const checkpoints = reviewRecords(data?.checkpoints)
   const references = reviewRecords(data?.references)
+  const assignment = data?.assignment as { title: string; rubric: string[] } | undefined
   if (!modules.length && !resources.length && !checkpoints.length && !references.length) return null
   return <details className="cx-gate-baseline">
     <summary>Review materials</summary>
@@ -86,10 +89,11 @@ function GateMaterials({ gate }: { gate: GateDTO }) {
     {references.length > 0 && <section><h4>Approved assessment references</h4>
       <ul className="cx-ai-lines">{references.map((reference, index) => <li key={index}>{reviewText(reference.blueprintId ?? reference.assessmentId)} · v{String(reference.version ?? reference.assessmentVersion ?? '')}</li>)}</ul>
     </section>}
+    {assignment && <section><h4>{assignment.title}</h4><ul>{assignment.rubric.map(item => <li key={item}>{item}</li>)}</ul></section>}
   </details>
 }
 
-function GateDecision({ api, gate, onSaved }: { api: Api; gate: GateDTO; onSaved: () => void }) {
+function GateDecision({ api, gate, onSaved, onChanged }: { api: Api; gate: GateDTO; onSaved: () => void; onChanged: () => void }) {
   const action = useAction()
   const [comment, setComment] = useState('')
   const [acceptedAi, setAcceptedAi] = useState<AiSelection[]>([])
@@ -108,6 +112,8 @@ function GateDecision({ api, gate, onSaved }: { api: Api; gate: GateDTO; onSaved
     <h3>{gate.title}</h3>
     <p>{gate.summary}</p>
     <GateMaterials gate={gate} />
+    {gate.kind === 'G3' && gate.roleVersion && <TopicClipStudio api={api} payload={gate.reviewPayload}
+      courseVersion={gate.roleVersion} gateVersion={gate.version} onChanged={onChanged} />}
     <AiGateReview payload={gate.reviewPayload} selections={acceptedAi} setSelections={setAcceptedAi} disabled={action.busy} />
     <label className="cx-field">Decision notes<textarea maxLength={800} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
     {action.error && <Message error>{action.error}</Message>}
@@ -130,13 +136,14 @@ function Gates({ api }: { api: Api }) {
     {saved && <Message>Review decision recorded.</Message>}
     <label className="cx-field">Select a gate<select value={selected} onChange={(e) => { setSelected(e.target.value); setSaved(false) }}><option value="">Select a gate</option>
       {loaded.data.items.map((item) => <option key={item.id} value={item.id}>{item.kind} · {item.title}</option>)}</select></label>
-    {gate && <GateDecision key={`${gate.id}:${gate.version}`} api={api} gate={gate} onSaved={() => { setSelected(''); setSaved(true); loaded.reload() }} />}
+    {gate && <GateDecision key={gate.id} api={api} gate={gate} onChanged={loaded.reload}
+      onSaved={() => { setSelected(''); setSaved(true); loaded.reload() }} />}
   </Panel>
 }
 
 export function Mentor({ api }: { api: Api }) {
   const queue = useRemote<{ items: Report[] }>(api, '/mentor/queue')
-  const [tab, setTab] = useState<'reports' | 'gates' | 'community'>('reports')
+  const [tab, setTab] = useState<'reports' | 'gates' | 'assignments' | 'community'>('reports')
   const [selected, setSelected] = useState('')
   const [message, setMessage] = useState('')
   const reports = queue.data?.items ?? []
@@ -146,9 +153,11 @@ export function Mentor({ api }: { api: Api }) {
     <div className="cx-actions cx-mentor-tabs" role="group" aria-label="Mentor view">
       <button className="cx-button cx-secondary" aria-pressed={tab === 'reports'} onClick={() => setTab('reports')}>Incident reports</button>
       <button className="cx-button cx-secondary" aria-pressed={tab === 'gates'} onClick={() => setTab('gates')}>Publication gates</button>
+      <button className="cx-button cx-secondary" aria-pressed={tab === 'assignments'} onClick={() => setTab('assignments')}>Assignments</button>
       <button className="cx-button cx-secondary" aria-pressed={tab === 'community'} onClick={() => setTab('community')}>Community moderation</button>
     </div>
-    {tab === 'gates' ? <Gates api={api} /> : tab === 'community' ? <CommunityModeration api={api} /> : <>
+    {tab === 'gates' ? <Gates api={api} /> : tab === 'assignments' ? <BeaconAssignmentQueue api={api} />
+      : tab === 'community' ? <CommunityModeration api={api} /> : <>
       {message && <Message>{message}</Message>}
       {!queue.data ? <LoadState error={queue.error} retry={queue.reload} label="Loading assigned reports…" /> : <div className={`cx-grid${active ? ' cx-workspace' : ''}`}>
         <Panel title="Assigned reports">

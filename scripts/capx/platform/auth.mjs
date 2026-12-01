@@ -57,7 +57,8 @@ export function createAuth(db, { origin, secret, demo }) {
     if (!raw) return null
     const { rows: [user] } = await db.query(`
       SELECT u.id, u.display_name, u.role, u.scopes, u.demo,
-        ARRAY(SELECT org_id FROM capx_core.memberships WHERE user_id = u.id ORDER BY org_id) AS org_ids
+        ARRAY(SELECT org_id FROM capx_core.memberships WHERE user_id = u.id
+          ORDER BY (u.demo AND org_id = 'demo-paylane') DESC, org_id) AS org_ids
       FROM capx_core.sessions s JOIN capx_core.users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.disabled_at IS NULL
     `, [hash(raw)])
