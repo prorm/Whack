@@ -120,10 +120,10 @@ export function EmployerDashboard({ session, api, navigate, routeParams }: Intel
     });
   }
 
-  return <main className="capx-intel ci-workspace">
+  return <section className="capx-intel ci-workspace" aria-labelledby="capx-intel-employer-heading">
     <header className="ci-workspace-header">
       <div>
-        <h1>Employer Command Center</h1>
+        <h1 id="capx-intel-employer-heading">Employer Command Center</h1>
         <p>Compile the work, review what it requires, and see where candidates have evidence.</p>
       </div>
       <div className="ci-actions">
@@ -206,7 +206,7 @@ export function EmployerDashboard({ session, api, navigate, routeParams }: Intel
           {view === 'candidates' && <RoleCandidates key={`${role.id}-${role.version}`} api={api} role={role} capabilities={capabilities} refresh={refresh} />}
           {view === 'versions' && <RoleVersions api={api} role={role} capabilities={capabilities} refresh={refresh} busy={busy} update={update} navigate={navigate} />}
         </>}
-  </main>;
+  </section>;
 }
 
 export const EmployerCompiler = EmployerDashboard;

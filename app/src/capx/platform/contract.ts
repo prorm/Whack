@@ -116,6 +116,31 @@ export interface UnitDTO {
   assessmentBlueprintIds: string[]
   practiceRoute: string | null
   validation: Validation
+  misconceptions?: string[]
+  applicationTask?: string
+  reviewedAi?: {
+    outline?: ReviewedAiProvenance
+    checkpoint?: ReviewedAiProvenance
+    motion?: ReviewedMotionArtifact[]
+  }
+}
+
+export interface ReviewedAiProvenance {
+  stage: 'A2' | 'A8' | 'A9'
+  mode: string
+  generatedAt?: string
+  model?: string | null
+  promptVersion?: string | null
+  artifactHash: string
+  latencyMs?: number
+  reservedMicrodollars?: number
+  approval: 'human_approved'
+}
+
+export interface ReviewedMotionArtifact {
+  spec: unknown
+  provenance: ReviewedAiProvenance
+  contentHash: string
 }
 
 export interface ResourceDTO {
@@ -181,6 +206,7 @@ export interface GateDTO {
   createdAt: string
   summary: string
   reviewPayload: unknown
+  roleVersion?: number
 }
 
 export type Api = <T>(path: string, options?: { method?: string; body?: unknown; signal?: AbortSignal }) => Promise<T>

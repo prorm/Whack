@@ -1,6 +1,6 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { newId } from '../../api'
-import type { Api } from '../platform/contract'
+import type { Api, CourseDTO, ReviewedMotionArtifact } from '../platform/contract'
 import { ActionLink, Badge, LoadState, Message, PageHeading, Panel, stamp, useAction, useRemote } from './shared'
 
 const RevisionReels = lazy(() => import('./Motion').then((module) => ({ default: module.RevisionReels })))
@@ -10,6 +10,25 @@ interface Settings { desiredRetention: number; dailyLimit: number }
 interface Queue { items: Card[]; settings: Settings; reviewedToday: number; workload: { date: string; count: number }[]; algorithm: string; learnedConcepts?: string[] }
 interface Feedback { correct: boolean; dueAt: string; explanation: string }
 const ratings = ['Again', 'Hard', 'Good', 'Easy']
+
+function useEnrolledReels(api: Api, enabled: boolean) {
+  const enrollment = useRemote<{ items: { courseId: string; version: number }[] }>(api, enabled ? '/learner/enrollments' : null)
+  const requests = enrollment.data?.items.map(({ courseId, version }) => `/courses/${encodeURIComponent(courseId)}?version=${version}`).join('\n') ?? ''
+  const [loaded, setLoaded] = useState<{ requests: string; items: { artifact: ReviewedMotionArtifact; courseVersion: number }[] }>()
+  useEffect(() => {
+    if (!requests) return
+    const controller = new AbortController()
+    void Promise.allSettled(requests.split('\n').map((path) => api<CourseDTO>(path, { signal: controller.signal }))).then((courses) => {
+      if (controller.signal.aborted) return
+      const items = courses.flatMap((course) => course.status === 'fulfilled'
+        ? course.value.modules.flatMap((module) => module.units.flatMap((unit) =>
+          (unit.reviewedAi?.motion ?? []).map((artifact) => ({ artifact, courseVersion: course.value.version })))) : [])
+      setLoaded({ requests, items: [...new Map(items.map((item) => [item.artifact.provenance.artifactHash, item])).values()] })
+    })
+    return () => controller.abort()
+  }, [api, requests])
+  return loaded?.requests === requests ? loaded.items : []
+}
 
 function ReviewCard({ card, api, next }: { card: Card; api: Api; next: () => void }) {
   const [answer, setAnswer] = useState<number>()
@@ -56,6 +75,7 @@ function Preferences({ api, current, saved }: { api: Api; current: Settings; sav
 export function Revision({ api }: { api: Api }) {
   const queue = useRemote<Queue>(api, '/learner/reviews')
   const data = queue.data
+  const reviewed = useEnrolledReels(api, Boolean(data?.learnedConcepts?.length))
   return <>
     <PageHeading title="Revise what you missed">Short questions revisit the concepts you missed in practice or assessment.</PageHeading>
     {!data ? <LoadState error={queue.error} retry={queue.reload} label="Loading scheduled reviews…" /> : <>
@@ -71,8 +91,8 @@ export function Revision({ api }: { api: Api }) {
         {data.items.map((card) => <ReviewCard api={api} card={card} key={`${card.id}:${card.expectedVersion}`} next={queue.reload} />)}
       </div> : <Panel title="No cards currently due"><ActionLink href="#/flux-reels" secondary>Open FLUX revision reels</ActionLink></Panel>}
       <Panel title="Revision reels">
-        <p>Short reels revisit concepts you have already practised. They pause for a prediction. They never award anything or change your schedule.</p>
-        <Suspense fallback={<Message>Loading reels…</Message>}><RevisionReels learnedConcepts={data.learnedConcepts ?? []} /></Suspense>
+        <p>Revisit a concept you have already practised. To update the schedule, answer a due recall question and rate your recall.</p>
+        <Suspense fallback={<Message>Loading reels…</Message>}><RevisionReels learnedConcepts={data.learnedConcepts ?? []} reviewed={reviewed} /></Suspense>
       </Panel>
     </>}
   </>

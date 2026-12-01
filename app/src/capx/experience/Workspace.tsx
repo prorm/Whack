@@ -91,7 +91,7 @@ function Content({ route, api, session, health }: { route: WorkspaceRoute; api: 
     case 'test': return <Assessment api={api} id={id ?? paymentsTest} />
     case 'passport': return <Passport api={api} />
     case 'reels': return <Revision api={api} />
-    case 'motion': return <Suspense fallback={<Message>Loading the lesson player…</Message>}><MotionLessonPage id={id} /></Suspense>
+    case 'motion': return <Suspense fallback={<Message>Loading the lesson player…</Message>}><MotionLessonPage id={id} canReviewDraft={session.role === 'admin' || session.role === 'mentor'} /></Suspense>
     default: return <Message error>This page is unavailable.</Message>
   }
 }

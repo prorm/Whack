@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Api, GateDTO } from '../platform/contract'
+import { AiGateReview, type AiSelection } from './AiReview'
 import { Badge, LoadState, Message, PageHeading, Panel, stamp, useAction, useRemote } from './shared'
 import { CommunityModeration } from './Community'
 
@@ -53,30 +54,83 @@ function ReviewForm({ api, record, onSaved }: { api: Api; record: Report; onSave
   </Panel>
 }
 
-function Gates({ api }: { api: Api }) {
-  const loaded = useRemote<{ items: GateDTO[] }>(api, '/mentor/gates')
+function reviewRecords(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.filter((row): row is Record<string, unknown> => row !== null && typeof row === 'object' && !Array.isArray(row)) : []
+}
+const reviewText = (value: unknown) => typeof value === 'string' ? value : ''
+
+function GateMaterials({ gate }: { gate: GateDTO }) {
+  const data = gate.reviewPayload as Record<string, unknown> | null
+  const modules = reviewRecords(data?.modules)
+  const resources = reviewRecords(data?.resources)
+  const checkpoints = reviewRecords(data?.checkpoints)
+  const references = reviewRecords(data?.references)
+  if (!modules.length && !resources.length && !checkpoints.length && !references.length) return null
+  return <details className="cx-gate-baseline">
+    <summary>Review materials</summary>
+    {modules.map((module, index) => <section key={index}>
+      <h4>{reviewText(module.title)}</h4>
+      <ul className="cx-ai-lines">{reviewRecords(module.units).map((unit, index) => <li key={index}>
+        <strong>{reviewText(unit.title)}</strong>{typeof unit.effortMinutes === 'number' && ` · ${unit.effortMinutes} min`}
+        {Array.isArray(unit.objectives) && <ul className="cx-ai-lines">{unit.objectives.map((objective, index) => <li key={index}>{reviewText(objective)}</li>)}</ul>}
+      </li>)}</ul>
+    </section>)}
+    {resources.length > 0 && <section><h4>Resource attribution</h4>
+      <ul className="cx-ai-lines">{resources.map((resource, index) => <li key={index}>
+        <strong>{reviewText(resource.title)}</strong><p>{[reviewText(resource.creatorName), reviewText(resource.provenance)].filter(Boolean).join(' · ')}</p>
+      </li>)}</ul>
+    </section>}
+    {checkpoints.length > 0 && <section><h4>Recall prompts</h4>
+      <ul className="cx-ai-lines">{checkpoints.flatMap((checkpoint, group) => reviewRecords(checkpoint.items).map((item, index) => <li key={`${group}-${index}`}>{reviewText(item.prompt)}</li>))}</ul>
+    </section>}
+    {references.length > 0 && <section><h4>Approved assessment references</h4>
+      <ul className="cx-ai-lines">{references.map((reference, index) => <li key={index}>{reviewText(reference.blueprintId ?? reference.assessmentId)} · v{String(reference.version ?? reference.assessmentVersion ?? '')}</li>)}</ul>
+    </section>}
+  </details>
+}
+
+function GateDecision({ api, gate, onSaved }: { api: Api; gate: GateDTO; onSaved: () => void }) {
   const action = useAction()
   const [comment, setComment] = useState('')
-  const [selected, setSelected] = useState('')
-  const gate = loaded.data?.items.find(({ id }) => id === selected)
+  const [acceptedAi, setAcceptedAi] = useState<AiSelection[]>([])
   function decide(decision: string) {
-    if (!gate) return
     void action.run(async () => {
-      await api(`/mentor/gates/${gate.id}/decision`, { method: 'POST', body: { decision, expectedVersion: gate.version, comment } })
-      setSelected(''); setComment(''); loaded.reload()
+      await api(`/mentor/gates/${encodeURIComponent(gate.id)}/decision`, { method: 'POST', body: {
+        decision, expectedVersion: gate.version, comment: comment.trim(),
+        ...(decision === 'approved' && acceptedAi.length ? { acceptedAi } : {}),
+      } })
+      onSaved()
     })
   }
+  return <section className="cx-gate-inspector" aria-label="Selected publication gate">
+    <div className="cx-tags"><Badge tone="info">{gate.kind}</Badge><Badge>Review version {gate.version}</Badge>
+      {gate.roleVersion && <Badge>Role version {gate.roleVersion}</Badge>}</div>
+    <h3>{gate.title}</h3>
+    <p>{gate.summary}</p>
+    <GateMaterials gate={gate} />
+    <AiGateReview payload={gate.reviewPayload} selections={acceptedAi} setSelections={setAcceptedAi} disabled={action.busy} />
+    <label className="cx-field">Decision notes<textarea maxLength={800} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
+    {action.error && <Message error>{action.error}</Message>}
+    <div className="cx-actions">{(['approved', 'changes_requested', 'rejected'] as const).map((decision) =>
+      <button type="button" className={`cx-button ${decision === 'approved' ? 'cx-primary' : 'cx-secondary'}`} key={decision} disabled={action.busy || !comment.trim()}
+        onClick={() => decide(decision)}>{decision.replaceAll('_', ' ')}</button>)}</div>
+  </section>
+}
+
+function Gates({ api }: { api: Api }) {
+  const loaded = useRemote<{ items: GateDTO[] }>(api, '/mentor/gates')
+  const [selected, setSelected] = useState('')
+  const [saved, setSaved] = useState(false)
+  const gate = loaded.data?.items.find(({ id }) => id === selected)
   if (!loaded.data) return <LoadState error={loaded.error} retry={loaded.reload} label="Loading publication gates…" />
-  if (!loaded.data.items.length) return <Panel title="No publication gates assigned"><p>New assignments will appear here.</p></Panel>
+  if (!loaded.data.items.length) return <Panel title="No publication gates assigned">
+    {saved && <Message>Review decision recorded.</Message>}<p>New assignments will appear here.</p>
+  </Panel>
   return <Panel title="Assigned publication gates">
-    <label className="cx-field">Select a gate<select value={selected} onChange={(e) => setSelected(e.target.value)}><option value="">Select a gate</option>
+    {saved && <Message>Review decision recorded.</Message>}
+    <label className="cx-field">Select a gate<select value={selected} onChange={(e) => { setSelected(e.target.value); setSaved(false) }}><option value="">Select a gate</option>
       {loaded.data.items.map((item) => <option key={item.id} value={item.id}>{item.kind} · {item.title}</option>)}</select></label>
-    {gate && <><p>{gate.summary}</p><label className="cx-field">Decision notes<textarea value={comment} onChange={(e) => setComment(e.target.value)} /></label>
-      {action.error && <Message error>{action.error}</Message>}
-      <details><summary>Review materials</summary><pre>{JSON.stringify(gate.reviewPayload, null, 2)}</pre></details>
-      <div className="cx-actions">{(['approved', 'changes_requested', 'rejected'] as const).map((decision) =>
-        <button className="cx-button cx-secondary" key={decision} disabled={action.busy || !comment.trim()}
-          onClick={() => decide(decision)}>{decision.replaceAll('_', ' ')}</button>)}</div></>}
+    {gate && <GateDecision key={`${gate.id}:${gate.version}`} api={api} gate={gate} onSaved={() => { setSelected(''); setSaved(true); loaded.reload() }} />}
   </Panel>
 }
 
@@ -88,8 +142,8 @@ export function Mentor({ api }: { api: Api }) {
   const reports = queue.data?.items ?? []
   const active = reports.find(({ id }) => id === selected) ?? reports[0]
   return <>
-    <PageHeading section="Mentor dashboard" title="Review queue">Review the attempt and rubric before attesting to the learner’s work.</PageHeading>
-    <div className="cx-actions" role="group" aria-label="Mentor view">
+    <PageHeading title="Review queue">Review an assessed attempt, a course proposal or a community report.</PageHeading>
+    <div className="cx-actions cx-mentor-tabs" role="group" aria-label="Mentor view">
       <button className="cx-button cx-secondary" aria-pressed={tab === 'reports'} onClick={() => setTab('reports')}>Incident reports</button>
       <button className="cx-button cx-secondary" aria-pressed={tab === 'gates'} onClick={() => setTab('gates')}>Publication gates</button>
       <button className="cx-button cx-secondary" aria-pressed={tab === 'community'} onClick={() => setTab('community')}>Community moderation</button>
@@ -103,7 +157,7 @@ export function Mentor({ api }: { api: Api }) {
               onClick={() => setSelected(record.id)}>{record.learnerName}<small>{stamp(record.issuedAt)}</small></button></li>)}
           </ul>}
         </Panel>
-        {active && <ReviewForm key={active.id} api={api} record={active}
+        {active && <ReviewForm key={`${active.id}:${active.expectedVersion}`} api={api} record={active}
           onSaved={() => { setSelected(''); setMessage('Decision saved to the learner’s evidence.'); queue.reload() }} />}
       </div>}
     </>}

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { redactKnownPatterns } from '../../../../scripts/capx/intelligence/redaction.mjs';
+import { AiGateReview, type AiSelection } from '../experience/AiReview';
 import type { Gate, IntelligenceProps, Page } from './types';
 import { itemsOf } from './types';
 import { errorText, formatDate, readable, safeHref } from './format';
@@ -108,7 +109,9 @@ const modeTone = (mode: string) => mode === 'live' ? 'mint' : mode === 'cached' 
 /** Per-stage provider configuration and recent invocations. Fixture and cached results are labelled; no replay is shown as live. */
 function AiOperations({ api, refresh }: Pick<IntelligenceProps, 'api'> & { refresh: number }) {
   const config = useRequest<RecordData>(api, '/admin/ai/config', refresh);
-  const calls = useRequest<Page<RecordData>>(api, '/admin/ai/invocations?limit=25', refresh);
+  const [jobId, setJobId] = useState('');
+  const [jobFilter, setJobFilter] = useState('');
+  const calls = useRequest<Page<RecordData>>(api, `/admin/ai/invocations?limit=25${jobFilter ? `&jobId=${encodeURIComponent(jobFilter)}` : ''}`, refresh);
   const stages = records(config.data?.stages);
   const rows = itemsOf(calls.data);
   return <section className="ci-region">
@@ -126,21 +129,44 @@ function AiOperations({ api, refresh }: Pick<IntelligenceProps, 'api'> & { refre
         <td>{usd(numberValue(stage, 'reservationMicrodollars'))}</td>
       </tr>)}</tbody></table></div>}
     {config.data && <p className="ci-inline-note">ElevenLabs narration and transcription: {readable(String(shape(config.data.elevenLabs)?.mode ?? 'disabled'))}. {String(shape(config.data.elevenLabs)?.reason ?? '')}</p>}
+    <form className="ci-invocation-filter" onSubmit={event => { event.preventDefault(); setJobFilter(jobId.trim()); }}>
+      <label>Pipeline ID<input value={jobId} maxLength={160} onChange={event => setJobId(event.target.value)} placeholder="All pipelines" /></label>
+      <button className="ci-secondary" type="submit">Filter invocations</button>
+      {jobFilter && <button className="ci-plain" type="button" onClick={() => { setJobId(''); setJobFilter(''); }}>Clear filter</button>}
+    </form>
+    {Boolean(calls.error) && <Feedback error>{errorText(calls.error)}</Feedback>}
     <div className="ci-table-wrap"><table className="ci-table"><caption>Recent invocations</caption>
-      <thead><tr><th scope="col">Stage</th><th scope="col">Mode</th><th scope="col">Result</th><th scope="col">Model</th><th scope="col">Latency</th><th scope="col">Reserved</th><th scope="col">Recorded</th></tr></thead>
+      <thead><tr><th scope="col">Stage</th><th scope="col">Mode</th><th scope="col">Result</th><th scope="col">Model</th><th scope="col">Latency</th><th scope="col">Budget and usage</th><th scope="col">Recorded</th></tr></thead>
       <tbody>{rows.length ? rows.map(row => {
-        const reserved = records(row.reservations).reduce((sum, item) => sum + (numberValue(item, 'microdollars') ?? 0), 0);
+        const reservations = records(row.reservations);
+        const reserved = reservations.reduce((sum, item) => sum + (numberValue(item, 'microdollars') ?? 0), 0);
+        const usage = shape(row.usage) ?? {};
+        const validation = shape(row.validation) ?? {};
+        const estimate = numberValue(usage, 'estimatedMicrodollars');
+        const inputTokens = numberValue(usage, 'inputTokens');
+        const outputTokens = numberValue(usage, 'outputTokens');
+        const attempts = numberValue(row, 'attempts');
+        const repairs = numberValue(validation, 'repairs');
+        const latency = numberValue(row, 'latencyMs');
         const masked = strings(row.redactionCategories);
         return <tr key={stringValue(row, 'id')}>
           <th scope="row">{stringValue(row, 'stage')}<br /><small>{stringValue(row, 'promptVersion')}</small></th>
           <td><Badge tone={modeTone(stringValue(row, 'mode'))}>{readable(stringValue(row, 'mode'))}</Badge></td>
-          <td>{readable(stringValue(row, 'status'))}{stringValue(row, 'reason') && <><br /><small>{stringValue(row, 'reason')}</small></>}{masked.length > 0 && <><br /><small>Masked: {masked.join(', ')}</small></>}</td>
+          <td><Badge tone={tone(stringValue(row, 'status'))}>{readable(stringValue(row, 'status'))}</Badge>
+            {typeof validation.ok === 'boolean' && <small>{validation.ok ? 'Validation passed' : 'Validation failed'}</small>}
+            {attempts !== undefined && <small>{attempts} {attempts === 1 ? 'attempt' : 'attempts'}{repairs ? ` · ${repairs} repaired` : ''}</small>}
+            {stringValue(row, 'reason') && <small>{stringValue(row, 'reason')}</small>}
+            {masked.length > 0 && <small>Redacted {masked.join(', ')}</small>}
+          </td>
           <td><small>{stringValue(row, 'model') || '—'}</small></td>
-          <td>{numberValue(row, 'latencyMs') ?? '—'} ms</td>
-          <td>{reserved ? usd(reserved) : '—'}</td>
+          <td>{latency === undefined ? '—' : `${latency} ms`}</td>
+          <td>{reservations.length ? `${usd(reserved)} reserved` : 'No reservation'}
+            {estimate !== undefined && <small>{usd(estimate)} estimated</small>}
+            {(inputTokens !== undefined || outputTokens !== undefined) && <small>{inputTokens ?? '—'} in · {outputTokens ?? '—'} out</small>}
+          </td>
           <td>{formatDate(stringValue(row, 'createdAt'))}</td>
         </tr>;
-      }) : <tr><td colSpan={7}>No AI invocations recorded yet.</td></tr>}</tbody></table></div>
+      }) : <tr><td colSpan={7}>{calls.loading ? 'Loading invocations…' : 'No AI invocations match this view.'}</td></tr>}</tbody></table></div>
   </section>;
 }
 
@@ -169,17 +195,20 @@ function AiStageRuns({ api, jobId, status, refresh, onChanged }: Pick<Intelligen
   }
   return <div className="ci-stage-runs">
     <h4>AI stages</h4>
-    <p className="ci-inline-note">Advisory proposals for the human reviewers of G2 to G5. They never change the course, publish, register a test or award anything.</p>
+    <p className="ci-inline-note">Outputs attach to G2–G5. Authorized reviewers can select eligible curriculum, recall and motion proposals for publication.</p>
     {status === 'review' && <button type="button" className="ci-secondary" disabled={busy} onClick={() => void run()}>{busy ? 'Running AI stages…' : 'Run AI stages'}</button>}
     {notice && <Feedback error={notice.error}>{notice.message}</Feedback>}
     {items.length > 0 && <ul className="ci-stage-list">{items.map(item => {
       const outputs = records(item.output);
-      const spec = outputs.find(output => shape(output.spec))?.spec;
+      const previews = outputs.flatMap(output => shape(output.spec) ? [output.spec] : []);
       return <li key={stringValue(item, 'stage')}>
         <strong>{stringValue(item, 'stage')}</strong> <Badge tone={tone(stringValue(item, 'status'))}>{readable(stringValue(item, 'status'))}</Badge>
         {stringValue(item, 'mode') && <Badge tone={modeTone(stringValue(item, 'mode'))}>{readable(stringValue(item, 'mode'))}</Badge>}
+        {numberValue(item, 'attempts') !== undefined && <small> {numberValue(item, 'attempts')} stage attempts · {formatDate(stringValue(item, 'updatedAt'))}</small>}
         {stringValue(item, 'detail') && <small> {stringValue(item, 'detail')}</small>}
-        {spec ? <button type="button" className="ci-secondary" onClick={() => preview(spec)}>Preview motion draft</button> : null}
+        {previews.map((spec, index) => <button key={index} type="button" className="ci-secondary" onClick={() => preview(spec)}>
+          {index === 0 ? 'Preview motion draft' : 'Preview ' + (stringValue(shape(spec) ?? {}, 'title') || 'another motion draft')}
+        </button>)}
       </li>;
     })}</ul>}
   </div>;
@@ -410,6 +439,42 @@ function Settings({ api, refresh, busy, mutate }: {
   </section>;
 }
 
+function AdminGateDecision({ gate, api, disabled, onSaved }: {
+  gate: Gate; api: IntelligenceProps['api']; disabled: boolean; onSaved: () => void;
+}) {
+  const [choice, setChoice] = useState('approved');
+  const [note, setNote] = useState('');
+  const [selection, setSelection] = useState<AiSelection[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  async function submit() {
+    setError('');
+    setSaving(true);
+    try {
+      await api(`/admin/gates/${encodeURIComponent(gate.id)}/decision`, { method: 'POST', body: {
+        expectedVersion: gate.version, decision: choice, comment: redactKnownPatterns(note.trim()).sourceText,
+        ...(choice === 'approved' && selection.length ? { acceptedAi: selection } : {}),
+      } });
+      onSaved();
+    } catch (error) {
+      setError(errorText(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return <>
+    <AiGateReview payload={gate.reviewPayload} selections={selection} setSelections={choice === 'approved' ? setSelection : undefined} disabled={saving || disabled} />
+    <form className="ci-gate-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
+      <label>Decision<select value={choice} onChange={event => setChoice(event.target.value)}><option value="approved">Approve</option>
+        <option value="changes_requested">Request changes</option><option value="rejected">Reject</option>
+      </select></label>
+      <label>Review note<textarea required rows={3} maxLength={800} value={note} onChange={event => setNote(event.target.value)} placeholder="Record what you reviewed" /></label>
+      {error && <Feedback error>{error}</Feedback>}
+      <button type="submit" className="ci-primary" disabled={saving || disabled || !note.trim()}>Record decision</button>
+    </form>
+  </>;
+}
+
 export function AdminDashboard({ session, api }: IntelligenceProps) {
   const [view, setView] = useState<View>('pipelines');
   const [statusFilter, setStatusFilter] = useState('');
@@ -418,7 +483,6 @@ export function AdminDashboard({ session, api }: IntelligenceProps) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [comment, setComment] = useState('');
-  const [decision, setDecision] = useState('approved');
   const [resourceAction, setResourceAction] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>();
@@ -443,7 +507,6 @@ export function AdminDashboard({ session, api }: IntelligenceProps) {
     setStatusFilter('');
     setSelectedId('');
     setComment('');
-    setDecision('approved');
     setResourceAction('');
     setNotice(undefined);
   }
@@ -475,14 +538,8 @@ export function AdminDashboard({ session, api }: IntelligenceProps) {
     }
     if (view === 'gates' && id && ['pending', 'changes_requested'].includes(status) && record.kind !== 'G1') {
       const gate = record as unknown as Gate;
-      return <form className="ci-gate-form" onSubmit={event => {
-        event.preventDefault();
-        void mutate(`/admin/gates/${encodeURIComponent(id)}/decision`, { expectedVersion: gate.version, decision, comment: redactKnownPatterns(comment.trim()).sourceText }, 'Review decision recorded.');
-      }}>
-        <label>Decision<select value={decision} onChange={event => setDecision(event.target.value)}><option value="approved">Approve</option><option value="changes_requested">Request changes</option><option value="rejected">Reject</option></select></label>
-        <label>Review note<textarea required rows={3} maxLength={500} value={comment} onChange={event => setComment(event.target.value)} placeholder="Record what you reviewed" /></label>
-        <button type="submit" className="ci-primary" disabled={busy || !comment.trim()}>Record decision</button>
-      </form>;
+      return <AdminGateDecision key={`${gate.id}:${gate.version}`} api={api} gate={gate} disabled={busy}
+        onSaved={() => { setNotice({ message: 'Review decision recorded.' }); setRefresh(value => value + 1); }} />;
     }
     if (view === 'resources' && id) {
       const actions = status === 'unavailable' ? ['restore'] : status === 'published' ? ['delist'] : [];
@@ -524,6 +581,7 @@ export function AdminDashboard({ session, api }: IntelligenceProps) {
         {createdAt && <div><dt>Recorded</dt><dd>{formatDate(createdAt)}</dd></div>}</dl> : null}
       {sourceUrl && <a href={sourceUrl} rel="noopener noreferrer">Open original resource <Icon name="arrow" size={14} /></a>}
       {view === 'gates' && <GateArtifacts payload={record.reviewPayload} />}
+      {view === 'gates' && ['approved', 'rejected'].includes(status) && <AiGateReview payload={record.reviewPayload} />}
       {view === 'gates' && record.kind === 'G3' && ['pending', 'changes_requested'].includes(status) &&
         <ResourceDiscovery key={stringValue(record, 'id')} api={api} gate={record} onChanged={() => setRefresh(value => value + 1)} />}
       {view === 'pipelines' && stringValue(record, 'id') && <AiStageRuns api={api} jobId={stringValue(record, 'id')} status={status} refresh={refresh} onChanged={() => setRefresh(value => value + 1)} />}
@@ -536,8 +594,8 @@ export function AdminDashboard({ session, api }: IntelligenceProps) {
     </aside>;
   }
 
-  return <main className="capx-intel ci-workspace">
-    <header className="ci-workspace-header"><div><h1>Intelligence Operations</h1><p>Review curriculum, oversee provider usage, and publish approved courses.</p></div>
+  return <section className="capx-intel ci-workspace" aria-labelledby="capx-intel-admin-heading">
+    <header className="ci-workspace-header"><div><h1 id="capx-intel-admin-heading">Intelligence Operations</h1><p>Review curriculum, oversee provider usage, and publish approved courses.</p></div>
       <div className="ci-actions">{session.demo && <Badge>Fictional demo</Badge>}
         <button type="button" className="ci-secondary" disabled={busy} onClick={() => setRefresh(old => old + 1)}><Icon name="refresh" size={16} />Refresh</button>
       </div>
@@ -556,7 +614,6 @@ export function AdminDashboard({ session, api }: IntelligenceProps) {
           setCursor(null);
           setSelectedId('');
           setComment('');
-          setDecision('approved');
           setResourceAction('');
         }}><option value="">All statuses</option>{statusFilters[view]?.map(status => <option key={status} value={status}>{readable(status)}</option>)}</select></label>}
         {sourceRows.length > 0 && <label className="ci-search"><Icon name="search" size={16} /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search visible rows" aria-label="Search visible rows" /></label>}
@@ -570,7 +627,7 @@ export function AdminDashboard({ session, api }: IntelligenceProps) {
         <tbody>{filtered.map(item => {
           const recordStatus = displayedStatus(item.record);
           return <tr key={item.id} className={selectedRow?.id === item.id ? 'ci-selected-row' : undefined}>
-            <th scope="row"><button type="button" className="ci-table-link" aria-pressed={selectedRow?.id === item.id} onClick={() => { setSelectedId(item.id); setComment(''); setDecision('approved'); setResourceAction(''); }}>
+            <th scope="row"><button type="button" className="ci-table-link" aria-pressed={selectedRow?.id === item.id} onClick={() => { setSelectedId(item.id); setComment(''); setResourceAction(''); }}>
               <Icon name={heading.icon} size={15} />{titleOf(item.record, view) || item.id}</button></th>
             <td>{view === 'analytics' ? numberValue(item.record, 'value', 'count') ?? '—' : recordStatus ? <Badge tone={tone(recordStatus)}>{readable(recordStatus)}</Badge> : '—'}</td>
             <td>{formatDate(stringValue(item.record, 'updatedAt', 'createdAt', 'startedAt'))}</td>
@@ -581,5 +638,5 @@ export function AdminDashboard({ session, api }: IntelligenceProps) {
     </section>}
     {view === 'resources' && <SourceHealth api={api} refresh={refresh} />}
     {view === 'users' && <AuditTable api={api} refresh={refresh} />}
-  </main>;
+  </section>;
 }

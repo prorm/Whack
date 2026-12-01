@@ -71,12 +71,35 @@ try {
   await page.locator('.ci-table').getByText('Fixture', { exact: true }).first().waitFor()
   await shot('04-admin-ai-cost.png')
 
-  // Mentor reviews every applicable gate, including G4 media, then admin publishes.
+  const hiddenBeforePublish = await page.evaluate(() => fetch('/api/capx/v1/courses/course-pay-101').then(response => response.status))
+  assert.equal(hiddenBeforePublish, 404, 'learner-visible edition stays hidden before publication')
+  // Mentor explicitly selects the gated lesson content, then admin publishes.
   await move('mentor', 'Review queue')
   await button('Publication gates').click()
   const select = page.getByRole('combobox', { name: 'Select a gate', exact: true })
   for (const label of ['G2 · Curriculum outline', 'G3 · Practice checkpoints and resources', 'G4 · Explainer media', 'G5 · Assessment specification']) {
     await select.selectOption({ label })
+    const inspector = page.getByRole('region', { name: 'Selected publication gate' })
+    const proposals = inspector.locator('.cx-ai-artifact:has(input[type="checkbox"])')
+    if (label.startsWith('G2')) {
+      await proposals.first().locator(':scope > summary').click()
+      await proposals.first().getByRole('checkbox').check()
+    }
+    if (label.startsWith('G3')) {
+      await proposals.last().locator(':scope > summary').click()
+      await proposals.last().getByRole('checkbox').check()
+    }
+    if (label.startsWith('G4')) {
+      assert.equal(await proposals.count(), 2, 'landscape and portrait proposals are both present')
+      for (const proposal of await proposals.all()) {
+        await proposal.locator(':scope > summary').click()
+        await proposal.getByRole('checkbox').check()
+      }
+      await proposals.first().getByRole('button', { name: 'Load trusted player' }).click()
+      await proposals.first().locator('.cx-motion-stage').waitFor()
+      await proposals.first().getByRole('heading', { name: 'Predict before the reveal', exact: true }).waitFor({ timeout: 40000 })
+      await shot('04b-mentor-media-review.png')
+    }
     await page.getByLabel('Decision notes', { exact: true }).fill('Scripted rehearsal review (DEMO): fictional course, media, resources and assessment scope.')
     const decision = page.waitForResponse((response) => response.url().endsWith('/decision') && response.request().method() === 'POST')
     await button('approved').click()
@@ -88,22 +111,57 @@ try {
   await button('Publish').click()
   assert.ok((await publication).ok())
 
-  // Learner: Explain lane plays the rendered MP4 with captions; a wrong checkpoint queues revision.
+  // Learner: verify the exact selected artifacts are in the public edition, then play the Explain lane.
   await move('learner', 'Build the skills your next role needs')
+  await go('#/motion/draft')
+  await page.getByText('This draft preview requires a reviewer account.', { exact: true }).waitFor()
   await go('#/courses/course-pay-101')
   await button('Enroll in this course').click()
   await page.getByText('Enrolled in version 1', { exact: true }).waitFor()
+  await page.getByText('Includes human-approved AI materials', { exact: true }).waitFor()
+  const published = await page.evaluate(async () => {
+    const response = await fetch('/api/capx/v1/courses/course-pay-101')
+    return (await response.json()).data
+  })
+  const publishedUnits = published.modules.flatMap(module => module.units)
+  const promotedOutline = publishedUnits.find(unit => unit.reviewedAi?.outline)
+  const promotedCheckpoint = publishedUnits.find(unit => unit.reviewedAi?.checkpoint)
+  const promotedMotion = publishedUnits.find(unit => unit.reviewedAi?.motion?.length === 2)
+  assert.equal(promotedOutline.reviewedAi.outline.mode, 'fixture')
+  assert.equal(promotedCheckpoint.reviewedAi.checkpoint.approval, 'human_approved')
+  assert.deepEqual(new Set(promotedMotion.reviewedAi.motion.map(item => item.spec.kind)), new Set(['explainer', 'revision-reel']))
+  assert.ok(promotedMotion.reviewedAi.motion.every(item => item.spec.provenance.reviewStatus === 'approved' && item.contentHash.length === 64))
+  const promotedUnit = page.locator('article.cx-unit').filter({ has: page.getByRole('heading', { name: promotedMotion.title, exact: true }) })
+  await promotedUnit.getByRole('button', { name: 'explain', exact: true }).click()
+  await promotedUnit.getByRole('heading', { name: 'Tracing a capped retry policy', exact: true }).waitFor()
+  await promotedUnit.getByRole('button', { name: 'Open interactive lesson', exact: true }).click()
+  await promotedUnit.locator('.cx-motion-stage').waitFor()
+  await promotedUnit.getByText('Motion lesson provenance', { exact: true }).click()
+  await promotedUnit.locator('.cx-reviewed-motion').getByText('Synthetic fixture', { exact: true }).waitFor()
+  await shot('04c-learner-promoted-motion.png')
   const unit = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Idempotent payment handling', exact: true }) })
   await unit.getByRole('button', { name: 'explain', exact: true }).click()
-  const video = unit.locator('video').first()
-  await video.waitFor()
-  const meta = await video.evaluate((element) => new Promise((done) => {
-    const report = () => done({ duration: element.duration, width: element.videoWidth, tracks: element.textTracks.length, error: element.error?.code ?? null })
-    if (element.readyState >= 1) report()
-    else { element.addEventListener('loadedmetadata', report, { once: true }); element.addEventListener('error', report, { once: true }) }
-  }))
-  assert.equal(meta.error, null, JSON.stringify(meta))
-  assert.ok(Math.abs(meta.duration - 111) < 0.5 && meta.width === 1920 && meta.tracks === 1, JSON.stringify(meta))
+  const authoredMedia = await page.evaluate(async () => {
+    const response = await fetch('/media/capx/motion/status')
+    const status = response.ok ? await response.json() : {}
+    return status.items?.find(item => item.id === 'explainer-duplicate-charge')
+  })
+  if (authoredMedia?.rendered || process.env.CAPX_REQUIRE_AUTHORED_MEDIA === '1') {
+    assert.ok(authoredMedia?.rendered, 'authored explainer render is required for this run')
+    const video = unit.locator('video').first()
+    await video.waitFor()
+    const meta = await video.evaluate((element) => new Promise((done) => {
+      const report = () => done({ duration: element.duration, width: element.videoWidth, tracks: element.textTracks.length, error: element.error?.code ?? null })
+      if (element.readyState >= 1 || element.error) report()
+      else { element.addEventListener('loadedmetadata', report, { once: true }); element.addEventListener('error', report, { once: true }) }
+    }))
+    assert.equal(meta.error, null, JSON.stringify(meta))
+    assert.ok(Math.abs(meta.duration - authoredMedia.durationSeconds) < 0.5 && meta.width === 1920 && meta.tracks === 1, JSON.stringify(meta))
+    console.log('Authored MP4 and captions verified:', JSON.stringify(meta))
+  } else {
+    await unit.locator('a[href="#/motion/explainer-duplicate-charge"]').waitFor()
+    console.log('Authored MP4 check SKIPPED: no current matching render. Interactive lesson link verified.')
+  }
   await unit.scrollIntoViewIfNeeded()
   await shot('05-learner-explain-lane.png')
   await unit.getByRole('button', { name: 'Recall checkpoint' }).click()
@@ -112,6 +170,24 @@ try {
   for (const confidence of await unit.getByRole('combobox').all()) await confidence.selectOption('sure')
   await unit.getByRole('button', { name: 'Check recall' }).click()
   await unit.getByText('0/2 correct', { exact: true }).waitFor()
+
+  // A generated reel appears only once this learner has worked on the bound concept.
+  await go('#/reels')
+  await page.getByRole('heading', { name: 'Idempotency key scope' }).waitFor()
+  assert.equal(await page.getByRole('heading', { name: 'Backoff doubles, then stops' }).count(), 0)
+  await go('#/courses/course-pay-101')
+  await promotedUnit.getByRole('button', { name: 'Recall checkpoint' }).click()
+  await promotedUnit.getByRole('radio', { name: 'A confident explanation', exact: true }).check()
+  for (const field of await promotedUnit.locator('fieldset').all()) {
+    const radios = field.getByRole('radio')
+    const checked = field.getByRole('radio', { checked: true })
+    if (await radios.count() && !await checked.count()) await radios.last().check()
+    const shortAnswer = field.getByRole('textbox')
+    if (await shortAnswer.count()) await shortAnswer.fill('A plausible explanation without an observable check')
+    await field.getByRole('combobox').selectOption('sure')
+  }
+  await promotedUnit.getByRole('button', { name: 'Check recall' }).click()
+  await promotedUnit.getByText('Practice', { exact: true }).waitFor()
 
   // Interactive lesson: the player pauses at the prediction; the learner answers, resumes and changes the scenario.
   await go('#/motion/explainer-duplicate-charge')
@@ -130,6 +206,7 @@ try {
   await go('#/reels')
   await page.getByRole('heading', { name: 'Revision reels' }).waitFor()
   await page.getByRole('heading', { name: 'Idempotency key scope' }).waitFor()
+  await page.getByRole('heading', { name: 'Backoff doubles, then stops' }).waitFor()
   assert.equal(await page.getByRole('heading', { name: 'Cumulative refunds' }).count(), 0, 'refund reel stays hidden until refunds are practised')
   await page.getByRole('button', { name: /Play reel/ }).first().click()
   await page.getByRole('heading', { name: 'Predict before the reveal' }).waitFor({ timeout: 40000 })

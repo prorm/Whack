@@ -115,9 +115,9 @@ export function Preview() {
     {session && (inspectCourses
       ? <main className="capx-preview-notice"><h1>Published courses</h1><CourseList key={courseId ?? 'index'} courseId={courseId} session={session} /></main>
       : dashboard === 'admin'
-        ? <AdminDashboard key={epoch} session={session} api={api} navigate={navigate} />
+        ? <main><AdminDashboard key={epoch} session={session} api={api} navigate={navigate} /></main>
         : dashboard === 'employer'
-          ? <EmployerDashboard key={epoch} session={session} api={api} navigate={navigate} />
+          ? <main><EmployerDashboard key={epoch} session={session} api={api} navigate={navigate} /></main>
           : <main className="capx-preview-notice"><h1>Standalone preview</h1><p>This route is hosted by the CAPABLE X platform after integration. Use Employer, Admin, or Published courses here.</p></main>)}
   </div>;
 }

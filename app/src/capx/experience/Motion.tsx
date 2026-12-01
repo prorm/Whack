@@ -8,6 +8,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildLesson, duplicateChargeExplainer, LESSON_IDS, refundInvariantExplainer, type LessonId } from '../motion/lessons'
 import { formatPaise } from '../motion/simulate'
 import { contentHash, dimensions, durationInFrames, predictionPauses, resolveText, transcript, validateLesson, type MotionLessonSpec } from '../motion/spec'
+import type { ReviewedMotionArtifact } from '../platform/contract'
+import { PublishedAiProvenance } from './AiReview'
 import { ActionLink, Badge, Message, PageHeading, Panel } from './shared'
 
 type Status = { items: { id: string; rendered: boolean; specHash: string; durationSeconds: number | null }[] }
@@ -35,7 +37,12 @@ export function LessonPlayer({ spec, compact, autoPlay, onPrediction }: { spec: 
   const [captions, setCaptions] = useState(true)
   const pauses = useMemo(() => predictionPauses(spec), [spec])
   const panel = useRef<HTMLElement>(null)
-  useEffect(() => { if (pending) panel.current?.scrollIntoView({ block: 'nearest', behavior: prefersReduced() ? 'auto' : 'smooth' }) }, [pending])
+  const stage = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!pending) return
+    panel.current?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' })
+    panel.current?.querySelector('input')?.focus({ preventScroll: true })
+  }, [pending, reduced])
   const { width, height } = dimensions(spec.aspect)
   useEffect(() => {
     const ref = player.current
@@ -58,19 +65,20 @@ export function LessonPlayer({ spec, compact, autoPlay, onPrediction }: { spec: 
     setPending(null)
     player.current?.seekTo(pending.frame + 1)
     player.current?.play()
+    stage.current?.focus({ preventScroll: true })
   }
   const facts = spec.facts
   return <div className={compact ? 'cx-motion cx-motion-compact' : 'cx-motion'}>
-    <div className="cx-motion-stage" style={{ aspectRatio: `${width} / ${height}` }}>
+    <div className="cx-motion-stage" ref={stage} tabIndex={-1} role="region" aria-label="Lesson player" style={{ aspectRatio: `${width} / ${height}` }}>
       <Player ref={player} component={MotionLesson} inputProps={{ spec, interactive: true, reducedMotion: reduced, showCaptions: captions }}
         durationInFrames={durationInFrames(spec)} fps={spec.fps} compositionWidth={width} compositionHeight={height}
-        style={{ width: '100%', height: '100%' }} controls clickToPlay={!pending} acknowledgeRemotionLicense
+        style={{ width: '100%', height: '100%' }} controls={!pending} clickToPlay={!pending} acknowledgeRemotionLicense
         renderPoster={() => null} initiallyMuted autoPlay={autoPlay} />
     </div>
     <div className="cx-row cx-motion-tools">
       <label className="cx-check"><input type="checkbox" checked={captions} onChange={(event) => setCaptions(event.target.checked)} /><span>Captions</span></label>
       <label className="cx-check"><input type="checkbox" checked={reduced} onChange={(event) => setReduced(event.target.checked)} /><span>Reduced motion</span></label>
-      <Badge>Silent · captions and transcript</Badge>
+      <Badge>Interactive · captions and transcript</Badge>
     </div>
     {pending && <section ref={panel} className="cx-motion-predict" aria-live="polite" aria-label="Prediction">
       <h3>Predict before the reveal</h3>
@@ -105,6 +113,22 @@ function buildWith(id: LessonId, value: number): MotionLessonSpec {
 }
 
 /** Preview of an A9 draft spec from the admin pipeline. It renders only if it passes the same validator, and it is labelled. */
+export function InlineMotionPreview({ candidate }: { candidate: unknown }) {
+  const [open, setOpen] = useState(false)
+  const checked = useMemo(() => validateLesson(candidate), [candidate])
+  if (!checked.ok) return <Message error>The trusted renderer refused this draft. {checked.errors.slice(0, 3).join(' ')}</Message>
+  const spec = candidate as MotionLessonSpec
+  return <div className="cx-motion-draft-inline">
+    <p>{spec.summary}</p>
+    <div className="cx-tags"><Badge>{spec.aspect} · {Math.round(durationInFrames(spec) / spec.fps)} seconds</Badge>
+      <Badge tone="warn">Review preview</Badge></div>
+    {open ? <>
+      <LessonPlayer spec={spec} compact={spec.aspect === '9:16'} autoPlay />
+      <details><summary>Accessible transcript</summary><pre className="cx-transcript">{transcript(spec)}</pre></details>
+    </> : <button type="button" className="cx-button cx-secondary" onClick={() => setOpen(true)}>Load trusted player</button>}
+  </div>
+}
+
 function DraftPreview() {
   const draft = useMemo(() => {
     try { return JSON.parse(sessionStorage.getItem('capx:motion-draft') ?? 'null') as unknown } catch { return null }
@@ -122,9 +146,53 @@ function DraftPreview() {
   </>
 }
 
-export default function MotionLessonPage({ id }: { id?: string }) {
-  if (id === 'draft') return <DraftPreview />
+export default function MotionLessonPage({ id, canReviewDraft = false }: { id?: string; canReviewDraft?: boolean }) {
+  if (id === 'draft') return canReviewDraft ? <DraftPreview /> : <Message error>This draft preview requires a reviewer account.</Message>
   return <LessonPage id={id} />
+}
+
+/** Only the exact, approved course artifact can enter the learner player. */
+function reviewedSpec(artifact: ReviewedMotionArtifact): MotionLessonSpec | null {
+  if (artifact.provenance.approval !== 'human_approved' || !validateLesson(artifact.spec).ok) return null
+  const spec = artifact.spec as MotionLessonSpec
+  return spec.provenance.reviewStatus === 'approved' && artifact.contentHash === contentHash(spec) ? spec : null
+}
+
+function PublishedMotionPlayer({ spec, courseVersion, autoPlay }: { spec: MotionLessonSpec; courseVersion: number; autoPlay?: boolean }) {
+  const [render, setRender] = useState<{ rendered: boolean; durationSeconds: number | null }>()
+  const [failed, setFailed] = useState(false)
+  const id = encodeURIComponent(spec.id)
+  const path = `/media/capx/reviewed-motion/${encodeURIComponent(spec.binding.courseId)}/${courseVersion}/${id}/${contentHash(spec)}`
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch(`${path}.json`, { signal: controller.signal, cache: 'no-store' }).then((response) => response.ok ? response.json() : null).then((value) => {
+      if (!controller.signal.aborted && value && typeof value.rendered === 'boolean') setRender(value)
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [path])
+  return <>
+    <LessonPlayer spec={spec} compact={spec.aspect === '9:16'} autoPlay={autoPlay} />
+    {render?.rendered && !failed && <details><summary>Play the matching video</summary>
+      <video controls preload="metadata" src={`${path}.mp4`} onError={() => setFailed(true)}>
+        <track kind="captions" src={`${path}.vtt`} srcLang="en" label="English" default />
+      </video></details>}
+    {failed && <Message>The matching video could not load. Continue in the interactive lesson.</Message>}
+    <details><summary>Accessible transcript</summary><pre className="cx-transcript">{transcript(spec)}</pre></details>
+  </>
+}
+
+export function PublishedMotion({ artifact, courseVersion }: { artifact: ReviewedMotionArtifact; courseVersion: number }) {
+  const [open, setOpen] = useState(false)
+  const spec = useMemo(() => reviewedSpec(artifact), [artifact])
+  if (!spec || spec.kind !== 'explainer') return null
+  return <section className="cx-reviewed-motion">
+    <h4>{spec.title}</h4>
+    <p>{spec.summary}</p>
+    <div className="cx-tags"><Badge tone="good">Human-approved lesson</Badge><Badge>{Math.round(durationInFrames(spec) / spec.fps)} seconds</Badge></div>
+    {open ? <PublishedMotionPlayer key={`${courseVersion}-${artifact.contentHash}`} spec={spec} courseVersion={courseVersion} /> :
+      <button type="button" className="cx-button cx-primary" onClick={() => setOpen(true)}>Open interactive lesson</button>}
+    <PublishedAiProvenance value={artifact.provenance} label="Motion lesson" />
+  </section>
 }
 
 function LessonPage({ id }: { id?: string }) {
@@ -154,14 +222,14 @@ function LessonPage({ id }: { id?: string }) {
   return <>
     <PageHeading section={`${spec.kind === 'explainer' ? 'Explainer' : 'Revision reel'} · ${spec.binding.unitId.split('-unit-').pop()} · DEMO course`} title={spec.title}>{spec.summary}</PageHeading>
     {!checked?.ok ? <Message error>This lesson failed validation and cannot play: {checked?.errors.slice(0, 3).join(' ')}</Message> : <>
-      <LessonPlayer spec={spec} />
+      <LessonPlayer key={contentHash(spec)} spec={spec} />
       {lesson in defaults && <Panel title="Change the scenario">
         <Inputs id={lesson} value={value} setValue={setValue} />
         <p>The simulator recomputes every figure, caption and ledger state. Watch the same scenes change.</p>
         <div className="cx-tags">{Object.entries(spec.facts[Object.keys(spec.facts)[0]]).filter(([, item]) => typeof item === 'string').slice(0, 5)
           .map(([key, item]) => <Badge key={key}>{key}: {String(item)}</Badge>)}</div>
       </Panel>}
-      <Panel title="Rendered video and transcript">
+      <Panel title="Rendered video and transcript" className="cx-motion-media">
         {canonical ? <video controls preload="metadata" poster={`/media/capx/motion/${lesson}.jpg`} src={`/media/capx/motion/${lesson}.mp4`}>
           <track kind="captions" src={`/media/capx/motion/${lesson}.vtt`} srcLang="en" label="English" default />
         </video> : <p>{value !== defaults[lesson] ? 'You changed the scenario, so only the interactive version matches it.' : 'No rendered MP4 matching this lesson version is available on this server. The interactive player above renders the same spec.'}</p>}
@@ -173,11 +241,24 @@ function LessonPage({ id }: { id?: string }) {
 }
 
 /** Scrollable revision reels, only for concepts the learner has already met. Watching or predicting awards nothing. */
-export function RevisionReels({ learnedConcepts }: { learnedConcepts: string[] }) {
+export function RevisionReels({ learnedConcepts, reviewed = [] }: {
+  learnedConcepts: string[]; reviewed?: { artifact: ReviewedMotionArtifact; courseVersion: number }[]
+}) {
   const reels = LESSON_IDS.map((id) => buildLesson(id)).filter((spec) => spec.kind === 'revision-reel' && spec.reviewTopic && learnedConcepts.includes(spec.reviewTopic))
+  const published = reviewed.flatMap(({ artifact, courseVersion }) => {
+    const spec = reviewedSpec(artifact)
+    return spec?.kind === 'revision-reel' && spec.reviewTopic && learnedConcepts.includes(spec.reviewTopic) ? [{ artifact, spec, courseVersion }] : []
+  })
   const [open, setOpen] = useState<string | null>(null)
-  if (!reels.length) return <p>Reels appear here for concepts you have already practised and missed.</p>
+  if (!reels.length && !published.length) return <p>Reels appear here for concepts you have already practised and missed.</p>
   return <div className="cx-reel-feed" tabIndex={0} aria-label="Revision reels">
+    {published.map(({ artifact, spec, courseVersion }) => <article key={artifact.provenance.artifactHash} className="cx-reel-item">
+      <h3>{spec.title}</h3>
+      {open === artifact.provenance.artifactHash ? <PublishedMotionPlayer spec={spec} courseVersion={courseVersion} autoPlay /> :
+        <button className="cx-button cx-secondary" onClick={() => setOpen(artifact.provenance.artifactHash)}>Play reel · {Math.round(durationInFrames(spec) / spec.fps)} s</button>}
+      <p>{spec.summary}</p>
+      <PublishedAiProvenance value={artifact.provenance} label="Revision reel" />
+    </article>)}
     {reels.map((spec) => <article key={spec.id} className="cx-reel-item">
       <h3>{spec.title}</h3>
       {open === spec.id ? <LessonPlayer spec={spec} compact autoPlay /> : <button className="cx-button cx-secondary" onClick={() => setOpen(spec.id)}>Play reel · {Math.round(durationInFrames(spec) / spec.fps)} s</button>}
