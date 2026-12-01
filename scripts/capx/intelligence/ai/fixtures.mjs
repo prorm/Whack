@@ -1,0 +1,104 @@
+// Synthetic fixture transport for the staged AI pipeline. Every response here is HAND-AUTHORED or derived
+// deterministically from the input. None of it is model output, and the client records it with mode "fixture",
+// zero cost and model "fixture:synthetic". It exists so the full pipeline, validators, gates and UI can be tested
+// without credentials. It is refused in production.
+import { compileWorkProfile } from '../compiler.mjs'
+
+export const FIXTURE_MODEL = 'fixture:synthetic'
+const unitsOf = (course) => course.modules.flatMap((module) => module.units)
+const verbFor = (text) => (/\btrace\b/i.test(text) ? 'trace' : /\bcompute|calculate\b/i.test(text) ? 'compute' : /\btest|propose\b/i.test(text) ? 'write' : 'explain')
+
+export const SYNTHETIC = {
+  A1(payload, context) {
+    const compiled = compileWorkProfile({ title: 'fixture', jobDescription: payload.sourceText }, context.capabilities)
+    const requirements = compiled.requirements ?? []
+    const workUnits = requirements.filter((item) => item.span && item.capabilityId).slice(0, 12).map((item) => ({
+      action: payload.sourceText.slice(item.span.start, item.span.end).slice(0, 160), conditions: [], failureModes: [], tools: [],
+      priority: item.priority === 'nice' ? 'nice' : 'must', level: ['awareness', 'working', 'proficient'].includes(item.level) ? item.level : 'working',
+      capabilityId: item.capabilityId, quote: payload.sourceText.slice(item.span.start, item.span.end), start: item.span.start, end: item.span.end,
+      confidence: 0.9, rationale: 'Synthetic fixture derived from the deterministic compiler span.' }))
+    const unsupported = requirements.filter((item) => item.span && !item.capabilityId).slice(0, 8).map((item) => ({
+      term: String(item.alias ?? item.quote ?? 'term').slice(0, 80), quote: payload.sourceText.slice(item.span.start, item.span.end),
+      start: item.span.start, end: item.span.end, reason: 'No canonical capability and no validated assessment.' }))
+    return { workUnits, unsupported }
+  },
+  A2(payload) {
+    return {
+      units: payload.units.map((unit) => {
+        const base = unit.currentObjectives[0] ?? `Explain ${unit.title.toLowerCase()} in a workplace scenario.`
+        const verb = verbFor(base)
+        const covered = payload.approvedAssessments.find((item) => item.capabilityIds.some((id) => unit.capabilityIds.includes(id)))
+        return {
+          unitId: unit.unitId,
+          objectives: [{ text: `${verb[0].toUpperCase()}${verb.slice(1)} ${base.replace(/^Given /i, 'given ').replace(/\.$/, '')}.`, verb, evidence: covered ? `assessment:${covered.blueprintId}` : 'learning-only' }],
+          misconceptions: [{ id: `mc.${unit.unitId.split('-unit-').pop().slice(0, 40)}`, text: `A plausible ${unit.title.toLowerCase()} answer is accepted without an observable check.` }],
+          applicationTask: `Apply ${unit.title.toLowerCase()} to one synthetic Paylane ticket and record the check you ran.`,
+          effortMinutes: covered ? 45 : 30,
+        }
+      }),
+      capstone: { title: 'Synthetic capstone: resolve one week-one incident', brief: 'Investigate a synthetic incident end to end, write a regression test and a short report for mentor review.' },
+      rationale: 'Synthetic fixture: objectives are restated from the deterministic draft; evidence is linked only where an approved blueprint covers the unit.',
+    }
+  },
+  A3(payload) {
+    const findings = payload.units.filter((unit) => unit.effortMinutes > 90).map((unit) => ({ unitId: unit.unitId, severity: 'minor', category: 'duration',
+      finding: `The effort estimate of ${unit.effortMinutes} minutes may be high for one unit.`, suggestion: 'Split the unit or confirm the estimate with a pilot learner.' }))
+    for (const unit of payload.units.filter((item) => item.validation === 'awaiting_validation').slice(0, 3)) {
+      findings.push({ unitId: unit.unitId, severity: 'major', category: 'integrity', finding: 'This unit has no validated assessment.', suggestion: 'Keep it learning-only and visible as awaiting validation.' })
+    }
+    return { findings, verdict: findings.some((item) => item.severity !== 'minor') ? 'needs_changes' : 'ready_for_human_review' }
+  },
+  A6(payload) {
+    return { evaluations: payload.candidates.slice(0, 20).map((item) => ({ resourceId: item.resourceId, relevance: item.title && payload.unit.title && item.title.toLowerCase().includes(payload.unit.title.split(' ')[0].toLowerCase()) ? 0.7 : 0.3,
+      level: 'unknown', objectiveIds: payload.unit.objectiveIds.slice(0, 1), concerns: item.language ? [] : ['Language metadata is missing.'],
+      recommendation: 'needs_review', rationale: 'Synthetic fixture: metadata only; a reviewer must open the source.' })) }
+  },
+  A8(payload) {
+    const mc = payload.misconceptions[0]?.id ?? 'mc.unknown'
+    return { items: [
+      { unitId: payload.unit.unitId, kind: 'retrieval', prompt: `Which check confirms the outcome described in: ${payload.unit.objectives[0]?.slice(0, 160) ?? payload.unit.title}?`,
+        choices: ['An observable result you can repeat', 'A confident explanation', 'The number of attempts'], answerIndex: 0, misconceptionId: mc, feedback: 'Prefer a repeatable observation over a plausible story.' },
+      { unitId: payload.unit.unitId, kind: 'self_explanation', prompt: 'Explain one observation that would change your conclusion.', choices: [], answerIndex: -1, misconceptionId: mc,
+        feedback: 'Compare your answer with the unit notes. This is self-reviewed and never graded.' },
+    ] }
+  },
+  A9() {
+    // A generated-style revision reel on capped backoff. Distinct from the authored reels: different simulator, scenes and figures.
+    const json = (value) => JSON.stringify(value)
+    return {
+      title: 'Backoff doubles, then stops', summary: 'Retries wait longer each time, up to a cap, so a struggling service can recover.',
+      scenes: [
+        { id: 'hook', component: 'title-card', durationSeconds: 3, description: 'Title card about capped backoff.', propsJson: json({ kicker: 'Revise · Backoff', title: 'Wait longer, then stop growing', subtitle: 'Retries need room to breathe.' }),
+          captions: [{ fromSeconds: 0.2, toSeconds: 3, text: 'A request failed. How long until you retry?' }] },
+        { id: 'timeline', component: 'backoff-timeline', durationSeconds: 11, description: 'Retry attempts on a time axis, with gaps doubling until the cap.', propsJson: json({ title: 'Double, then cap', source: 'wait' }),
+          captions: [{ fromSeconds: 0.3, toSeconds: 4, text: 'Start at {{wait.base}}, then double each time.' }, { fromSeconds: 4, toSeconds: 8, text: 'Stop growing at the {{wait.cap}} cap.' }, { fromSeconds: 8, toSeconds: 11, text: '{{wait.attempts}} attempts take {{wait.total}}.' }] },
+        { id: 'predict', component: 'prediction', durationSeconds: 8, description: 'Prediction about the last delay.', propsJson: json({ question: 'Base {{wait.base}}, cap {{wait.cap}}, {{wait.attempts}} attempts. What is the last delay?', choices: ['{{wait.lastDelay}}', '32 s', '1 s'], answerIndex: 0, explanation: 'The delay doubles until it reaches the cap, then stays there.', thinkFrames: 120 }),
+          captions: [{ fromSeconds: 0.2, toSeconds: 4, text: 'Predict before the reveal.' }, { fromSeconds: 4.2, toSeconds: 8, text: 'The cap holds it at {{wait.lastDelay}}.' }] },
+        { id: 'recap', component: 'summary', durationSeconds: 4, description: 'Rule to remember.', propsJson: json({ title: 'Remember', points: ['Double the delay after each failure.', 'Cap it so retries stay bounded.'] }),
+          captions: [{ fromSeconds: 0.2, toSeconds: 4, text: 'Double, then cap.' }] },
+      ],
+    }
+  },
+  A10(payload) {
+    return { family: { title: `Synthetic draft: ${payload.capability.title} incident`, capabilityId: payload.capability.id,
+      scenario: `A synthetic service shows a ${payload.capability.title.toLowerCase()} fault during week one. The learner receives logs and a failing report.`,
+      referenceBehavior: 'A correct response isolates the fault from the logs, states the invariant that broke and demonstrates it with a repeatable check.',
+      failureModes: ['Fixes the symptom without a repeatable check.', 'Changes unrelated code.'],
+      rubric: [{ criterion: 'Identifies the failing invariant', evidence: 'Names the invariant and the log line that shows it.' }, { criterion: 'Demonstrates the fix', evidence: 'A check that fails before and passes after.' }],
+      difficulty: 'working', variantParameters: [{ name: 'amounts', range: 'whole paise, 1,000 to 100,000' }] } }
+  },
+  MENTOR(payload) {
+    return { answer: `From the unit objective: ${String(payload.passages.objective[0] ?? '').slice(0, 300)} Start there and check one observable result.`,
+      citations: payload.passages.objective.length ? [{ field: 'objective', index: 0 }] : [], confidence: 'medium', escalateToMentor: !payload.passages.objective.length }
+  },
+}
+
+/** A transport returns raw model text, exactly as a live call would, so the same parse/validate path runs. */
+export function createFixtureTransport(overrides = {}) {
+  return async ({ stage, payload, context }) => {
+    const author = overrides[stage] ?? SYNTHETIC[stage]
+    if (!author) throw Object.assign(new Error(`No fixture for ${stage}.`), { code: 'FIXTURE_MISSING' })
+    const value = author(payload, context)
+    return { text: typeof value === 'string' ? value : JSON.stringify(value), usage: null, model: FIXTURE_MODEL }
+  }
+}

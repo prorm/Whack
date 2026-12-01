@@ -299,7 +299,7 @@ test('the merged app publishes a reviewed course, grades scoped proof and preser
       assert.equal(review.status, 'review')
       assert.equal((await admin.request(path, { action: 'publish', expectedVersion: review.version })).error.code, 'GATES_REQUIRED')
       const gates = (await mentor.get('/mentor/gates')).items
-      assert.deepEqual(gates.map(({ kind }) => kind).sort(), ['G2', 'G3', 'G5'])
+      assert.deepEqual(gates.map(({ kind }) => kind).sort(), ['G2', 'G3', 'G4', 'G5'])
       assert.deepEqual((await unassigned.get('/mentor/gates')).items, [])
       for (const gate of gates) {
         const decisionPath = `/mentor/gates/${encodeURIComponent(gate.id)}/decision`

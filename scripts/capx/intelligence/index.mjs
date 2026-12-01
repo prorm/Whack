@@ -7,6 +7,9 @@ import { listEvaluations, selectResource } from './resource-review.mjs';
 import { createPipeline, loadCourseVersion } from './pipeline.mjs';
 import { compileInput, currentEmployerRole, insertRoleVersion, registerRoleRoutes, roleRow } from './roles.mjs';
 import { assertVersion, audit, expectedVersion, fail, json, limitOf, localRole, operationsScope, page, paged, shortText, wrapRoute } from './support.mjs';
+import { createAiClient } from './ai/client.mjs';
+import { loadAiConfig, publicAiConfig } from './ai/config.mjs';
+import { createAiOrchestrator } from './ai/orchestrator.mjs';
 
 function rateLimiter(maximum, windowMs) {
   const records = new Map();
@@ -40,6 +43,9 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
     sanitize: text => redactKnownPatterns(text).sourceText,
   });
   const scouts = createSourceScouts({ db, env });
+  const ai = createAiClient({ db, env, getAccessToken: services.getVertexAccessToken, log });
+  const orchestrator = createAiOrchestrator({ db, services, client: ai, log, loadCourseVersion });
+  const limitAnalysis = rateLimiter(6, 60_000);
   const limitProposal = rateLimiter(4, 60_000);
   const limitCoach = rateLimiter(12, 60_000);
 
@@ -67,6 +73,38 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
     }
     return { ...result, proposals: checked.accepted, rejected: checked.rejected };
   });
+
+  // A1 requirement analysis: work units and unsupported terms as proposals for the employer's G1 confirmation.
+  add('POST', '/employer/roles/:id/ai-analysis', async ({ principal, params, body }) => {
+    const row = await currentEmployerRole(db, services, principal, params.id);
+    assertVersion(row.version, body.expectedVersion);
+    if (row.status !== 'draft') fail(409, 'ROLE_CONFIRMED', 'Requirement analysis is available before employer confirmation.');
+    limitAnalysis(principal.userId);
+    const capabilities = await services.getCapabilities();
+    const result = await ai.invoke({ stage: 'A1', courseId: row.course_id ?? row.id, context: {
+      sourceText: row.compilation.sourceText, capabilities, compiledCapabilityIds: row.compilation.capabilityIds ?? [] } });
+    return { mode: result.mode, status: result.status, reason: result.reason ?? null, invocationId: result.invocationId,
+      accepted: result.semantic?.accepted ?? [], pending: result.semantic?.pending ?? [], rejected: result.semantic?.rejected ?? [], errors: result.errors ?? [] };
+  });
+  add('GET', '/admin/ai/config', ({ principal }) => {
+    operationsScope(principal);
+    return publicAiConfig(loadAiConfig(env));
+  });
+  add('GET', '/admin/ai/invocations', async ({ principal, query }) => {
+    operationsScope(principal);
+    const limit = limitOf(query.limit);
+    const result = await db.query(`SELECT id,stage,prompt_id AS "promptId",prompt_version AS "promptVersion",model,location,mode,status,course_id AS "courseId",job_id AS "jobId",
+      validation,usage,reservations,attempts,latency_ms AS "latencyMs",reason,redaction_categories AS "redactionCategories",injection_flags AS "injectionFlags",created_at AS "createdAt"
+      FROM capx_intel.ai_invocations WHERE ($1::text IS NULL OR job_id=$1) ORDER BY created_at DESC, id LIMIT $2`, [query.jobId ?? null, limit]);
+    return page(result.rows);
+  });
+  add('GET', '/admin/pipelines/:id/stages', async ({ principal, params }) => {
+    operationsScope(principal);
+    return page(await orchestrator.stageRows(params.id));
+  });
+  add('POST', '/admin/pipelines/:id/ai-stages', ({ principal, params, body }) => orchestrator.run({ principal, jobId: params.id,
+    stages: body.stages ?? undefined, signal: AbortSignal.timeout(10 * 60_000) }));
+  add('POST', '/admin/pipelines/:id/ai-stages/reset', ({ principal, params, body }) => orchestrator.reset({ principal, jobId: params.id, stage: body.stage }));
 
   add('GET', '/admin/runs', async ({ principal, query }) => {
     operationsScope(principal);
@@ -150,8 +188,8 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
   async function settings() {
     const result = await db.query('SELECT name,enabled FROM capx_intel.feature_flags');
     const flags = new Map(result.rows.map(item => [item.name, item.enabled]));
-    return { pipelineEnabled: flags.get('pipeline') !== false, semanticEnabled: flags.get('semantic') === true,
-      provider: semantic.status(), hardCapMicrodollars: 10_000_000, elevenLabs: 'disabled' };
+    return { pipelineEnabled: flags.get('pipeline') !== false, semanticEnabled: flags.get('semantic') === true, aiStagesEnabled: flags.get('ai_stages') !== false,
+      provider: semantic.status(), ai: publicAiConfig(loadAiConfig(env)), hardCapMicrodollars: 10_000_000, elevenLabs: 'disabled' };
   }
   add('GET', '/admin/settings', ({ principal }) => {
     operationsScope(principal);
@@ -159,7 +197,7 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
   });
   add('POST', '/admin/settings', async ({ principal, body }) => {
     operationsScope(principal);
-    const fields = { pipelineEnabled: 'pipeline', semanticEnabled: 'semantic' };
+    const fields = { pipelineEnabled: 'pipeline', semanticEnabled: 'semantic', aiStagesEnabled: 'ai_stages' };
     const entries = Object.entries(body);
     if (!entries.length || entries.some(([name, value]) => !Object.hasOwn(fields, name) || typeof value !== 'boolean')) {
       fail(400, 'INVALID_SETTINGS', 'Supply a supported feature switch and a boolean value.');
@@ -181,7 +219,12 @@ export async function registerIntelligence({ route, db, services, env = {}, log 
     const course = await pipeline.getPublishedCourse(courseId, body.version === undefined ? undefined : expectedVersion(body.version));
     const unit = course?.modules.flatMap(module => module.units).find(item => item.id === unitId);
     if (!unit) fail(404, 'UNIT_NOT_FOUND', 'Published unit not found.');
-    return coachFromPublishedUnit({ courseId, courseVersion: course.version, unit, question });
+    const fallback = coachFromPublishedUnit({ courseId, courseVersion: course.version, unit, question });
+    if (fallback.kind === 'assessment_redirect' || ai.configuration().stages.MENTOR.mode === 'unavailable') return { ...fallback, mode: 'deterministic' };
+    const result = await ai.invoke({ stage: 'MENTOR', courseId, context: { unit: { ...unit, notes: unit.resources?.find(item => item.notes)?.notes?.summary }, question } });
+    if (result.status !== 'succeeded') return { ...fallback, mode: 'deterministic', aiStatus: result.status };
+    return { ...fallback, mode: result.mode, answer: result.output.answer, citations: result.output.citations, escalateToMentor: result.output.escalateToMentor,
+      notice: 'Practice help only. It does not grade or award anything.' };
   });
 
   add('POST', '/admin/moderation/advice', ({ principal, body }) => {

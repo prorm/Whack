@@ -3,12 +3,14 @@ import { CAP } from '../../../app/src/os/taxonomy.ts'
 import { LESSONS_PAY } from '../../../app/src/flux/learn/course2.ts'
 import { SCENE, process as processPayments, toPaise } from '../../../app/src/flux/payments.ts'
 import { buildCapabilityGraph, quoteMatches } from './compiler.mjs'
+import { buildLesson, LESSON_IDS } from '../../../app/src/capx/motion/lessons.ts'
+import { contentHash, durationInFrames, FPS, transcript } from '../../../app/src/capx/motion/spec.ts'
 
 const LEVELS = ['foundations', 'core', 'applied', 'capstone']
 const UNIT_MIN = 10
 const UNIT_MAX = 20
 const MODULE_MAX = 90
-const LOCAL_ROUTES = new Set(['home', 'codelab', 'datalab', 'ailab', 'infralab', 'capable', 'flux-pay', 'flux-ev', 'fl-lesson', 'fl-project'])
+const LOCAL_ROUTES = new Set(['home', 'codelab', 'datalab', 'ailab', 'infralab', 'capable', 'flux-pay', 'flux-ev', 'fl-lesson', 'fl-project', 'motion'])
 const LESSONS = new Map(LESSONS_PAY.map(lesson => [lesson.id, lesson]))
 const LESSON_NOTES = {
   p1: {
@@ -152,8 +154,11 @@ function eligibleAssessments(capability, assessments) {
 
 function localRoute(route) {
   if (typeof route !== 'string' || !route.startsWith('#/')) return false
-  const [page, query] = route.slice(2).split('?')
-  if (!LOCAL_ROUTES.has(page)) return false
+  const [path, query] = route.slice(2).split('?')
+  const [page, id, ...rest] = path.split('/')
+  if (!LOCAL_ROUTES.has(page) || rest.length) return false
+  if (page === 'motion') return LESSON_IDS.includes(id)
+  if (id !== undefined) return false
   if (page !== 'fl-lesson') return true
   const lessonId = new URLSearchParams(query).get('id')
   return LESSONS.has(lessonId) || /^l[1-5]$/u.test(lessonId ?? '')
@@ -168,6 +173,20 @@ function editorialResource(lessonId) {
     language: 'en', minutes: lesson.minutes, licence: null, status: 'published',
     notes: LESSON_NOTES[lessonId], media: { kind: 'interactive', url: path }, provenance: 'existing_flux_lesson',
   }
+}
+
+// Explainer lessons compiled by the Educational Motion Compiler. Each resource names the exact validated spec hash; the
+// rendered MP4 is served only when a render with that hash exists, and the same spec plays interactively in the browser.
+const MOTION_EXPLAINERS = LESSON_IDS.map(id => buildLesson(id)).filter(spec => spec.kind === 'explainer')
+function motionResources(capabilityIds) {
+  return MOTION_EXPLAINERS.filter(spec => capabilityIds.includes(spec.binding.capabilityIds[0])).map(spec => ({
+    id: 'capable-motion-' + spec.id, lane: 'explain', source: 'CAPABLE Motion', title: spec.title, creatorName: 'CAPABLE', creatorUrl: '#/home',
+    canonicalUrl: '#/motion/' + spec.id, language: 'en', minutes: Math.max(1, Math.round(durationInFrames(spec) / FPS / 60)), licence: null, status: 'published',
+    notes: { summary: spec.summary, takeaways: [], lookFor: ['The prediction pause and the simulator values on screen.'], pitfall: spec.misconceptionIds.join(', ') },
+    media: { kind: 'mp4', url: '/media/capx/motion/' + spec.id + '.mp4', captionsUrl: '/media/capx/motion/' + spec.id + '.vtt', posterUrl: '/media/capx/motion/' + spec.id + '.jpg',
+      transcript: transcript(spec), lessonId: spec.id, specHash: contentHash(spec), interactiveRoute: '#/motion/' + spec.id, narration: spec.narration.mode },
+    provenance: 'motion_compiler_' + spec.provenance.origin,
+  }))
 }
 
 function practiceResource(practiceRoute, title) {
@@ -254,7 +273,7 @@ function practiceCapstone(requirementIds) {
 }
 
 function makeUnit({ id, contentId, title, definition, validation, assessmentBlueprintIds = [], prerequisiteIds = [], capabilityIds = [], requirementIds = [], awaitingRequirementLabels = [], practiceRoute = null, effortMinutes }) {
-  const resources = (definition.lessons ?? []).map(editorialResource)
+  const resources = [...(definition.lessons ?? []).map(editorialResource), ...motionResources(capabilityIds)]
   if (practiceRoute && !resources.some(resource => resource.canonicalUrl === practiceRoute)) {
     resources.push(practiceResource(practiceRoute, 'Practice · ' + title))
   }

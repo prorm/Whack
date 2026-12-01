@@ -19,7 +19,7 @@ const rolePath = '/employer/roles/' + roleId;
 
 test('PostgreSQL contract, review, immutable publication, lease recovery and real stack diff', { skip: !url && 'Set CAPX_INTEL_TEST_DATABASE_URL to a loopback admin database' }, async t => {
   const db = await disposableDatabase(t, url);
-  assert.deepEqual(await migratePreview(db), ['intelligence:001_domain.sql', 'intelligence:002_providers.sql', 'intelligence:003_resource_evaluations.sql']);
+  assert.deepEqual(await migratePreview(db), ['intelligence:001_domain.sql', 'intelligence:002_providers.sql', 'intelligence:003_resource_evaluations.sql', 'intelligence:004_ai_stages.sql']);
   assert.deepEqual(await migratePreview(db), []);
   const audits = [];
   const services = fixtureServices({
@@ -107,8 +107,10 @@ test('PostgreSQL contract, review, immutable publication, lease recovery and rea
     const gateResult = await get('/admin/gates', admin);
     const gates = gateResult.data.items.filter(gate => gate.subjectId === roleId);
     assert.deepEqual(gates.map(gate => gate.kind), ['G1', 'G2', 'G3', 'G4', 'G5']);
-    assert.equal(gates.find(gate => gate.kind === 'G4').applicable, false);
-    assert.deepEqual(await intel.getPendingGates(mentor).then(rows => rows.map(row => row.kind)), ['G2', 'G3', 'G5']);
+    // The Payments draft now carries compiled motion explainers, so G4 media review applies.
+    assert.equal(gates.find(gate => gate.kind === 'G4').applicable, true);
+    assert.deepEqual(gates.find(gate => gate.kind === 'G4').reviewPayload.resources.map(item => item.media.lessonId).sort(), ['explainer-duplicate-charge', 'explainer-refund-invariant']);
+    assert.deepEqual(await intel.getPendingGates(mentor).then(rows => rows.map(row => row.kind)), ['G2', 'G3', 'G4', 'G5']);
     assert.deepEqual(await intel.getPendingGates({ ...mentor, userId: 'other' }), []);
     for (const gate of gates.filter(row => row.applicable && row.kind !== 'G1')) {
       const decisionPath = '/admin/gates/' + encodeURIComponent(gate.id) + '/decision';

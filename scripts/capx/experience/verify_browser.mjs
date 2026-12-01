@@ -51,7 +51,7 @@ async function publishDemoCourse() {
   await move('mentor', 'Review queue')
   await button('Publication gates').click()
   const select = learner.getByRole('combobox', { name: 'Select a gate', exact: true })
-  for (const label of ['G2 · Curriculum outline', 'G3 · Practice checkpoints and resources', 'G5 · Assessment specification']) {
+  for (const label of ['G2 · Curriculum outline', 'G3 · Practice checkpoints and resources', 'G4 · Explainer media', 'G5 · Assessment specification']) {
     await select.selectOption({ label })
     await learner.getByLabel('Decision notes', { exact: true }).fill('Reviewed the fictional course, resources and assessment scope.')
     const decision = learner.waitForResponse((response) => response.url().endsWith('/decision') && response.request().method() === 'POST')

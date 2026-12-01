@@ -7,6 +7,7 @@ import { createEvidence } from './evidence.mjs'
 import { registerFixture } from './fixture.mjs'
 import { getAssessmentCatalog, getCapabilities, publicBlueprint } from './registry.mjs'
 import { createRouter, prefix, send } from './router.mjs'
+import { createAdcTokenProvider } from '../intelligence/ai/adc.mjs'
 import { loadIssuer } from './signing.mjs'
 import { registerLearner } from '../experience/learner.mjs'
 import { registerMentor } from '../experience/mentor.mjs'
@@ -39,8 +40,13 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
   }
   const roleFor = (id) => intelligenceFor().getRole(id)
   const evidence = createEvidence({ db, config, roleFor, audit })
+  // Application Default Credentials stay on the server. The token provider is only consulted by a live, budgeted,
+  // explicitly enabled AI stage; it never reaches the browser, a model prompt or a log line.
+  const adc = createAdcTokenProvider({ env })
   const services = {
     requireRole, requireOrg, getCapabilities, getAssessmentCatalog, audit,
+    getVertexAccessToken: ({ signal } = {}) => adc.getAccessToken({ signal }),
+    describeVertexIdentity: () => adc.describe(),
     getLearnerEvidence: evidence.getLearnerEvidence,
     getCandidateCoverage: evidence.getCandidateCoverage,
     async getMentorAssignments(principal) {

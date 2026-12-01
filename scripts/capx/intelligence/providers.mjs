@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 export const HARD_CAP_MICRODOLLARS = 10_000_000
 export const SESSION_CAP_MICRODOLLARS = 8_000_000
 export const REQUIREMENTS_PROMPT_VERSION = 'requirement-proposals-v1'
-const MODEL_NAME = /^[a-z][a-z0-9-]{1,79}$/
+const MODEL_NAME = /^[a-z][a-z0-9.-]{1,79}$/
 const SUBJECT_ID = /^[a-zA-Z0-9._:-]{1,160}$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_RESPONSE_BYTES = 64_000
