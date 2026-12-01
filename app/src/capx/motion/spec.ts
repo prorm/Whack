@@ -27,7 +27,11 @@ export interface SceneSpec {
   description: string
   props: Record<string, unknown>
   captions: Caption[]
+  /** Optional bounded camera move (reel engine). Absent on every pre-existing lesson, so their content hashes are unchanged. */
+  camera?: CameraMove
 }
+export const CAMERA_MOVES = ['none', 'push-in', 'pull-out', 'pan-left', 'pan-right', 'punch'] as const
+export interface CameraMove { move: typeof CAMERA_MOVES[number]; strength: 0 | 1 | 2 }
 export interface MotionLessonSpec {
   schema: typeof MOTION_SCHEMA
   id: string
@@ -58,8 +62,8 @@ export interface MotionLessonSpec {
 }
 
 // ---------------------------------------------------------------- whitelisted components and their props
-type Field =
-  | { t: 'text'; max: number; optional?: boolean }
+type Field = (
+  | { t: 'text'; max: number }
   | { t: 'enum'; values: readonly string[] }
   | { t: 'int'; min: number; max: number }
   | { t: 'texts'; maxItems: number; max: number; minItems?: number }
@@ -68,8 +72,14 @@ type Field =
   | { t: 'source'; simulator: string }
   | { t: 'records'; maxItems: number; minItems?: number; fields: Record<string, Field> }
   | { t: 'edges'; maxItems: number }
+) & { optional?: boolean }
 
 const TONES = ['ok', 'bad', 'retry', 'lost', 'info'] as const
+// Reel engine cast and reactions. Bob and Alice are original, fictional characters drawn in SVG by the trusted renderer.
+export const CAST = ['bob', 'alice'] as const
+export const EXPRESSIONS = ['neutral', 'smug', 'confident', 'worried', 'panic', 'facepalm', 'calm', 'pointing', 'relieved', 'cheer'] as const
+export const REACTIONS = ['none', 'sweat', 'shock', 'facepalm', 'cheer', 'nod'] as const
+export const CHAT_SPEAKERS = ['bob', 'alice', 'pager', 'ci-bot', 'ops'] as const
 const COMPONENTS = {
   'title-card': { kicker: { t: 'text', max: 40 }, title: { t: 'text', max: 90 }, subtitle: { t: 'text', max: 160, optional: true } },
   'packet-flow': { title: { t: 'text', max: 60 }, trace: { t: 'trace' }, route: { t: 'enum', values: ['payment', 'refund'] } },
@@ -89,11 +99,29 @@ const COMPONENTS = {
   architecture: { title: { t: 'text', max: 60 }, stops: { t: 'records', maxItems: 5, minItems: 2, fields: {
     label: { t: 'text', max: 24 }, kind: { t: 'enum', values: ['client', 'gateway', 'service', 'queue', 'database'] }, detail: { t: 'text', max: 90 } } } },
   prediction: { question: { t: 'text', max: 140 }, choices: { t: 'texts', maxItems: 4, minItems: 2, max: 60 },
-    answerIndex: { t: 'int', min: 0, max: 3 }, explanation: { t: 'text', max: 200 }, thinkFrames: { t: 'int', min: 60, max: 240 } },
+    answerIndex: { t: 'int', min: 0, max: 3 }, explanation: { t: 'text', max: 200 }, thinkFrames: { t: 'int', min: 60, max: 240 },
+    // Optional counterfactual branches: a wrong choice names the misconception it reveals and the later counterfactual scene that replays it.
+    branches: { t: 'records', maxItems: 3, minItems: 1, optional: true, fields: {
+      choice: { t: 'int', min: 0, max: 3 }, scene: { t: 'text', max: 80 }, misconceptionId: { t: 'text', max: 80 } } } },
   summary: { title: { t: 'text', max: 60 }, points: { t: 'texts', maxItems: 4, minItems: 2, max: 96 } },
+  // ---- reel engine components (additive; every prop is bounded, none carries free-form transforms or code) ----
+  'character-stage': { title: { t: 'text', max: 60, optional: true }, cast: { t: 'enum', values: ['bob', 'alice', 'bob-alice'] },
+    lines: { t: 'records', maxItems: 4, minItems: 1, fields: { speaker: { t: 'enum', values: CAST }, text: { t: 'text', max: 90 }, expression: { t: 'enum', values: EXPRESSIONS } } },
+    reaction: { t: 'enum', values: REACTIONS }, intensity: { t: 'int', min: 0, max: 2 }, entrance: { t: 'enum', values: ['slide', 'pop', 'none'] } },
+  'chat-thread': { channel: { t: 'text', max: 32 }, messages: { t: 'records', maxItems: 6, minItems: 2, fields: {
+    speaker: { t: 'enum', values: CHAT_SPEAKERS }, text: { t: 'text', max: 90 }, tone: { t: 'enum', values: TONES } } } },
+  'reaction-burst': { kind: { t: 'enum', values: ['error', 'sweat', 'confetti'] }, intensity: { t: 'int', min: 0, max: 2 }, label: { t: 'text', max: 40 } },
+  'kinetic-caption': { text: { t: 'text', max: 120 }, emphasis: { t: 'texts', maxItems: 4, minItems: 0, max: 24 }, style: { t: 'enum', values: ['punch', 'calm'] } },
+  counterfactual: { title: { t: 'text', max: 60 }, wrong: { t: 'trace', optional: true }, right: { t: 'trace', optional: true },
+    metric: { t: 'enum', values: ['credited', 'refunded'], optional: true }, backoff: { t: 'source', simulator: 'payments.backoff/1', optional: true },
+    wrongVerdict: { t: 'text', max: 40 }, rightVerdict: { t: 'text', max: 40 }, cast: { t: 'enum', values: ['none', 'bob', 'alice', 'bob-alice'] },
+    intensity: { t: 'int', min: 0, max: 2 } },
 } as const satisfies Record<string, Record<string, Field>>
 export type ComponentId = keyof typeof COMPONENTS
 export const COMPONENT_IDS = Object.keys(COMPONENTS) as ComponentId[]
+/** The fourteen components that existed before the reel engine. The locked A9 prompt schema keeps naming exactly these. */
+export const CORE_COMPONENT_IDS = COMPONENT_IDS.slice(0, 14)
+export const REEL_COMPONENT_IDS = COMPONENT_IDS.slice(14)
 
 // ---------------------------------------------------------------- text and facts
 const PLACEHOLDER = /\{\{([a-z][a-zA-Z0-9]{0,23})\.([a-z][a-zA-Z0-9]{0,31})\}\}/g
@@ -181,7 +209,17 @@ export function validateLesson(input: unknown): ValidationResult {
     for (const [index, scene] of spec.scenes.entries()) {
       const where = `scenes[${index}]`
       if (!isObject(scene)) { fail(`${where} must be an object.`); continue }
-      exactKeys(scene, ['id', 'component', 'durationInFrames', 'description', 'props', 'captions'], where, fail)
+      const sceneKeys = ['id', 'component', 'durationInFrames', 'description', 'props', 'captions']
+      exactKeys(scene, Object.hasOwn(scene, 'camera') ? [...sceneKeys, 'camera'] : sceneKeys, where, fail)
+      if (Object.hasOwn(scene, 'camera')) {
+        const camera = scene.camera
+        if (!isObject(camera)) fail(`${where}.camera must be an object.`)
+        else {
+          exactKeys(camera, ['move', 'strength'], `${where}.camera`, fail)
+          if (!(CAMERA_MOVES as readonly string[]).includes(camera.move as string)) fail(`${where}.camera.move must be one of ${CAMERA_MOVES.join(', ')}.`)
+          if (![0, 1, 2].includes(camera.strength as number)) fail(`${where}.camera.strength must be 0, 1 or 2.`)
+        }
+      }
       if (typeof scene.id !== 'string' || !ID.test(scene.id) || ids.has(scene.id)) fail(`${where}.id is invalid or repeated.`)
       ids.add(scene.id)
       if (!Number.isSafeInteger(scene.durationInFrames) || scene.durationInFrames < LIMITS.scenes.minFrames || scene.durationInFrames > LIMITS.scenes.maxFrames) {
@@ -195,7 +233,9 @@ export function validateLesson(input: unknown): ValidationResult {
         const props = scene.props as { choices?: unknown[]; answerIndex?: number; thinkFrames?: number }
         if (Array.isArray(props.choices) && typeof props.answerIndex === 'number' && props.answerIndex >= props.choices.length) fail(`${where}.props.answerIndex is out of range.`)
         if (typeof props.thinkFrames === 'number' && props.thinkFrames + 60 > scene.durationInFrames) fail(`${where} needs time to reveal after the pause.`)
+        checkBranches(scene.props, index, where, spec, fail)
       }
+      if (isObject(scene.props)) checkSceneSemantics(scene.component as ComponentId, scene.props, where, fail)
       if (!Array.isArray(scene.captions) || scene.captions.length > LIMITS.captions.maxPerScene) { fail(`${where}.captions is invalid.`); continue }
       let cursor = 0
       for (const [captionIndex, caption] of scene.captions.entries()) {
@@ -261,9 +301,9 @@ function checkProps(component: ComponentId, props: unknown, where: string, spec:
 }
 
 function checkField(field: Field, value: unknown, where: string, spec: MotionLessonSpec, facts: Record<string, Facts>, fail: (message: string) => void) {
+  if (value === undefined && field.optional) return
   switch (field.t) {
     case 'text':
-      if (value === undefined && field.optional) return
       return checkText(value, field.max, where, fail, facts)
     case 'enum':
       if (!field.values.includes(value as string)) fail(`${where} must be one of ${field.values.join(', ')}.`)
@@ -303,6 +343,42 @@ function checkField(field: Field, value: unknown, where: string, spec: MotionLes
         fail(`${where} must list up to ${field.maxItems} [from, to] pairs.`)
       }
       return
+  }
+}
+
+/** Counterfactual branches: each names a wrong choice, a declared misconception and a later counterfactual scene. */
+function checkBranches(props: Record<string, unknown>, sceneIndex: number, where: string, spec: MotionLessonSpec, fail: (message: string) => void) {
+  const branches = props.branches
+  if (branches === undefined || !Array.isArray(branches)) return
+  const choices = Array.isArray(props.choices) ? props.choices.length : 0
+  const seen = new Set<number>()
+  for (const [index, branch] of branches.entries()) {
+    if (!isObject(branch)) continue
+    const at = `${where}.props.branches[${index}]`
+    const choice = branch.choice as number
+    if (choice === props.answerIndex || choice >= choices || seen.has(choice)) fail(`${at}.choice must name a distinct wrong choice.`)
+    seen.add(choice)
+    if (!Array.isArray(spec.misconceptionIds) || !spec.misconceptionIds.includes(branch.misconceptionId as string)) fail(`${at}.misconceptionId must be one of the lesson's misconceptionIds.`)
+    const target = Array.isArray(spec.scenes) ? spec.scenes.findIndex((scene) => isObject(scene) && scene.id === branch.scene) : -1
+    if (target <= sceneIndex || (spec.scenes[target] as SceneSpec).component !== 'counterfactual') fail(`${at}.scene must name a later counterfactual scene.`)
+  }
+}
+
+/** Cross-prop rules for the reel components that a per-field check cannot express. */
+function checkSceneSemantics(component: ComponentId, props: Record<string, unknown>, where: string, fail: (message: string) => void) {
+  if (component === 'counterfactual') {
+    const ledger = props.wrong !== undefined || props.right !== undefined || props.metric !== undefined
+    const backoff = props.backoff !== undefined
+    if (ledger === backoff) fail(`${where}.props must use either wrong/right traces with a metric, or a backoff source.`)
+    else if (ledger && (props.wrong === undefined || props.right === undefined || props.metric === undefined)) fail(`${where}.props needs wrong, right and metric together.`)
+    else if (ledger && props.wrong === props.right) fail(`${where}.props.wrong and right must differ.`)
+  }
+  if (component === 'kinetic-caption' && Array.isArray(props.emphasis) && typeof props.text === 'string') {
+    const words = props.text.toLowerCase()
+    for (const word of props.emphasis) if (typeof word === 'string' && !words.includes(word.toLowerCase())) fail(`${where}.props.emphasis word "${word}" is not in the text.`)
+  }
+  if (component === 'character-stage' && Array.isArray(props.lines) && typeof props.cast === 'string' && props.cast !== 'bob-alice') {
+    if (props.lines.some((line) => isObject(line) && line.speaker !== props.cast)) fail(`${where}.props.lines may only use speakers on stage.`)
   }
 }
 

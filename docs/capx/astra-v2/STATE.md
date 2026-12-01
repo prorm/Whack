@@ -31,5 +31,5 @@ See the phase reports and the known limitations for scope that is partial, condi
 ## Reel engine (branch `codex/reel-engine`, worktree `D:/Whackiest26-reel-engine`)
 
 - Spec: [10_REEL_ENGINE.md](10_REEL_ENGINE.md). Report: `reports/astra-v2/REEL_ENGINE_REPORT.md`.
-- M0 baseline done (read-only, no paid calls). Motion 6/6, FLUX 52/52, both typechecks clean, renderer works locally, all 5 Payments and 3 Beacon hashes reproduce.
-- Waiting at HUMAN GATE H0 (M3 spend, writer set, narration path, live env). M1 (contracts, no models) is next and does not need H0.
+- M0 baseline done (read-only, no paid calls). H0 decided by owner: 2 writers ≤ $4.50, Node narration, gates prepared and left pending.
+- M1 contracts committed (registry, fact packs, transfer, variants, tone lint, recommender, migration 011, feed API, misconception consumer).

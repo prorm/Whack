@@ -68,10 +68,26 @@ class CallRecord:
     extra: dict = field(default_factory=dict)
 
 
+def shared_ledger_path() -> Path:
+    """The cumulative ledger lives in the main checkout. A linked git worktree has its own (empty) reports folder, which
+    would silently reset the cumulative cap, so resolve the main checkout through git's common directory instead."""
+    local = settings().reports_dir / "cost_log.jsonl"
+    git = settings().reports_dir.parent / ".git"
+    if git.is_file():  # a linked worktree: ".git" is a file pointing at <main>/.git/worktrees/<name>
+        text = git.read_text(encoding="utf-8").strip()
+        if text.startswith("gitdir:"):
+            worktree_dir = Path(text.split(":", 1)[1].strip())
+            main = worktree_dir.parent.parent.parent if worktree_dir.parent.name == "worktrees" else None
+            if main is not None and (main / "reports").is_dir():
+                return main / "reports" / "cost_log.jsonl"
+            raise RuntimeError("This is a linked worktree and the main checkout's cost ledger was not found; refusing to start a fresh ledger.")
+    return local
+
+
 class CostLedger:
     def __init__(self, run_id: str, path: Path | None = None, budget: float | None = None):
         self.run_id = run_id
-        self.path = path or settings().reports_dir / "cost_log.jsonl"
+        self.path = path or shared_ledger_path()
         self.budget = settings().max_budget_usd if budget is None else budget
         self._lock = threading.Lock()
         self.records: list[CallRecord] = []

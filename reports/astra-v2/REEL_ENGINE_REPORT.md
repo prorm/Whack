@@ -89,3 +89,59 @@ Frames sampled from the current `reel-cumulative-refunds` 9:16 render:
 - The reel has no characters or stakes, and the prediction is a bare two-option card.
 
 It is accurate and calm, but it does not yet compete for attention. M2 golden reels have to improve on this, measured against the same frames.
+
+## H0 decision (owner, 2026-12-01)
+
+The owner made these choices:
+
+- **Spend:** two writers (gemini-4-argon and claude-sonnet-5-5) with a cross-family critic. The LLM ceiling is $4.50 and the ElevenLabs ceiling is 4,200 characters, with overages off.
+- **Narration:** through the Node `voice.mjs` path.
+- **Gates H1, H2 and H3:** I build through every milestone and prepare each gate page. Selections and approvals stay pending for the owner. Nothing is marked as human-approved.
+
+## M1 Contracts (no models)
+
+All M1 work is deterministic and uses no models.
+
+| Piece | Where | Evidence |
+|---|---|---|
+| Concept registry: refunds, duplicate retries, capped backoff | `app/src/capx/motion/concepts.ts` | `reel-engine.test.ts` |
+| Fact packs, prediction identity and fresh-parameter transfer generators | `concepts.ts` | 300 seeds per concept. Parameters never match the reel or known practice values. Answers are checked by an independent simulator oracle. |
+| Variant sidecar and family checks | `variants.ts` | A changed prediction or changed simulator parameters is rejected from the family. |
+| Tone lint, levels 0–2 | `tone.ts` | Covers mild words with opt-in, blocked profanity, insults aimed at the learner, slurs, sexual content and real company names. |
+| Recommender, stages 1 and 2, and the session builder | `recommender.ts`, `config/reel_recommender.json` | Deterministic for a given seed. Hard filters run first. Cold start uses the editorial prior. Exploration is capped at 12% and only for consenting learners. Each impression stores a Monte-Carlo propensity. |
+| Additive schema change | Spec additions: `branches`, `camera`, and 5 reel components | The 5 Payments and 3 Beacon hashes are pinned in a test and unchanged. The A9 prompt lock is unchanged (it keeps the 14 core components). |
+| Migration `platform/011_reel_engine.sql` | Variants, exact-hash reviews, misconception events, impressions, outcomes, transfer items, media preferences | See `tests/capx/experience/reels.test.mjs`. |
+| `misconception_detected` consumer and mock producer | `scripts/capx/experience/reels.mjs`, `mock_misconception.mjs` | Idempotent per source attempt. Checkpoint options and workplace guard choices map to specific misconceptions. |
+| Python ledger guard in worktrees | `core/cost_ledger.py` | From this worktree, the ledger resolves to the main checkout (`D:\Whackiest26\reports\cost_log.jsonl`, $5.3585). |
+
+Test results:
+
+- Motion: 18/18
+- Experience, against real PostgreSQL: 18/18, including the new feed test
+- Intelligence: 49 pass, 14 skipped
+- `tsc -b` is clean.
+
+The new feed test covers:
+
+- the empty state for an unstudied learner
+- the text-card fallback when no approved reel exists
+- learner versus mentor permissions
+- the edition filter and the tone filter
+- the counterfactual branch, bound by the server
+- that passive playback creates no FSRS event and no evidence
+- exactly one FSRS event per recall
+- that a replayed transfer answer is idempotent
+- that cross-learner requests return 404
+- the preference opt-in and stale-write checks
+- outcome statistics with n and a Wilson interval
+
+### Deviation from spec section 0
+
+**G4.** In this repo, G4 is a gate in the role pipeline, and the Paylane payments reels are not pipeline artifacts. Reel variants therefore use `capx_core.reel_variant_reviews` instead. It keeps the G4 rules:
+
+- the decision binds to the exact artifact hash
+- a mentor or admin session records the decision with a reason
+- today's checks run again before approval
+- scripted rehearsals are labelled `rehearsal` and never `human`
+
+This is the reel catalogue's review record, not a second course-publication gate.

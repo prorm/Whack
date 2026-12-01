@@ -2,7 +2,7 @@
 // pass before a human sees it. Model output is always a proposal. Nothing here publishes, awards or grades.
 import { createHash } from 'node:crypto'
 import { quoteMatches, validateSemanticProposal } from '../compiler.mjs'
-import { computeFacts, validateLesson, COMPONENT_IDS, FPS, LIMITS, MOTION_SCHEMA } from '../../../../app/src/capx/motion/spec.ts'
+import { computeFacts, validateLesson, CORE_COMPONENT_IDS as COMPONENT_IDS, FPS, LIMITS, MOTION_SCHEMA } from '../../../../app/src/capx/motion/spec.ts'
 
 import { MEASURABLE_VERBS } from './prompts.mjs'
 import { looksLikeSecret } from './guard.mjs'

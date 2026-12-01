@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { ApiError, invalid, notFound, requireRole, unavailable } from '../platform/errors.mjs'
-import { queueMistake } from './reviews.mjs'
+import { reportMistake } from './reels.mjs'
+import { CHECKPOINT_OPTION_MISCONCEPTIONS } from '../../../app/src/capx/motion/concepts.ts'
 
 const lanes = ['watch', 'read', 'explain', 'practice']
 const confidence = ['not_sure', 'probably', 'sure']
@@ -170,7 +171,9 @@ export function registerCourses({ route, db, intelligenceFor, auth }) {
         return { data: original.result }
       }
       for (const [index, item] of result.entries()) {
-        if (!item.correct) await queueMistake(tx, principal.userId, specification.items[index].misconceptionId, id)
+        if (!item.correct) await reportMistake(tx, { learnerId: principal.userId, topic: specification.items[index].misconceptionId, evidenceRef: `checkpoint:${params.id}:${item.id}`,
+          misconceptionId: CHECKPOINT_OPTION_MISCONCEPTIONS[`${params.id}/${item.id}`]?.[answers[item.id].optionId] ?? null,
+          sourceAttemptId: `checkpoint:${id}:${item.id}`, producer: 'checkpoint', fsrsEventId: id })
       }
       return { data: summary }
     })

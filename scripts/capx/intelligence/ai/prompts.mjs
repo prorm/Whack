@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { assertBoundedSchema } from './schema.mjs'
-import { COMPONENT_IDS } from '../../../../app/src/capx/motion/spec.ts'
+import { CORE_COMPONENT_IDS as COMPONENT_IDS } from '../../../../app/src/capx/motion/spec.ts'
 
 const S = (maxLength) => ({ type: 'STRING', maxLength })
 const E = (values) => ({ type: 'STRING', enum: values })

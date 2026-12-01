@@ -20,6 +20,7 @@ import { registerCertificates } from '../experience/certificates.mjs'
 import { registerCommunity } from '../experience/community.mjs'
 import { registerOperations } from '../experience/operations.mjs'
 import { registerReviews } from '../experience/reviews.mjs'
+import { registerReels } from '../experience/reels.mjs'
 import { reviewedMotionSpec } from '../reviewed_motion_media.mjs'
 
 const absent = () => unavailable('MODULE_NOT_INSTALLED', 'The intelligence module is not installed in this build.')
@@ -129,6 +130,7 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
   registerCertificates({ ...context, config })
   registerCommunity({ ...context, placement })
   registerReviews(context)
+  registerReels(context)
   registerOperations({ ...context, config, optionalIntelligence: () => intelligence })
 
   async function health(request, response) {

@@ -6,6 +6,10 @@ import { Architecture, LedgerScene, PacketFlow, SplitCompare, TitleCard, type Sc
 import { BackoffTimeline, CodeDiff, Dag, IncidentTrace, NumberLine, Prediction, StateMachine, Summary, TestConsole } from "./scenesReason";
 import { resolveText, sceneStarts, validateLesson, type ComponentId, type MotionLessonSpec } from "../../../app/src/capx/motion/spec.ts";
 
+function Pending({ props }: SceneProps) {
+  return <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", color: C.muted, fontFamily: FONT.mono, fontSize: 28 }}>{String(props.title ?? props.text ?? "scene pending")}</AbsoluteFill>;
+}
+
 const REGISTRY: Record<ComponentId, React.FC<SceneProps>> = {
   "title-card": TitleCard,
   architecture: Architecture,
@@ -21,6 +25,12 @@ const REGISTRY: Record<ComponentId, React.FC<SceneProps>> = {
   dag: Dag,
   prediction: Prediction,
   summary: Summary,
+  // Reel engine components: placeholders until the trusted scenes land (M2). They render a labelled static card.
+  "character-stage": Pending,
+  "chat-thread": Pending,
+  "reaction-burst": Pending,
+  "kinetic-caption": Pending,
+  counterfactual: Pending,
 };
 
 export type MotionLessonProps = { spec: MotionLessonSpec; interactive?: boolean; reducedMotion?: boolean; showCaptions?: boolean; fonts?: React.ReactNode };

@@ -97,6 +97,24 @@ export async function queueMistake(tx, learnerId, topic, eventId, at = new Date(
 
 const question = (row) => topics[row.concept_id]?.variants[row.version % 2]
 
+/** The learner-facing recall card for a review_cards row (no answer index). Shared with the reel feed. */
+export function cardView(row) {
+  const quiz = question(row)
+  return quiz ? { id: row.id, conceptId: row.concept_id, title: topics[row.concept_id].title, question: quiz[0], options: quiz[1],
+    expectedVersion: row.version, dueAt: new Date(row.due_at).toISOString() } : null
+}
+
+/** FSRS retrievability now, from the installed ts-fsrs, or null for a card without review history. */
+export function retrievabilityOf(state, at = new Date(), retention = defaults.desiredRetention) {
+  try {
+    if (!state || !state.last_review) return null
+    const value = fsrs(generatorParameters({ request_retention: retention, enable_fuzz: false })).get_retrievability({ ...state, due: new Date(state.due), last_review: new Date(state.last_review) }, at, false)
+    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : null
+  } catch { return null }
+}
+
+export { settingsFor as reviewSettingsFor }
+
 export function registerReviews({ route, db }) {
   route('GET', '/learner/reviews', async ({ principal }) => {
     requireRole(principal, ['learner'])
