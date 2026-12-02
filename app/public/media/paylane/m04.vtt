@@ -1,0 +1,49 @@
+WEBVTT
+
+1
+00:00:00.367 --> 00:00:02.900
+Authentication asks: who are you?
+
+2
+00:00:03.100 --> 00:00:05.667
+Authorization asks: may you do this?
+
+3
+00:00:06.833 --> 00:00:10.567
+User A is logged in, and reads user B's payment.
+
+4
+00:00:10.767 --> 00:00:13.267
+That is a broken authorization check.
+
+5
+00:00:13.467 --> 00:00:16.100
+And a full card number just landed in a log.
+
+6
+00:00:19.967 --> 00:00:23.067
+Load the record, then check it belongs to the caller.
+
+7
+00:00:23.267 --> 00:00:26.200
+If not, answer as if it does not exist.
+
+8
+00:00:33.100 --> 00:00:34.400
+Pause and predict.
+
+9
+00:00:38.000 --> 00:00:41.800
+Refuse it. Logged in is not the same as allowed.
+
+10
+00:00:43.100 --> 00:00:46.333
+Redact card and personal data before anything is logged.
+
+11
+00:00:53.233 --> 00:00:56.233
+Check ownership every time, and redact before you log.
+
+12
+00:00:56.433 --> 00:00:59.000
+Next, how payments really move.

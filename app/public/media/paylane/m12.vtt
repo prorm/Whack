@@ -1,0 +1,57 @@
+WEBVTT
+
+1
+00:00:00.367 --> 00:00:02.667
+A coding assistant can find a bug fast.
+
+2
+00:00:02.867 --> 00:00:05.300
+It can also be confidently wrong.
+
+3
+00:00:06.467 --> 00:00:09.267
+Never paste secrets or customer data.
+
+4
+00:00:09.467 --> 00:00:12.900
+Give the minimum: the error, and the failing code.
+
+5
+00:00:13.100 --> 00:00:16.200
+And when it says the tests pass, run them yourself.
+
+6
+00:00:19.200 --> 00:00:22.100
+The suggestion checked each refund against the capture.
+
+7
+00:00:22.300 --> 00:00:25.633
+One refund at a time looks safe. Two do not.
+
+8
+00:00:30.933 --> 00:00:32.233
+Pause and predict.
+
+9
+00:00:35.833 --> 00:00:38.433
+Run them yourself, and test the edge it might miss.
+
+10
+00:00:40.933 --> 00:00:42.600
+The visible tests pass.
+
+11
+00:00:42.800 --> 00:00:45.400
+Your two refund test exposes the patch.
+
+12
+00:00:45.600 --> 00:00:47.433
+Ship the fix that passes both.
+
+13
+00:00:53.667 --> 00:00:57.367
+AI for hypotheses. Tests for proof.
+
+14
+00:00:57.567 --> 00:00:58.800
+That is the job.

@@ -1,0 +1,61 @@
+WEBVTT
+
+1
+00:00:00.367 --> 00:00:02.933
+Before you write payment code, know who moves the money.
+
+2
+00:00:03.133 --> 00:00:05.067
+And which message you can trust.
+
+3
+00:00:06.233 --> 00:00:08.300
+The customer pays through a gateway.
+
+4
+00:00:08.500 --> 00:00:11.467
+The merchant's bank asks the customer's bank.
+
+5
+00:00:11.667 --> 00:00:13.900
+The issuer approves or declines.
+
+6
+00:00:14.100 --> 00:00:16.600
+Only a capture actually moves money.
+
+7
+00:00:19.400 --> 00:00:23.000
+A request can be captured, declined, or time out.
+
+8
+00:00:23.200 --> 00:00:26.033
+A timeout is unknown, not failed.
+
+9
+00:00:26.233 --> 00:00:31.700
+Retry with a new key, and one tap could cost ₹998.
+
+10
+00:00:33.033 --> 00:00:34.333
+Pause and predict.
+
+11
+00:00:37.933 --> 00:00:41.300
+No. Authorization reserves the money. Capture moves it.
+
+12
+00:00:43.033 --> 00:00:45.067
+The app saying done is not proof.
+
+13
+00:00:45.267 --> 00:00:48.700
+Mark an order paid only from a verified provider event.
+
+14
+00:00:54.200 --> 00:00:57.300
+Capture moves money, and the provider holds the truth.
+
+15
+00:00:57.500 --> 00:00:58.833
+Next, webhooks.

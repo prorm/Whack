@@ -1,0 +1,49 @@
+WEBVTT
+
+1
+00:00:00.367 --> 00:00:03.200
+Finance says some orders were credited twice.
+
+2
+00:00:03.400 --> 00:00:05.533
+Start from evidence, not guesses.
+
+3
+00:00:06.700 --> 00:00:09.267
+Filter the logs by one correlation ID.
+
+4
+00:00:09.467 --> 00:00:13.067
+The first delivery credited the order, but our reply was lost.
+
+5
+00:00:13.267 --> 00:00:15.567
+The redelivery credited it again.
+
+6
+00:00:23.600 --> 00:00:26.800
+The provider is flaky is a hypothesis, not a fact.
+
+7
+00:00:27.000 --> 00:00:30.067
+A reproduced duplicate is a finding.
+
+8
+00:00:30.267 --> 00:00:32.167
+A passing test proves the fix.
+
+9
+00:00:39.500 --> 00:00:40.800
+Pause and predict.
+
+10
+00:00:44.400 --> 00:00:47.533
+A correlation ID. Timestamps and amounts collide.
+
+11
+00:00:49.500 --> 00:00:52.367
+Impact, cause, fix, and the proof.
+
+12
+00:00:52.567 --> 00:00:53.900
+Next, testing.

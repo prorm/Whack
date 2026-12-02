@@ -1,0 +1,53 @@
+WEBVTT
+
+1
+00:00:00.367 --> 00:00:02.800
+A payments API must answer clearly.
+
+2
+00:00:03.000 --> 00:00:05.533
+The status code tells the client what happened.
+
+3
+00:00:06.700 --> 00:00:09.267
+A request passes through middleware in order.
+
+4
+00:00:09.467 --> 00:00:12.300
+Validation runs before any business logic.
+
+5
+00:00:12.500 --> 00:00:14.533
+Errors go to one central handler.
+
+6
+00:00:18.833 --> 00:00:22.467
+A refund of minus five hundred must never reach the database.
+
+7
+00:00:22.667 --> 00:00:26.200
+Validation rejects it first, with a 422.
+
+8
+00:00:30.967 --> 00:00:36.200
+Two hundred means done. 422 means your input is wrong.
+
+9
+00:00:36.400 --> 00:00:42.400
+404 means it does not exist. 503 means try again later.
+
+10
+00:00:43.700 --> 00:00:45.000
+Pause and predict.
+
+11
+00:00:48.600 --> 00:00:53.033
+404. Missing is not success, and it is not a crash.
+
+12
+00:00:54.200 --> 00:00:56.400
+Validate early, and answer honestly.
+
+13
+00:00:56.600 --> 00:00:58.467
+Next, the database.

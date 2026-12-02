@@ -1,0 +1,57 @@
+WEBVTT
+
+1
+00:00:00.367 --> 00:00:03.567
+Every tap in a payment app becomes a request to a backend.
+
+2
+00:00:03.767 --> 00:00:07.100
+Node.js answers all of them on one thread.
+
+3
+00:00:08.267 --> 00:00:11.467
+A request travels from the phone to our API.
+
+4
+00:00:11.667 --> 00:00:15.100
+The API talks to the database and the payment provider.
+
+5
+00:00:15.300 --> 00:00:17.033
+Then it answers the phone.
+
+6
+00:00:20.300 --> 00:00:22.933
+A three second loop holds the only thread.
+
+7
+00:00:23.133 --> 00:00:25.033
+Every other customer waits.
+
+8
+00:00:25.233 --> 00:00:28.800
+With await, Node serves others while the provider works.
+
+9
+00:00:33.333 --> 00:00:34.633
+Pause and predict.
+
+10
+00:00:38.233 --> 00:00:41.600
+They all wait. One busy loop blocks everyone.
+
+11
+00:00:43.333 --> 00:00:46.433
+One more rule: never put a payment key in code.
+
+12
+00:00:46.633 --> 00:00:50.667
+Read it from the environment, and fail fast if it is missing.
+
+13
+00:00:54.367 --> 00:00:57.300
+Await slow work, and keep secrets out of code.
+
+14
+00:00:57.500 --> 00:00:59.567
+Next, the API itself.

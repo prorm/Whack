@@ -1,0 +1,53 @@
+WEBVTT
+
+1
+00:00:00.367 --> 00:00:03.367
+Your database is the source of truth for money.
+
+2
+00:00:03.567 --> 00:00:05.667
+So store it exactly.
+
+3
+00:00:06.833 --> 00:00:10.200
+Binary floats cannot store most decimal amounts exactly.
+
+4
+00:00:10.400 --> 00:00:13.167
+Store whole paise in a big integer instead.
+
+5
+00:00:13.367 --> 00:00:16.733
+A check constraint refuses zero or negative amounts.
+
+6
+00:00:20.833 --> 00:00:24.633
+Without a unique key, one event can be stored again and again.
+
+7
+00:00:24.833 --> 00:00:30.233
+3 rows, ₹1,497, for one ₹499 payment.
+
+8
+00:00:32.400 --> 00:00:35.500
+Never paste user input into SQL.
+
+9
+00:00:35.700 --> 00:00:39.333
+Use placeholders, so data stays apart from code.
+
+10
+00:00:43.400 --> 00:00:44.700
+Pause and predict.
+
+11
+00:00:48.300 --> 00:00:51.900
+Unique on the event ID. The database itself says no.
+
+12
+00:00:53.400 --> 00:00:57.000
+Exact money, strict constraints, safe queries.
+
+13
+00:00:57.200 --> 00:00:59.033
+Next, security.

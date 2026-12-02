@@ -1,0 +1,61 @@
+WEBVTT
+
+1
+00:00:00.367 --> 00:00:04.767
+A bug reached production. Before you fix it, catch it.
+
+2
+00:00:04.967 --> 00:00:06.767
+Write a test that fails.
+
+3
+00:00:07.933 --> 00:00:11.867
+Captured ₹640. Refunded ₹200.
+
+4
+00:00:12.067 --> 00:00:14.567
+Only ₹440 remains.
+
+5
+00:00:14.767 --> 00:00:17.867
+A ₹500 request must be refused.
+
+6
+00:00:19.933 --> 00:00:22.600
+The visible tests pass for the buggy patch.
+
+7
+00:00:22.800 --> 00:00:25.233
+The two refund regression test fails it.
+
+8
+00:00:25.433 --> 00:00:27.400
+And it passes the real fix.
+
+9
+00:00:32.933 --> 00:00:34.233
+Pause and predict.
+
+10
+00:00:37.833 --> 00:00:41.433
+Reproduce the bug first, and expect a 422.
+
+11
+00:00:42.933 --> 00:00:45.500
+Work on a branch, and open a pull request.
+
+12
+00:00:45.700 --> 00:00:49.367
+Review and CI run every test before it ships.
+
+13
+00:00:49.567 --> 00:00:51.433
+And you can always roll back.
+
+14
+00:00:54.933 --> 00:00:57.533
+Failing test first, then the fix.
+
+15
+00:00:57.733 --> 00:01:00.000
+Next, working with AI.

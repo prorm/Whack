@@ -1,0 +1,61 @@
+WEBVTT
+
+1
+00:00:00.367 --> 00:00:02.600
+Your call to the provider timed out.
+
+2
+00:00:02.800 --> 00:00:06.000
+Did the payment happen? You do not know yet.
+
+3
+00:00:07.167 --> 00:00:09.567
+Captured and declined are answers.
+
+4
+00:00:09.767 --> 00:00:11.500
+A timeout is not an answer.
+
+5
+00:00:11.700 --> 00:00:17.800
+Retry with a new key, and ₹499 can become ₹998.
+
+6
+00:00:19.467 --> 00:00:20.767
+Pause and predict.
+
+7
+00:00:24.367 --> 00:00:27.433
+Nothing yet. Check, or retry with the same key.
+
+8
+00:00:29.467 --> 00:00:32.567
+Retrying every second turns an outage into a storm.
+
+9
+00:00:32.767 --> 00:00:35.967
+Double the wait each time, starting at 1 s.
+
+10
+00:00:36.167 --> 00:00:39.633
+Cap it at 8 s, and stop after 6 tries.
+
+11
+00:00:41.767 --> 00:00:45.400
+Use the same idempotency key on every retry.
+
+12
+00:00:45.600 --> 00:00:48.500
+Wait longer each time, with random jitter.
+
+13
+00:00:48.700 --> 00:00:51.533
+Then stop, and send it to a dead letter queue.
+
+14
+00:00:54.067 --> 00:00:56.800
+Unknown first, same key, back off.
+
+15
+00:00:57.000 --> 00:00:59.133
+Next, ledgers and refunds.

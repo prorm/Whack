@@ -1,0 +1,61 @@
+WEBVTT
+
+1
+00:00:00.367 --> 00:00:02.433
+A webhook is the provider calling you.
+
+2
+00:00:02.633 --> 00:00:05.600
+Treat every call as untrusted until you check it.
+
+3
+00:00:06.767 --> 00:00:09.733
+First, verify the signature on the raw body.
+
+4
+00:00:09.933 --> 00:00:12.067
+Then match the exact event type.
+
+5
+00:00:12.267 --> 00:00:14.800
+Then check whether you have seen this event before.
+
+6
+00:00:19.167 --> 00:00:22.167
+This handler credits anything that starts with payment.
+
+7
+00:00:22.367 --> 00:00:24.433
+So a declined card becomes income.
+
+8
+00:00:24.633 --> 00:00:27.100
+Match payment captured, exactly.
+
+9
+00:00:31.567 --> 00:00:34.233
+The provider retries until it hears OK.
+
+10
+00:00:34.433 --> 00:00:36.633
+That is 3 deliveries of one event.
+
+11
+00:00:36.833 --> 00:00:40.567
+Credit each one, and you book ₹1,497.
+
+12
+00:00:43.967 --> 00:00:45.267
+Pause and predict.
+
+13
+00:00:48.867 --> 00:00:52.233
+One credit, and a 200 reply to every repeat.
+
+14
+00:00:53.967 --> 00:00:57.167
+Verify, match exactly, and credit once.
+
+15
+00:00:57.367 --> 00:01:00.000
+Next, idempotency in depth.

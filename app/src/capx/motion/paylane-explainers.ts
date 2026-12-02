@@ -13,7 +13,8 @@ interface ExplainerDef {
 }
 
 /** The text the narrator says for a caption: facts filled in, unit shorthand spelled out. */
-export const spokenLine = (text: string) => text.replace(/(\d) s\b/g, '$1 seconds').replace(/\bms\b/g, 'milliseconds')
+export const spokenLine = (text: string) => text.replace(/\b1 s\b/g, '1 second').replace(/(\d) s\b/g, '$1 seconds').replace(/\bms\b/g, 'milliseconds')
+  .replace(/\bPaylane\b/g, 'Pay lane')
 const estimate = (spoken: string) => spoken.length / 14 + 0.3
 
 const predict = (question: string, choices: string[], answerIndex: number, explanation: string, reveal: string): SceneDef => ({
