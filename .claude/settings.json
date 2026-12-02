@@ -1,8 +1,16 @@
 {
   "permissions": {
     "allow": [
-      "ClaudeInChromeDomain(localhost:4173)"
+      "ClaudeInChromeDomain(localhost:4173)",
+      "ClaudeInChromeDomain(127.0.0.1:4194)",
+      "ClaudeInChromeDomain(127.0.0.1:4205)",
+      "ClaudeInChromeDomain(127.0.0.1:4206)",
+      "ClaudeInChromeDomain(127.0.0.1:4181)",
+      "ClaudeInChromeDomain(127.0.0.1:4182)"
     ]
+  },
+  "enabledPlugins": {
+    "elevenlabs@elevenlabs": true
   },
   "extraKnownMarketplaces": {
     "elevenlabs": {
@@ -11,8 +19,5 @@
         "repo": "elevenlabs/plugin"
       }
     }
-  },
-  "enabledPlugins": {
-    "elevenlabs@elevenlabs": true
   }
 }

@@ -138,7 +138,7 @@ function Curriculum({ role }: { role: RoleDto }) {
       if (!job) { await demo('employer', 'POST', `/employer/roles/${role.id}/generate`, { expectedVersion: role.version }); job = await jobOf(role.id) }
       if (job && ['queued', 'failed', 'running'].includes(job.status)) { setBusy('Compiling the curriculum outline…'); await demo('admin', 'POST', `/admin/pipelines/${pipeId(role.id)}/action`, { action: 'run', expectedVersion: job.version }); say('Outline stage done') }
       for (let i = 1; i <= 5; i++) {
-        setBusy(`Writing the curriculum with Gemini (attempt ${i})… this takes a minute or two`)
+        setBusy(`Writing the curriculum with AI (attempt ${i})… this takes a minute or two`)
         if (i > 1) await demo('admin', 'POST', `/admin/pipelines/${pipeId(role.id)}/ai-stages/reset`, { stage: 'A2' })
         const r = await demo<{ outcomes: { stage: string; status: string }[] }>('admin', 'POST', `/admin/pipelines/${pipeId(role.id)}/ai-stages`, {})
         say(`Attempt ${i}: ${r.outcomes.map((o) => `${o.stage} ${o.status}`).join(' · ')}`)
@@ -159,7 +159,7 @@ function Curriculum({ role }: { role: RoleDto }) {
   if (role.status === 'draft') return <NeedRole>Confirm the requirements first. <a href="#/paylane-hire?step=review">Requirements →</a></NeedRole>
   return <>
     <h2 className="sp-h2">The curriculum for {role.title}</h2>
-    {!g2 && <><p>Gemini will draft modules, units, worked examples and recall questions from the requirements. Code then checks every draft (measurable objectives, no unverifiable citations, no credentials in examples). Nothing is shown to learners until a mentor approves it.</p>
+    {!g2 && <><p>AI will draft modules, units, worked examples and recall questions from the requirements. Code then checks every draft (measurable objectives, no unverifiable citations, no credentials in examples). Nothing is shown to learners until a mentor approves it.</p>
       <button className="fx-cta in" disabled={!!busy} onClick={() => void generate()}>{busy ? 'Working…' : 'Generate the curriculum (live AI)'}</button></>}
     <Status busy={busy} error={error} note={spent} />
     {log.length > 0 && <ul className="pl-notes">{log.map((l, i) => <li key={i}>{l}</li>)}</ul>}
