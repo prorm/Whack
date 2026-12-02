@@ -1,11 +1,12 @@
 // The seven voiced 30-second payments reels (public/reels, from the CAPABLE X reel engine). Revision only: a cut is offered for a
 // module the learner has already studied (or a FLUX concept already learned). Watching awards nothing; the end-card question is
 // a local practice check that feeds the revision memory, never evidence. Every person and company in them is fictional.
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import './paylane.css'
 import { routeParam } from '../router'
 import { useProgress } from './state'
+import { haptic, sfx } from '../flux/fx'
 
 export interface Cut {
   id: string; title: string; src: string | null; poster: string | null; captions: string | null; durationSec: number | null; voice: string | null
@@ -41,28 +42,75 @@ export function useUnlocked() {
   return (cut: Cut) => demoOn() || !!progress.studied[CUT_MAP[cut.id]?.module]
 }
 
+/** Every reel ends on a 3.5 s question card baked into the video (CARD_SECONDS in the reel engine's timeline). */
+const CARD_SECONDS = 3.5
+
 export function CutPlayer({ cut, autoPlay, paused, onAnswer, fill }: { cut: Cut; autoPlay?: boolean; paused?: boolean; onAnswer?: (ok: boolean) => void; fill?: boolean }) {
   const [ended, setEnded] = useState(false)
   const [choice, setChoice] = useState<number>()
   const [done, setDone] = useState(false)
   const [failed, setFailed] = useState(false)
   const [el, setEl] = useState<HTMLVideoElement | null>(null)
-  useEffect(() => { if (!el) return; if (paused || !autoPlay) el.pause(); else void el.play().catch(() => {}) }, [el, autoPlay, paused])
+  // The in-video question: when playback reaches the baked end card, the reel freezes there and the card becomes tappable.
+  const [open, setOpen] = useState(false)
+  const asked = useRef(false)
+  const openRef = useRef(false)
+  const vid = useRef<HTMLVideoElement | null>(null)
+  const bind = useCallback((v: HTMLVideoElement | null) => { vid.current = v; setEl(v) }, [])
+  const show = (on: boolean) => { openRef.current = on; setOpen(on) }
+  const first = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (!el) return; if (paused || !autoPlay) el.pause(); else if (!openRef.current) void el.play().catch(() => {}) }, [el, autoPlay, paused])
+  useEffect(() => { if (open && !done) first.current?.focus({ preventScroll: true }) }, [open, done])
   const t = cut.transfer
   if (failed) return <p className="pl-fine">This reel could not be played here. The interactive reels teach the same idea.</p>
+  const freeze = () => {
+    if (!el || asked.current) return
+    const total = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : cut.durationSec ?? 0
+    if (!total || el.currentTime < total - CARD_SECONDS) return
+    asked.current = true
+    if (done) return // already answered below the reel: let it play out
+    el.pause(); show(true); sfx('zap', 0.4); haptic(40)
+  }
+  const answer = (k: number) => {
+    if (done) return
+    const ok = k === t.answerIndex
+    setChoice(k); setDone(true)
+    sfx(ok ? 'ding' : 'wrong', 0.6); haptic(ok ? [20, 30, 40] : [90, 40, 90])
+    onAnswer?.(ok)
+  }
+  const rewatch = () => { const v = vid.current; if (!v) return; show(false); setEnded(false); asked.current = done; v.currentTime = 0; void v.play().catch(() => {}) }
+  const next = () => { const slot = el?.closest('.fx-reel-slot')?.nextElementSibling; slot?.scrollIntoView({ behavior: 'smooth' }) }
+  const ok = choice === t.answerIndex
   return <div className={`pl-cut ${fill ? 'fill' : ''}`}>
     <div className="pl-cut-frame">
-      <video ref={setEl} controls playsInline preload="metadata" poster={cut.poster ?? undefined} src={cut.src ?? undefined} aria-label={cut.title}
-        onError={() => setFailed(true)} onEnded={() => setEnded(true)}>
+      <video ref={bind} controls={!open} playsInline preload="metadata" poster={cut.poster ?? undefined} src={cut.src ?? undefined} aria-label={cut.title}
+        onError={() => setFailed(true)} onTimeUpdate={freeze} onEnded={() => { setEnded(true); show(true) }}>
         {cut.captions && <track kind="captions" src={cut.captions} srcLang="en" label="English" default />}
       </video>
+      {open && <div className={`pl-cut-quiz ${done ? (ok ? 'is-ok' : 'is-bad') : ''}`} role="group" aria-label={`Question: ${t.question}`}>
+        <div className="pl-quiz-card">
+          <span className="pl-quiz-pill">{done ? (ok ? '✓ Nailed it' : '✗ Not this time') : '⏸ Your call · fresh numbers'}</span>
+          <p className="pl-quiz-q">{t.question}</p>
+          <div className="pl-quiz-opts">
+            {t.options.map((o, k) => <button key={o} ref={k === 0 ? first : undefined} disabled={done} onClick={() => answer(k)}
+              className={done ? (k === t.answerIndex ? 'right' : k === choice ? 'wrong' : 'dim') : ''}>
+              <span className="pl-quiz-key">{String.fromCharCode(65 + k)}</span><span>{o}</span></button>)}
+          </div>
+          {done && <p role="status" className="pl-quiz-why">{t.explanation}</p>}
+          <div className="pl-quiz-foot">
+            <button className="pl-quiz-link" onClick={rewatch}>↺ Rewatch</button>
+            {done && fill && <button className="pl-quiz-link strong" onClick={next}>Next ↑</button>}
+          </div>
+          <small className="pl-quiz-fine">Practice only — nothing is graded or awarded.</small>
+        </div>
+      </div>}
     </div>
     <div className="pl-cut-q">
       <p className="pl-fine"><b>{cut.title}</b> · {cut.durationSec ? `${Math.round(cut.durationSec)} s` : ''} · sarcastic, with beeps · PAYLANE DEMO{cut.voice === 'elevenlabs' ? ' · ElevenLabs voice' : ''}</p>
-      {(ended || done || !fill) && <fieldset disabled={done}><legend>{ended ? 'The reel ended on this question.' : 'Pause and answer · fresh numbers'} {t.question}</legend>
+      {!fill && <fieldset disabled={done}><legend>{ended ? 'The reel ended on this question.' : 'Pause and answer · fresh numbers'} {t.question}</legend>
         {t.options.map((o, k) => <label key={o}><input type="radio" name={`cut-${cut.id}`} checked={choice === k} onChange={() => setChoice(k)} /> {o}</label>)}
-        {!done ? <button className="fx-cta in" disabled={choice === undefined} onClick={() => { setDone(true); onAnswer?.(choice === t.answerIndex) }}>Check my answer</button>
-          : <p role="status" className={choice === t.answerIndex ? 'pl-ok' : 'pl-bad'}>{choice === t.answerIndex ? 'Correct. ' : `Not this time: ${t.options[t.answerIndex]}. `}{t.explanation} <small>Practice only — nothing is graded or awarded.</small></p>}
+        {!done ? <button className="fx-cta in" disabled={choice === undefined} onClick={() => answer(choice!)}>Check my answer</button>
+          : <p role="status" className={ok ? 'pl-ok' : 'pl-bad'}>{ok ? 'Correct. ' : `Not this time: ${t.options[t.answerIndex]}. `}{t.explanation} <small>Practice only — nothing is graded or awarded.</small></p>}
       </fieldset>}
     </div>
   </div>
