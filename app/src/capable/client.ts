@@ -17,11 +17,25 @@ export async function capableRequest<T>(path: string, body: unknown) {
   return response.json() as Promise<T>
 }
 
+const LOCAL_EVENT = 'capable:local'
+/** State kept in localStorage. Every component using the same key stays in step (in this tab and others), so marking a
+ *  module studied unlocks its reels on the same page without a reload. */
 export function useLocal<T>(key: string, initial: T) {
-  const [value, set] = useState<T>(() => {
-    try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? initial } catch { return initial }
-  })
-  useEffect(() => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* Keep the active session usable. */ } }, [key, value])
+  const read = (): T => { try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? initial } catch { return initial } }
+  const [value, set] = useState<T>(read)
+  useEffect(() => {
+    try {
+      const json = JSON.stringify(value)
+      if (localStorage.getItem(key) === json) return
+      localStorage.setItem(key, json)
+      dispatchEvent(new CustomEvent(LOCAL_EVENT, { detail: key }))
+    } catch { /* Keep the active session usable. */ }
+  }, [key, value])
+  useEffect(() => {
+    const on = (event: Event) => { if ((event instanceof StorageEvent ? event.key : (event as CustomEvent<string>).detail) === key) set(read()) }
+    addEventListener(LOCAL_EVENT, on); addEventListener('storage', on)
+    return () => { removeEventListener(LOCAL_EVENT, on); removeEventListener('storage', on) }
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   return [value, set] as const
 }
 

@@ -145,3 +145,13 @@ export function UnitReels({ capabilityIds, studied }: { capabilityIds: string[];
       : <p key={c.id} className="pl-fine">🔒 “{c.title}” unlocks once you have studied this unit. Reels are for revising, and awards nothing.</p>)}
   </div>
 }
+
+/** Revise, before anything is unlocked: the reels the course has, each saying which module unlocks it. Watching nothing here. */
+export function LockedCuts({ cuts }: { cuts: Cut[] }) {
+  if (!cuts.length) return null
+  return <div className="pl-locked" aria-label="Reels you will unlock">
+    {cuts.map((c) => { const m = CUT_MAP[c.id].module; return <a key={c.id} href={`#/paylane-module?m=${m}`} className="pl-locked-item">
+      {c.poster && <img src={c.poster} alt="" width="54" height="96" loading="lazy" />}
+      <span><b>{c.title}</b><small>🔒 Unlocks when you finish Module {Number(m.slice(1))} →</small></span></a> })}
+  </div>
+}

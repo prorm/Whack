@@ -1,0 +1,113 @@
+WEBVTT
+
+1
+00:00:00.380 --> 00:00:02.560
+A customer pays ₹499 once.
+
+2
+00:00:02.680 --> 00:00:04.739
+Then their bank shows two charges.
+
+3
+00:00:05.480 --> 00:00:07.910
+Follow one payment from the tap to the ledger.
+
+4
+00:00:08.480 --> 00:00:11.340
+The gateway captures the money and calls our webhook.
+
+5
+00:00:11.680 --> 00:00:14.006
+The handler credits the order in the ledger.
+
+6
+00:00:14.480 --> 00:00:16.950
+Then it must say OK. That reply is where things break.
+
+7
+00:00:17.480 --> 00:00:19.666
+Our OK is lost on the way back.
+
+8
+00:00:20.680 --> 00:00:23.923
+The gateway cannot tell, so it sends the same event again.
+
+9
+00:00:24.280 --> 00:00:27.906
+A handler with no memory treats each delivery as a new payment.
+
+10
+00:00:28.080 --> 00:00:29.941
+Every delivery is another credit.
+
+11
+00:00:31.680 --> 00:00:34.952
+3 deliveries, 3 credits: ₹1,497 for one tap.
+
+12
+00:00:35.380 --> 00:00:36.580
+Pause and predict.
+
+13
+00:00:40.280 --> 00:00:43.534
+One event, one credit: ₹499.
+
+14
+00:00:45.480 --> 00:00:48.653
+Now store the event ID with the credit, in one transaction.
+
+15
+00:00:49.080 --> 00:00:51.359
+A repeat finds the ID already recorded.
+
+16
+00:00:53.080 --> 00:00:55.858
+It replays the stored result instead of crediting again.
+
+17
+00:00:57.080 --> 00:01:00.427
+3 deliveries, 1 credit: ₹499.
+
+18
+00:01:01.480 --> 00:01:03.423
+Same network, same retries.
+
+19
+00:01:05.480 --> 00:01:09.304
+Without the check, the customer is overcharged ₹998.
+
+20
+00:01:10.080 --> 00:01:12.812
+With it, the ledger matches what they actually paid.
+
+21
+00:01:15.480 --> 00:01:17.760
+Look up the event ID before crediting.
+
+22
+00:01:19.680 --> 00:01:22.365
+Credit and record the ID in the same transaction.
+
+23
+00:01:24.480 --> 00:01:27.735
+Then a racing duplicate cannot slip between the check and the write.
+
+24
+00:01:29.480 --> 00:01:32.722
+Careful: the same amount twice is not always a retry.
+
+25
+00:01:33.080 --> 00:01:36.102
+Two purchases arrive with two different event IDs.
+
+26
+00:01:37.080 --> 00:01:40.892
+Both are real, so both count: ₹998.
+
+27
+00:01:41.480 --> 00:01:44.642
+Retries are normal. Deduplicate by event ID.
+
+28
+00:01:46.080 --> 00:01:48.448
+Next: practise it on a real ticket.

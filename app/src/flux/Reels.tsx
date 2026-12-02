@@ -15,7 +15,7 @@ import { useFlux, useScars } from './store'
 import { MotionStage } from './motion/engine'
 import { E, N, SCENES, type SceneId } from './motion/scenes'
 import { rankForGoal, type Slot } from './goal'
-import { CUT_MAP, CutPlayer, useCuts, useUnlocked, type Cut } from '../paylane/cuts'
+import { CUT_MAP, CutPlayer, LockedCuts, useCuts, useUnlocked, type Cut } from '../paylane/cuts'
 import { allJobs, usePassport } from './passportStore'
 import { byId, type CompetencyId } from './skills'
 import { readRecaps } from '../os/recapStore'
@@ -428,6 +428,7 @@ export function Reels() {
     }
     return out
   }, [feed, cuts, track]) // eslint-disable-line react-hooks/exhaustive-deps
+  const locked = track === 'solar' ? [] : cuts.filter((c) => !unlocked(c))
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const els = box.current?.querySelectorAll('[data-i]')
@@ -468,8 +469,9 @@ export function Reels() {
         {items.length === 0 && <section className="fx-reel-slot" data-i={0}><div className="fx-reel end">
           <span className="fx-kicker">Revise</span>
           <h2 className="fx-h1">Nothing to revise yet.</h2>
-          <p className="fx-sub">Reels bring back what you learned in FLUX Learn, right before you forget it. Finish a lesson and its reels appear here.</p>
-          <button className="fx-cta in" onClick={() => go('home')}>Go to my course →</button>
+          <p className="fx-sub">Reels bring back what you have already studied, right before you forget it. Finish a module and its reels appear here.</p>
+          <LockedCuts cuts={locked} />
+          <button className="fx-cta in" onClick={() => go('paylane-course')}>Go to my course →</button>
           {hasIncidentRecaps && <a className="fx-cta fx-mistakes in" href="#/incident-reel">Replay your AI Pair mistake →</a>}
         </div></section>}
         <section className="fx-reel-slot" data-i={Math.max(1, items.length)}>
@@ -477,6 +479,7 @@ export function Reels() {
             <span className="fx-kicker">{job ? 'Goal feed cleared' : 'Feed cleared'}</span>
             <h2 className="fx-h1">{job ? (left ? `${left} proof check${left > 1 ? 's' : ''} left for this job.` : 'Every in-app skill for this job is proven.') : 'That\'s today\'s recall.'}</h2>
             <p className="fx-sub">Missed something? It comes back first in your next session. Jump ahead to see it:</p>
+            {locked.length > 0 && <p className="fx-fine">{locked.length} more payments reel{locked.length > 1 ? 's' : ''} unlock as you finish modules.</p>}
             <div className="fx-row">
               <button className="fx-cta in" onClick={() => { warp(3); setGen(gen + 1); setActive(0); setCombo(0) }}>⏩ Simulate +3 days <small className="fx-demotag">DEMO</small></button>
               <button className="fx-btn ghost" onClick={() => { warp(1); setGen(gen + 1); setActive(0); setCombo(0) }}>+1 day</button>

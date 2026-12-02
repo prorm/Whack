@@ -1,0 +1,101 @@
+WEBVTT
+
+1
+00:00:00.380 --> 00:00:02.556
+An assistant suggested a refund fix.
+
+2
+00:00:02.680 --> 00:00:04.955
+Every visible test passed. Finance still lost money.
+
+3
+00:00:05.480 --> 00:00:07.318
+Start with the logs for one order.
+
+4
+00:00:09.080 --> 00:00:11.266
+A capture, then a partial refund.
+
+5
+00:00:13.080 --> 00:00:16.508
+The second check compared against the capture, not what was left.
+
+6
+00:00:17.480 --> 00:00:20.015
+The order captured ₹640.
+
+7
+00:00:20.880 --> 00:00:23.472
+A refund of ₹200 already went through.
+
+8
+00:00:24.680 --> 00:00:27.760
+So only ₹440 can still be refunded.
+
+9
+00:00:28.480 --> 00:00:31.119
+A ₹500 request goes past the line.
+
+10
+00:00:32.480 --> 00:00:34.132
+The suggestion adds a guard.
+
+11
+00:00:36.080 --> 00:00:38.429
+It compares each refund with the capture.
+
+12
+00:00:40.080 --> 00:00:43.578
+One refund at a time looks safe. Two do not.
+
+13
+00:00:44.480 --> 00:00:47.433
+The visible tests check one refund at a time.
+
+14
+00:00:48.680 --> 00:00:50.414
+The suggestion passes both.
+
+15
+00:00:53.480 --> 00:00:58.348
+Your test sends two partial refunds. The suggestion returns 200.
+
+16
+00:00:59.380 --> 00:01:00.707
+Pause and predict.
+
+17
+00:01:04.280 --> 00:01:08.115
+Only ₹440 is left, so the handler must refuse.
+
+18
+00:01:09.480 --> 00:01:12.328
+Replay the same requests through both guards.
+
+19
+00:01:13.680 --> 00:01:17.910
+The suggestion refunds ₹700: ₹60 too much.
+
+20
+00:01:18.480 --> 00:01:20.678
+The balance guard stops at ₹200.
+
+21
+00:01:23.480 --> 00:01:26.120
+Subtract every successful refund first.
+
+22
+00:01:27.480 --> 00:01:29.631
+Compare the request with what is left.
+
+23
+00:01:31.480 --> 00:01:33.539
+Keep the regression test that caught it.
+
+24
+00:01:35.480 --> 00:01:38.525
+Name the invariant. Write the test that would break it.
+
+25
+00:01:40.080 --> 00:01:42.577
+Passing visible tests is not proof.

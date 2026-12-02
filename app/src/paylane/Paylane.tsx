@@ -12,7 +12,7 @@ import {
   AI_VIDEO_DIR, CAPSTONE, PAYLANE_CAPS, PAYLANE_GOAL, PAYLANE_OPP, PAYLANE_REQ, VIDEOS,
   aiVideoSrc, embedUrl, fmt, resourceSwarm, studyMinutes, type Clip, type Module, type Reading,
 } from './curriculum'
-import { ModuleCuts, UnitReels } from './cuts'
+import { CUT_MAP, ModuleCuts, UnitReels } from './cuts'
 import { useCourseView, type CourseView, type Lesson } from './live'
 import type React from 'react'
 import { examHref, moduleHref, useGates, useProgress, withFrom } from './state'
@@ -32,7 +32,10 @@ function VideoSlot({ moduleId, title }: { moduleId: string; title: string }) {
     fetch(src, { method: 'HEAD' }).then((r) => { if (live) setOk(r.ok && (r.headers.get('content-type') ?? '').startsWith('video/')) }).catch(() => { if (live) setOk(false) })
     return () => { live = false }
   }, [src])
-  if (ok) return <figure className="pl-ai-video"><video src={src} controls preload="metadata" playsInline /><figcaption>AI explainer · {title} · generated for CAPABLE, checked by a mentor</figcaption></figure>
+  const base = src.replace(/\.mp4$/, '')
+  if (ok) return <figure className="pl-ai-video"><video src={src} controls preload="metadata" playsInline poster={`${base}.jpg`}>
+    <track kind="captions" src={`${base}.vtt`} srcLang="en" label="English" default /></video>
+    <figcaption>AI explainer · {title} · rendered by CAPABLE's motion compiler, every number re-checked by code · ElevenLabs voice</figcaption></figure>
   return <div className="pl-slot" role="note"><b>AI explainer video</b>
     <span>{ok === null ? 'Checking…' : 'Coming soon for this module.'}</span>
     {demoOn() && ok === false && <code>Drop {moduleId}.mp4 into app/public{AI_VIDEO_DIR}/ and rebuild</code>}
@@ -184,7 +187,8 @@ function ModulePage({ view }: { view: CourseView }) {
           <button className="fx-cta in" disabled={answered < m.recall.length || studied} onClick={() => setProgress({ ...progress, studied: { ...progress.studied, [m.id]: Date.now() } })}>{studied ? '✓ Module studied' : answered < m.recall.length ? `Answer all ${m.recall.length} checks to finish` : 'Mark module studied'}</button>
         </div>
         {studied && <div className="pl-done"><b>Module {m.n} done.</b>
-          {m.lessons[0] && <span>Its revision reels appear in <a href="#/flux-reels?goal=job-payments-support">Revise</a> once you finish the motion lesson.</span>}
+          {Object.values(CUT_MAP).some((c) => c.module === m.id) ? <span>Its revision reels are unlocked: watch them below, or in <a href="#/flux-reels">Revise</a>.</span>
+            : m.lessons[0] && <span>Its revision reels appear in <a href="#/flux-reels?goal=job-payments-support">Revise</a> once you finish the motion lesson.</span>}
           <div className="pl-row">{nextMod ? <a className="fx-cta in" href={moduleHref(nextMod.id, undefined, rq)}>Next: Module {nextMod.n} · {nextMod.title} →</a> : end}
             {m.lab && <a className="fx-btn ghost" href={withFrom(m.lab.href, m.id, rq)}>{m.lab.label}</a>}</div></div>}
         {view.live ? <UnitReels capabilityIds={m.caps} studied={studied} /> : <ModuleCuts moduleId={m.id} />}

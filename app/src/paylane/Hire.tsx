@@ -18,6 +18,8 @@ import {
 import { CUT_MAP, CutPlayer, useCuts } from './cuts'
 import { HireLive, LiveCreate } from './HireLive'
 import { Gate, useGates, usePost, type GateId } from './state'
+import { usePassport } from '../flux/passportStore'
+import { visibleTo } from '../flux/passport'
 import './paylane.css'
 
 const capTitle = (id: string) => CAP[id]?.title ?? id
@@ -150,6 +152,7 @@ export function PaylaneHire() {
       {step === 'candidates' && <>
         <h2 className="sp-h2">Candidates who proved it</h2>
         <p>A learner appears only after choosing to share evidence with this role, and disappears when they revoke. You see the exact evidence per requirement — no score, no ranking.</p>
+        <PassportShares />
         <Candidates opps={opp} ev={ev} />
         <div className="pl-row"><a className="fx-btn ghost" href="#/sp-employer?job=job-payments-support">Practice-trial candidates (DEMO)</a><a className="fx-btn ghost" href="#/demand?req=paylane">Open the full Work Compiler</a></div>
         <p className="pl-fine">To see a real candidate here, switch to the learner side, pass a check, and share evidence from <a href="#/exchange?target=o-paylane">Jobs</a>.</p>
@@ -161,4 +164,19 @@ export function PaylaneHire() {
       {next ? <a className="fx-cta in" href={hireHref(next.id)}>Continue: {next.label.slice(4)} →</a> : <a className="fx-cta in" href="#/paylane-course">See it as a learner →</a>}
     </div>
   </Shell>
+}
+
+/** Evidence the learner on this device shared with Paylane from Jobs (their Proof Passport). Same device, nothing sent. */
+function PassportShares() {
+  const pp = usePassport()
+  const records = visibleTo('emp-paylane', pp.s.records, pp.s.shares)
+  return <section className="os-panel" aria-labelledby="pp-cand-h">
+    <h2 id="pp-cand-h">Shared from Jobs</h2>
+    {records.length === 0 ? <p className="os-empty">No learner has shared evidence from Jobs yet.</p>
+      : <article className="os-cand"><header><b>Learner on this device</b><span>shared {records.length} record{records.length > 1 ? 's' : ''} from their Proof Passport</span></header>
+        <ul className="os-rows">{records.map((r) => { const pass = Object.values(r.outcomes).every((o) => o?.pass)
+          return <li key={r.id}><span>{r.taskLabel} · v{r.version}</span><span className={`os-state ${pass ? 'ok' : 'todo'}`}>{pass ? 'Passed · graded on the server' : 'Not passed'}</span></li> })}</ul>
+        <div className="pl-row"><a className="fx-cta in" href="#/sp-employer?job=job-payments-support">Inspect their exact answers →</a></div>
+        <p className="c2-small">Identity not verified. The learner can revoke this at any time, and it disappears here.</p></article>}
+  </section>
 }
