@@ -1,6 +1,14 @@
 # Paylane demo — Junior Backend Engineer (DEMO)
 
-The site is built around one role. Run `npm run demo --prefix app`, open http://localhost:4173. Append `?demo` to any URL to show the presenter's **Demo** menu (bottom-right): jump links, "Approve all gates", "Reset Paylane progress". Normal visitors never see it.
+The site is built around one role. Run `npm run demo --prefix app`, open http://localhost:4173/?demo. `?demo` (before or after the `#`) turns on the presenter's **Demo** menu (bottom-right: jump links, "Approve all gates", "Reset Paylane progress") for this device and opens every revision reel; it stays on while you click around. Normal visitors never see it.
+
+## The judge run-through (about 6 minutes)
+1. **Demo menu → Reset Paylane progress**, then **For employers**. Walk the six pages, approving **G1–G5** as you go. On page 1 click **Add: Docker + CI/CD** to show the delta (4 → 5 tasks, 8 → 10 skills), then **Restore**. Page 4 shows the 12 module explainer videos and the 7 payments reels the mentor approves under G4.
+2. **Learn → Start the course.** The course page opens with the intro explainer. Open **Module 7**: Watch (narrated explainer + bounded Stripe clips) → Read → Explain → Practice (Story lab, CodeLab) → Check (answer both, **Mark module studied**). Its two reels unlock at once, below and in Revise.
+3. **Revise**: swipe to a payments reel; it freezes on its question card, tap an answer.
+4. **Labs → AI Pair → Unseen trial** (or CodeLab → Unseen incident): server-drawn task, graded and signed.
+5. **Course → proctored test** (Idempotent payments): solve, submit → *PROVEN · system-assessed* → **Get my certificate** (lists only proven skills).
+6. **Jobs → Paylane listing → tick the record + consent → Share**, then **For employers → 6 · Candidates**: the shared evidence is there. Revoke it on the learner side and it disappears.
 
 ## Employer seat — "For employers" in the top bar (`#/paylane-hire`)
 Six pages, each ends in a Continue button:
@@ -17,8 +25,9 @@ Home (Paylane is the default goal) → **Start the course** → `#/paylane-cours
 ## Real vs staged
 Real: compiler, quote checks, graph, hard checks, resource scoring, server-issued/graded test, CodeLab/AI Pair grading, Ed25519 receipts, certificate contents. Staged: gate clicks (device-local demo roles), rule-based critic notes, scripted clarify-only assistant, unsigned Open Badge file (the receipts it links are signed). Nothing studied, watched or recalled awards a skill; SQL and regression testing have no validated test and can never be awarded.
 
-## AI videos (later)
-`app/public/media/paylane/intro.mp4` (course page) and `m01.mp4`…`m12.mp4` (each module's Watch tab). Rebuild. Empty slots say "Coming soon".
+## AI explainer videos (every module)
+`app/public/media/paylane/intro.mp4` (course page) and `m01.mp4`…`m12.mp4` (each module's Watch tab), each with a poster and captions. m07 and m09 are the ElevenLabs-narrated motion explainers; the other eleven (intro + ten modules) are authored in `app/src/capx/motion/paylane-explainers.ts` (validated MotionLessonSpecs, every figure from a simulator) and narrated by Google Chirp3-HD through the cost ledger. To change one: edit the spec, then
+`node scripts/capx/paylane_explainers.mjs lines > outputs/paylane_explainers/lines.json` → `python scripts/paylane_explainer_tts.py run outputs/paylane_explainers/lines.json` (cached lines cost $0) → `node scripts/capx/paylane_explainers.mjs specs` → `node remotion/scripts/motion.mjs render-spec outputs/paylane_explainers/specs/<m>.json` → `node scripts/capx/paylane_explainers.mjs ship <m>` → rebuild.
 
 ## Third-party content
 YouTube clips are bounded to the course guide's timestamps, privacy-enhanced, creator credited. Readings show their creator; sites that allow framing open in-page, others get CAPABLE's own study notes plus a credited link. No article text is copied.

@@ -13,7 +13,7 @@ import { CapabilityGraph } from '../os/ui/CapabilityGraph'
 import { Candidates } from '../os/ui/Os'
 import { byId, type CompetencyId } from '../flux/skills'
 import {
-  MODULES, PAYLANE_CAPS, PAYLANE_REQ, STAGES, VIDEOS, allClips, criticNotes, fmt, hardChecks, resourceSwarm,
+  MODULES, PAYLANE_CAPS, PAYLANE_REQ, STAGES, VIDEOS, aiVideoSrc, allClips, criticNotes, fmt, hardChecks, resourceSwarm,
 } from './curriculum'
 import { CUT_MAP, CutPlayer, useCuts } from './cuts'
 import { HireLive, LiveCreate } from './HireLive'
@@ -49,7 +49,7 @@ export function PaylaneHire() {
   const checks = useMemo(() => hardChecks(MODULES, caps), [caps])
   const swarm = useMemo(() => resourceSwarm(), [])
   const clips = useMemo(() => allClips(), [])
-  const cuts = useCuts()
+  const cuts = useCuts('pay')
   const ev = useEvidence()
   const os = useOs()
   const opp = opportunitiesFrom(os.reqs).filter((o) => o.id === 'o-paylane')
@@ -129,6 +129,11 @@ export function PaylaneHire() {
         <ul className="pl-list">{clips.map(({ c, module }, k) => <li key={k}><b>M{module} · {c.label}</b><span>{VIDEOS[c.videoId].channel} · plays only {fmt(c.start)}–{c.end ? fmt(c.end) : 'end'}</span></li>)}</ul>
         <p className="pl-fine">Same deterministic 100-point rubric as the Source Scouts. Publication dates were not verified, so recency scores 0. Article bodies are never stored.</p>
         <Gate id="G3" gates={gates} setGates={setGates} />
+        <h3>AI explainer videos · one per module</h3>
+        <p>Each module opens with a narrated explainer built by CAPABLE's motion compiler: whitelisted scenes, and every number recomputed by code before it renders. Review each one, then approve below.</p>
+        <div className="pl-cutgrid">{MODULES.map((m) => <details key={m.id}><summary><b>M{m.n} · {m.title}</b><small> · explainer</small></summary>
+          <video src={aiVideoSrc(m.id)} poster={aiVideoSrc(m.id).replace(/\.mp4$/, '.jpg')} controls preload="none" playsInline style={{ width: '100%', borderRadius: '.6rem', marginTop: '.4rem' }}>
+            <track kind="captions" src={aiVideoSrc(m.id).replace(/\.mp4$/, '.vtt')} srcLang="en" label="English" default /></video></details>)}</div>
         <h3>Revision reels</h3>
         <p>Reels only repeat concepts a learner has already studied, right before they are forgotten. They never award anything.</p>
         <ul className="pl-list"><li><b>Interactive reels · Charged twice, Webhooks, Refund balance</b><span>Predict → counterfactual payoff → fresh-number check · <a href="#/flux-reels">Open Revise</a></span></li>

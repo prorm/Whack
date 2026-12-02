@@ -35,7 +35,7 @@ function VideoSlot({ moduleId, title }: { moduleId: string; title: string }) {
   const base = src.replace(/\.mp4$/, '')
   if (ok) return <figure className="pl-ai-video"><video src={src} controls preload="metadata" playsInline poster={`${base}.jpg`}>
     <track kind="captions" src={`${base}.vtt`} srcLang="en" label="English" default /></video>
-    <figcaption>AI explainer · {title} · rendered by CAPABLE's motion compiler, every number re-checked by code · ElevenLabs voice</figcaption></figure>
+    <figcaption>AI explainer · {title} · rendered by CAPABLE's motion compiler, every number re-checked by code</figcaption></figure>
   return <div className="pl-slot" role="note"><b>AI explainer video</b>
     <span>{ok === null ? 'Checking…' : 'Coming soon for this module.'}</span>
     {demoOn() && ok === false && <code>Drop {moduleId}.mp4 into app/public{AI_VIDEO_DIR}/ and rebuild</code>}

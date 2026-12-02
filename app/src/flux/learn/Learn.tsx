@@ -544,7 +544,7 @@ export function CourseMap() {
             <li><a href="#/codelab">Unseen CodeLab repair · multi-file debugging</a><span>unseen · signed</span></li>
             <li><a href="#/ailab">AI Pair · catch the confident mistake · AI judgement</a><span>unseen · signed</span></li>
           </ul>
-          <a className="ln-link" href="#/sp-job?id=job-payments-support">→ Payments Support Engineer (DEMO): see my match</a>
+          <a className="ln-link" href="#/sp-job?id=job-payments-support">→ Junior Backend Engineer at Paylane (DEMO): see my match</a>
         </div>
       </li>}
     </ol>

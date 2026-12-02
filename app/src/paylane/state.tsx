@@ -10,7 +10,7 @@ export const GATES: Record<GateId, { who: string; what: string }> = {
   G1: { who: 'Employer · Paylane (DEMO)', what: 'Confirms the compiled requirements and the capability map' },
   G2: { who: 'Mentor (DEMO)', what: 'Approves the curriculum after the critic and the ten hard checks' },
   G3: { who: 'Mentor (DEMO)', what: 'Approves the scored, de-duplicated resources and the clip boundaries' },
-  G4: { who: 'Mentor (DEMO)', what: 'Approves the revision reels for this course' },
+  G4: { who: 'Mentor (DEMO)', what: 'Approves the module explainers and the revision reels for this course' },
   G5: { who: 'Reviewer (DEMO)', what: 'Approves the unseen assessment items' },
 }
 export const useGates = () => useLocal<GateState>('capable:paylane:gates', {})
