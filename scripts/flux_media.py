@@ -246,7 +246,14 @@ def make_tts(vc: VertexClients) -> None:
                 else:
                     _wav_from_pcm(part.inline_data.data, out, rate)
             heard = transcribe(vc, out)
-            leaked = any(k in heard.lower() for k in ("accent", "narrator", "read in", "natural pace", "documentary"))
+            # The QA model tends to skip a spoken stage direction when it hears the whole clip, so the opening
+            # (up to the first pause) is transcribed on its own as well. Shipped clips once leaked this way.
+            head = out.with_name(out.stem + "_head.wav")
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(out), "-t", "4.5", str(head)], check=True)
+            heard_head = transcribe(vc, head)
+            head.unlink(missing_ok=True)
+            leaked = any(k in (heard + " " + heard_head).lower()
+                         for k in ("accent", "narrator", "read in", "read like", "natural pace", "documentary", "warm"))
             print(f"  {lid} take {take}: '{heard[:90]}'{'  <- leak, retake' if leaked else ''}", flush=True)
             if not leaked:
                 report[lid] = {"voice": VOICES[who], "who": who, "text": text, "heard": heard, "take": take, "model": mid}
