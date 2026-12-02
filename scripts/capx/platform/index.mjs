@@ -1,7 +1,7 @@
 import { createAuth } from './auth.mjs'
 import { settings } from './config.mjs'
 import { openDatabase } from './db.mjs'
-import { ApiError, invalid, requireOrg, requireRole, unavailable, unauthorized } from './errors.mjs'
+import { ApiError, forbidden, invalid, requireOrg, requireRole, unavailable, unauthorized } from './errors.mjs'
 import { discoverIntelligence, installIntelligence, intelligenceRoutes } from './intelligence.mjs'
 import { createEvidence } from './evidence.mjs'
 import { registerFixture } from './fixture.mjs'
@@ -22,14 +22,16 @@ import { registerOperations } from '../experience/operations.mjs'
 import { registerReviews } from '../experience/reviews.mjs'
 import { lookupReelMedia, recordRecallMistake, registerReels } from '../experience/reels.mjs'
 import { reviewedMotionSpec } from '../reviewed_motion_media.mjs'
+import { createObservability } from './observability.mjs'
 
 const absent = () => unavailable('MODULE_NOT_INSTALLED', 'The intelligence module is not installed in this build.')
 export const platformPath = (path) => path === '/health' || path === prefix || path.startsWith(prefix + '/')
 
-export async function createPlatform({ env = process.env, host = '127.0.0.1', port = 4173, db: connection, register, issuer, now, log = console } = {}) {
+export async function createPlatform({ env = process.env, host = '127.0.0.1', port = 4173, db: connection, register, issuer, now, log = console, observability: suppliedObservability } = {}) {
   const config = settings(env, host, port)
   if (!config) return null
   const db = connection ?? openDatabase(env.DATABASE_URL)
+  const observability = suppliedObservability ?? createObservability()
   const auth = createAuth(db, config)
   const router = createRouter(auth, log)
   const { route, handle } = router
@@ -105,6 +107,14 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
   route('POST', '/evidence/shares/:id/revoke', async ({ principal, params }) => ({ data: await evidence.revoke(principal, params.id) }))
   route('GET', '/public/receipts/:token', async ({ params }) => ({ data: await evidence.publicReceipt(params.token) }), 'public')
   route('GET', '/admin/analytics', async ({ principal }) => ({ data: await services.getAnalytics({ principal }) }))
+  route('POST', '/session/heartbeat', () => ({ data: { recorded: true } }))
+  route('GET', '/admin/observability', async ({ principal }) => {
+    requireRole(principal, ['admin'])
+    if (!principal.scopes.includes('platform:admin')) throw forbidden()
+    const snapshot = observability.snapshot()
+    const { activeUsers, activeSessions } = await observability.activeCounts(db)
+    return { data: { ...snapshot, activeUsers, activeSessions } }
+  })
   route('GET', '/voice/status', ({ principal }) => {
     requireRole(principal, ['learner','employer'])
     return { data: { available: scribe?.enabled() ?? false } }
@@ -147,6 +157,7 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
     async reviewedMotion(request, locator) {
       const current = await auth.session(request.headers)
       if (!current) throw unauthorized()
+      request.observabilityIdentity = { userId: current.principal.userId, sessionKey: current.sessionKey }
       requireRole(current.principal, ['learner', 'employer', 'mentor', 'admin'])
       const course = await intelligenceFor().getPublishedCourse(locator.courseId, locator.version)
       return reviewedMotionSpec(course, locator)
@@ -154,11 +165,13 @@ export async function createPlatform({ env = process.env, host = '127.0.0.1', po
     async reelMedia(request, locator) {
       const current = await auth.session(request.headers)
       if (!current) throw unauthorized()
+      request.observabilityIdentity = { userId: current.principal.userId, sessionKey: current.sessionKey }
       return lookupReelMedia(db, current.principal, locator)
     },
     async legacyDevice(request, pathname) {
       const current = await auth.session(request.headers)
       if (!current) throw unauthorized()
+      request.observabilityIdentity = { userId: current.principal.userId, sessionKey: current.sessionKey }
       auth.checkMutation(request.headers, current)
       requireRole(current.principal, pathname === '/api/capable/compile' ? ['employer', 'learner'] : ['learner'])
       return current.principal.userId

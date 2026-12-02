@@ -17,6 +17,7 @@ import { createPlatform, legacyAuthError, platformDisabled, platformPath } from 
 import { createMotionMedia } from './capx/motion_media.mjs'
 import { createReviewedMotionMedia } from './capx/reviewed_motion_media.mjs'
 import { createReelMedia } from './capx/reel_media.mjs'
+import { createObservability } from './capx/platform/observability.mjs'
 
 const root = resolve(import.meta.dirname, '../app/dist')
 loadEnvironment()
@@ -28,7 +29,9 @@ const data = option('--data', resolve(import.meta.dirname, '../app/.data/progres
 const latency = Number(option('--latency', '0'))
 const metrics = args.includes('--metrics')
 const failMedia = args.includes('--fail-media')
-const platform = await createPlatform({ host, port })
+const observability = createObservability()
+observability.setMetricsEnabled(metrics)
+const platform = await createPlatform({ host, port, observability })
 const motionMedia = createMotionMedia()
 const reviewedMotion = createReviewedMotionMedia({ lookup: (request, locator) => platform?.reviewedMotion(request, locator) })
 const reelMedia = createReelMedia({ lookup: (request, locator) => platform?.reelMedia(request, locator) })
@@ -207,6 +210,7 @@ async function file(request, response, pathname, resolved) {
 }
 
 createServer(async (request, response) => {
+  observability.observe(request, response)
   try {
     const url = new URL(request.url, 'http://localhost')
     const redirect = localDemoPageRedirect(platform?.config, request, url)
@@ -220,9 +224,6 @@ createServer(async (request, response) => {
       return await platform.handle(request, response, url)
     }
     const pathname = decodeURIComponent(url.pathname)
-    if (metrics && request.method !== 'HEAD') response.once('finish', () => console.log(JSON.stringify({
-      path: pathname, status: response.statusCode, bytes: Number(response.getHeader('Content-Length')) || 0,
-    })))
     if (latency > 0) await new Promise((resolveDelay) => setTimeout(resolveDelay, latency))
     if (failMedia && /^\/(media|fixtures)\//.test(pathname)) return json(response, 404, { error: 'Media unavailable.' })
     if (request.method === 'GET' && (pathname === '/api/capable/key' || pathname.startsWith('/api/capable/public/'))) {

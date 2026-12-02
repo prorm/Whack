@@ -6,6 +6,7 @@ import test from 'node:test'
 import { loadEnvironment, localDemoPageRedirect, settings } from '../../../scripts/capx/platform/config.mjs'
 import { migrate, openDatabase } from '../../../scripts/capx/platform/db.mjs'
 import { createPlatform } from '../../../scripts/capx/platform/index.mjs'
+import { createObservability } from '../../../scripts/capx/platform/observability.mjs'
 import { seedDemo } from '../../../scripts/capx/platform/seed.mjs'
 
 loadEnvironment()
@@ -37,19 +38,24 @@ test('the alternate loopback address redirects demo page loads to the configured
 
 async function serverFor(db, register = null) {
   let platform
+  const observability = createObservability()
   const server = createServer((request, response) => {
+    observability.observe(request, response)
     const url = new URL(request.url, origin)
     if (url.pathname === '/health') void platform.health(request, response)
-    else void platform.handle(request, response, url)
+    else if (url.pathname === '/__static_probe') { response.writeHead(200).end('static') }
+    else if (url.pathname.startsWith('/api/capable/')) {
+      void platform.legacyDevice(request, url.pathname).then(() => response.writeHead(404).end('legacy route'), (error) => response.writeHead(error.status ?? 500).end())
+    } else void platform.handle(request, response, url)
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const origin = `http://127.0.0.1:${server.address().port}`
   try {
     platform = await createPlatform({
-      db, register, env: { DATABASE_URL: 'test database', APP_ORIGIN: origin, SESSION_SECRET: secret, CAPX_DEMO_MODE: '1', NODE_ENV: 'test' },
+      db, register, observability, env: { DATABASE_URL: 'test database', APP_ORIGIN: origin, SESSION_SECRET: secret, CAPX_DEMO_MODE: '1', NODE_ENV: 'test' },
     })
-    return { origin, close: () => new Promise((resolve) => server.close(resolve)) }
+    return { origin, observability, close: () => new Promise((resolve) => server.close(resolve)) }
   } catch (error) {
     server.close()
     throw error
@@ -61,7 +67,7 @@ function browser(origin) {
   let csrf
   const cookieHeader = () => [...cookies.entries()].map(([k, v]) => `${k}=${v}`).join('; ')
   async function send(path, { method = 'GET', body, omitCsrf = false, headers = {} } = {}) {
-    const response = await fetch(origin + (path === '/health' ? path : '/api/capx/v1' + path), {
+    const response = await fetch(origin + (path === '/health' || path.startsWith('/__') || path.startsWith('/api/capable/') ? path : '/api/capx/v1' + path), {
       method,
       headers: {
         Cookie: cookieHeader(),
@@ -135,6 +141,33 @@ test('PostgreSQL sessions and the absent and present Intelligence contract', { s
   const admin = browser(server.origin)
   assert.equal((await admin.login('demo-admin@capable.test')).data.role, 'admin')
   assert.ok((await admin.send('/admin/analytics')).data.users >= 4)
+  const anonymous = browser(server.origin)
+  assert.equal((await anonymous.send('/admin/observability')).status, 401)
+  assert.equal((await learner.send('/admin/observability')).status, 403)
+  assert.equal((await admin.send('/health')).status, 200)
+  assert.equal((await admin.send('/__static_probe')).status, 200)
+  const legacyUser = browser(server.origin)
+  await legacyUser.login('demo-ananya@capable.test')
+  assert.equal((await legacyUser.send('/api/capable/ping', { method: 'POST' })).status, 404)
+  const snapshot = await admin.send('/admin/observability')
+  assert.equal(snapshot.status, 200)
+  assert.ok(snapshot.data.totalRequests >= 5)
+  assert.ok(snapshot.data.activeUsers >= 2)
+  assert.ok(snapshot.data.activeSessions >= 2)
+  const aggregateText = JSON.stringify(snapshot.data)
+  for (const privateValue of [users.admin, users.learner, 'demo-admin@capable.test', 'activeSessionKeys', 'activeUserIds']) {
+    assert.ok(!aggregateText.includes(privateValue), `observability response leaked ${privateValue}`)
+  }
+  assert.equal((await admin.send('/admin/observability')).data.totalRequests, snapshot.data.totalRequests,
+    'snapshot reads must not add themselves to request totals')
+  const beforeHeartbeat = (await admin.send('/admin/observability')).data.totalRequests
+  assert.equal((await legacyUser.send('/session/heartbeat', { method: 'POST' })).status, 200)
+  const afterHeartbeat = await admin.send('/admin/observability')
+  assert.equal(afterHeartbeat.data.totalRequests, beforeHeartbeat, 'heartbeats must not inflate request totals')
+  const activeBeforeLogout = afterHeartbeat.data.activeSessions
+  assert.equal((await legacyUser.send('/auth/logout', { method: 'POST' })).status, 200)
+  const afterLogout = await admin.send('/admin/observability')
+  assert.equal(afterLogout.data.activeSessions, activeBeforeLogout - 1, 'revoked sessions must stop counting immediately')
 
   const denied = browser(server.origin)
   const unknown = `test-${randomUUID()}@capable.test`

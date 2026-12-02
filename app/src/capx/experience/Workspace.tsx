@@ -111,6 +111,27 @@ function Shell({ route, session, setSession, health }: { route: WorkspaceRoute; 
   const [role, setRole] = useState(session.role)
   const [present, setPresent] = useState(false)
   const action = useAction()
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined
+    let inFlight = false
+    let active = true
+    const beat = async () => {
+      if (!active || inFlight || document.visibilityState !== 'visible') return
+      inFlight = true
+      try { await api('/session/heartbeat', { method: 'POST' }) } catch { /* Presence is best effort; the next visible tick retries. */ }
+      finally { inFlight = false }
+    }
+    const start = () => {
+      if (document.visibilityState !== 'visible' || timer) return
+      void beat()
+      timer = setInterval(() => void beat(), 30_000)
+    }
+    const stop = () => { if (timer) clearInterval(timer); timer = undefined }
+    const visibility = () => { if (document.visibilityState === 'visible') start(); else stop() }
+    start()
+    document.addEventListener('visibilitychange', visibility)
+    return () => { active = false; stop(); document.removeEventListener('visibilitychange', visibility) }
+  }, [api])
   const links = session.role === 'learner' ? learnerNav : [[session.role, heading[session.role]]]
   const journey = [['courses', 'Learn'], ['workplace', 'Workplace'], ['test', 'Assess'], ['mentor', 'Review'], ['passport', 'Proof']]
   return <div className={`cx-root${present ? ' cx-present' : ''}`}>

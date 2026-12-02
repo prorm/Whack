@@ -65,6 +65,7 @@ export function createRouter(auth, log) {
       const params = Object.fromEntries(matched.parts.flatMap((part, index) => part.startsWith(':') ? [[part.slice(1), path[index]]] : []))
       const current = matched.access === 'session' ? await auth.session(request.headers) : null
       if (matched.access === 'session' && !current) throw unauthorized()
+      if (current) request.observabilityIdentity = { userId: current.principal.userId, sessionKey: current.sessionKey }
       if (mutating.has(method)) auth.checkMutation(request.headers, current, { login: matched.access === 'login' })
       const body = mutating.has(method) ? await bodyOf(request, matched.maxBodyBytes) : undefined
       const result = await matched.handler({
