@@ -19,6 +19,7 @@
     "test:flux": "node --test \"src/flux/*.test.ts\" \"src/flux/learn/*.test.ts\"",
     "test:os": "node --test \"src/os/*.test.ts\"",
     "demo": "npm run build && node ../scripts/capable_server.mjs --port 4173 --data .data/demo.sqlite",
+    "demo:live": "npm run build && node ../scripts/capx/dev/live_stack.mjs",
     "test:capable": "node --test ../scripts/capable_upgrade.test.mjs ../scripts/capable_quickcheck.test.mjs ../scripts/codelab_exams.test.mjs",
     "test:passport": "node --test src/sp/passportPresentation.test.ts",
     "test:arena-brief": "node --test src/capable/arenaWorkOrder.test.ts",

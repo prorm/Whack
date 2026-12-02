@@ -47,7 +47,7 @@ const TITLES: Partial<Record<Route, string>> = {
   'infralab': 'InfraLab', 'capable': 'Practical Arena', 'capable-forge': 'Solar Forge',
   'flux-solar': 'The Cold Morning Killer', 'flux-pay': 'Charged Twice', 'flux-ev': 'The 9 PM Blackout',
   'flux-studio': 'Capture studio', 'flux-queue': 'Master review queue',
-  'paylane-hire': 'Hiring workspace', 'paylane-course': 'Backend & Payments course', 'paylane-module': 'Module', 'paylane-exam': 'Proctored unseen test', 'paylane-certificate': 'Certificate',
+  'paylane-hire': 'Hiring workspace', 'paylane-course': 'Course', 'paylane-module': 'Module', 'paylane-exam': 'Proctored unseen test', 'paylane-certificate': 'Certificate',
 }
 
 class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {

@@ -17,6 +17,7 @@ import {
 } from './curriculum'
 import { CUT_MAP, CutPlayer, useCuts } from './cuts'
 import { Gate, useGates, usePost, type GateId } from './state'
+import { HireLive, LiveCreate } from './HireLive'
 import { usePassport } from '../flux/passportStore'
 import { visibleTo } from '../flux/passport'
 import './paylane.css'
@@ -38,6 +39,9 @@ export function PaylaneHire() {
   const i = STEPS.findIndex((s) => s.id === step)
   const [gates, setGates] = useGates()
   const [post, setPost] = usePost({ text: PAYLANE_REQ.text, org: 'Paylane Fintech', role: PAYLANE_REQ.role })
+  // A new role (any post that is not the Paylane one, with or without the Docker + CI/CD change) runs through the live CAPX
+  // pipeline: requirements, an AI-written curriculum, discovered resources and the review gates, generated for that post.
+  const liveMode = !post.text.trim().startsWith(PAYLANE_REQ.text.trim())
   const compiled = useMemo(() => compileRequirement(post.text), [post.text])
   const caps = useMemo(() => closure(compiled.matched.map((m) => m.id)), [compiled])
   const original = PAYLANE_CAPS
@@ -79,9 +83,11 @@ export function PaylaneHire() {
           <div className="os-chips">{compiled.matched.map((m) => <span key={m.id} className="os-cap"><b>{capTitle(m.id)}</b><small>“{m.phrases[0]}”</small></span>)}
             {compiled.implied.map((id) => <span key={id} className="os-cap implied"><b>{capTitle(id)}</b><small>implied</small></span>)}</div>
           {compiled.unmapped.length > 0 && <p className="pl-fine">Awaiting validation (not in the graph yet): {compiled.unmapped.join(', ')}</p>}</div>
+        {liveMode && <LiveCreate post={post} />}
       </>}
 
-      {step === 'review' && <>
+      {step === 'review' && liveMode && <HireLive step="review" />}
+      {step === 'review' && !liveMode && <>
         <h2 className="sp-h2">Check what CAPABLE understood</h2>
         <p>{compiled.tasks.length} tasks. Every skill below is tied to an exact phrase in your post, and code checks that the phrase is really there.</p>
         <ol className="os-tasks">{compiled.tasks.map((t) => <li key={t}>{t}</li>)}</ol>
@@ -95,7 +101,8 @@ export function PaylaneHire() {
         <Gate id="G1" gates={gates} setGates={setGates} />
       </>}
 
-      {step === 'curriculum' && <div className="pl-two">
+      {step === 'curriculum' && liveMode && <HireLive step="curriculum" />}
+      {step === 'curriculum' && !liveMode && <div className="pl-two">
         <div><h2 className="sp-h2">{MODULES.length} modules from the requirements</h2>
           {STAGES.slice(0, -1).map((st) => <div key={st.stage}><h3>{st.stage} <small>· {st.outcome}</small></h3>
             <ol className="pl-modlist">{MODULES.filter((m) => m.stage === st.stage).map((m) => <li key={m.id}><a href={`#/paylane-module?m=${m.id}`}><b>M{m.n} · {m.title}</b>
@@ -108,7 +115,8 @@ export function PaylaneHire() {
           <Gate id="G2" gates={gates} setGates={setGates} /></div>
       </div>}
 
-      {step === 'resources' && <>
+      {step === 'resources' && liveMode && <HireLive step="resources" />}
+      {step === 'resources' && !liveMode && <>
         <h2 className="sp-h2">Resources the swarm found</h2>
         <p><b>{swarm.length} readings → {swarm.filter((x) => x.duplicateOf === undefined).length} unique</b> after de-duplication · <b>{clips.length} bounded clips</b> from {Object.keys(VIDEOS).length} channels. Hover a score for its breakdown.</p>
         <div className="pl-scroll"><table className="pl-table"><thead><tr><th>M</th><th>Resource</th><th>Creator</th><th>Score</th><th>In-page</th></tr></thead>
@@ -133,7 +141,8 @@ export function PaylaneHire() {
         <Gate id="G4" gates={gates} setGates={setGates} />
       </>}
 
-      {step === 'assessment' && <>
+      {step === 'assessment' && liveMode && <HireLive step="assessment" />}
+      {step === 'assessment' && !liveMode && <>
         <h2 className="sp-h2">The unseen test</h2>
         <p>Learners never see these tasks before the clock starts. The server issues a fresh variant, keeps the seed and answer key, and grades it once.</p>
         <ul className="pl-list">{(['pay.idempotency', 'pay.backoff'] as CompetencyId[]).map((c) => { const a = byId(c).assessment!; return <li key={c}><b>{byId(c).title} · {a.label} · v{a.version}</b><span>Seeded server item · graded by code · {a.minutes ?? 3} min</span></li> })}

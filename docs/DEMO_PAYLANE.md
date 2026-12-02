@@ -32,7 +32,9 @@ Real: compiler, quote checks, graph, hard checks, resource scoring, server-issue
 ## Third-party content
 YouTube clips are bounded to the course guide's timestamps, privacy-enhanced, creator credited. Readings show their creator; sites that allow framing open in-page, others get CAPABLE's own study notes plus a credited link. No article text is copied.
 
-## Any role, live (separate from the demo)
+## Any role, live (one command)
+Any post that is not the Paylane one (for example the ML intern post) runs through the real CAPX pipeline from **For employers**: Compile → G1 → Generate the curriculum (AI) → G2 → Find resources (YouTube + articles) → G3 → G4 → Publish → open it as a learner. Start the whole stack (Postgres, migrations, DEMO accounts, pipeline, site) with:
+`CAPX_ENV_FILE=D:/capx-final-local/capx.env CAPX_ENV_OVERLAY=D:/capx-paylane-live/local-overlay.env SITE_PORT=4291 node scripts/capx/dev/live_stack.mjs` (add `--fixture` for labelled $0 output). The Paylane post (with or without Docker + CI/CD) always stays on the curated course.
 The employer seat (**For employers**) always works on the Paylane course: editing the post, or **Add: Docker + CI/CD**, recompiles the skills and shows the delta through every step; it never calls the pipeline. The CAPX pipeline is a separate tool (`#/employer`, needs PostgreSQL): a new post goes requirements (G1) → curriculum written by Gemini and checked by code (G2) → resources found on YouTube and scored, chosen by the mentor (G3) → media/assessment gates → Publish → the learner course at `#/paylane-course?role=<id>` (the same Watch / Read / Explain / Practice / Check pages, filled from the generated course). Skills with no validated test are labelled **study only**.
 
 **Run two servers** (with a database attached the site's own proof API is switched off, so they must be separate):
